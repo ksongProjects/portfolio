@@ -11,18 +11,6 @@ export const siteRoutes = [
     index: '02',
     label: 'Night Sky',
   },
-  {
-    key: 'finance',
-    href: '/finance',
-    index: '03',
-    label: 'Finance',
-  },
-  {
-    key: 'budget',
-    href: '/budget',
-    index: '04',
-    label: 'Budget',
-  },
 ] as const
 
 export type SiteRouteKey = (typeof siteRoutes)[number]['key']

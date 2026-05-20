@@ -1,8 +1,9 @@
-import { unstable_cache } from 'next/cache'
+import { revalidateTag, unstable_cache } from 'next/cache'
 import type { Project, RepoActivity } from '@/lib/types'
 
 const GITHUB_ORGANIZATION = 'ksongProjects'
 const GITHUB_API_VERSION = '2022-11-28'
+const GITHUB_PROJECTS_CACHE_TAG = 'github-organization-projects'
 const REPO_ACTIVITY_REVALIDATE_SECONDS = 60 * 60
 const GITHUB_PROJECT_CACHE_TTL_MS = 30_000
 const GITHUB_PER_PAGE = 100
@@ -31,6 +32,7 @@ type GitHubRepoResponse = {
 }
 
 type GitHubLanguagesResponse = Record<string, number>
+type GitHubFetchMode = 'cached' | 'fresh'
 
 function buildGitHubHeaders() {
   const token = process.env.GITHUB_TOKEN?.trim()
@@ -47,14 +49,26 @@ function buildGitHubHeaders() {
   return headers
 }
 
-async function fetchGitHubJson<T>(url: string): Promise<T | null> {
+async function fetchGitHubJson<T>(
+  url: string,
+  fetchMode: GitHubFetchMode = 'cached',
+): Promise<T | null> {
   try {
-    const response = await fetch(url, {
-      headers: buildGitHubHeaders(),
-      next: {
-        revalidate: REPO_ACTIVITY_REVALIDATE_SECONDS,
-      },
-    })
+    const response = await fetch(
+      url,
+      fetchMode === 'fresh'
+        ? {
+            cache: 'no-store',
+            headers: buildGitHubHeaders(),
+          }
+        : {
+            headers: buildGitHubHeaders(),
+            next: {
+              revalidate: REPO_ACTIVITY_REVALIDATE_SECONDS,
+              tags: [GITHUB_PROJECTS_CACHE_TAG],
+            },
+          },
+    )
 
     if (!response.ok) {
       return null
@@ -145,12 +159,13 @@ function getRepoActivityTime(repo: GitHubRepoResponse) {
   return Number.isFinite(timestamp) ? timestamp : 0
 }
 
-async function fetchOrganizationRepos() {
+async function fetchOrganizationRepos(fetchMode: GitHubFetchMode = 'cached') {
   const repos: GitHubRepoResponse[] = []
 
   for (let page = 1; page < 100; page += 1) {
     const pageRepos = await fetchGitHubJson<GitHubRepoResponse[]>(
       `https://api.github.com/orgs/${encodeURIComponent(GITHUB_ORGANIZATION)}/repos?type=public&sort=pushed&direction=desc&per_page=${GITHUB_PER_PAGE}&page=${page}`,
+      fetchMode,
     )
 
     if (!pageRepos?.length) {
@@ -205,8 +220,8 @@ function buildTechStack(
   return items.slice(0, MAX_TECH_STACK_ITEMS)
 }
 
-async function loadOrganizationProjects(): Promise<Project[]> {
-  const repos = await fetchOrganizationRepos()
+async function loadOrganizationProjects(fetchMode: GitHubFetchMode = 'cached'): Promise<Project[]> {
+  const repos = await fetchOrganizationRepos(fetchMode)
 
   if (repos.length === 0) {
     return []
@@ -218,7 +233,10 @@ async function loadOrganizationProjects(): Promise<Project[]> {
 
   const projects = await Promise.all(
     sortedRepos.map(async (repo, index) => {
-      const languages = await fetchGitHubJson<GitHubLanguagesResponse>(repo.languages_url)
+      const languages = await fetchGitHubJson<GitHubLanguagesResponse>(
+        repo.languages_url,
+        fetchMode,
+      )
       const techStack = buildTechStack(repo, languages)
 
       return {
@@ -238,10 +256,11 @@ async function loadOrganizationProjects(): Promise<Project[]> {
 }
 
 const getCachedOrganizationProjects = unstable_cache(
-  loadOrganizationProjects,
+  () => loadOrganizationProjects(),
   ['github-organization-projects', GITHUB_ORGANIZATION],
   {
     revalidate: REPO_ACTIVITY_REVALIDATE_SECONDS,
+    tags: [GITHUB_PROJECTS_CACHE_TAG],
   },
 )
 
@@ -253,6 +272,16 @@ export async function getOrganizationProjects(): Promise<Project[]> {
   }
 
   const projects = await getCachedOrganizationProjects()
+  setCachedOrganizationProjects(projects)
+
+  return projects
+}
+
+export async function refreshOrganizationProjects(): Promise<Project[]> {
+  clearCachedOrganizationProjects()
+  revalidateTag(GITHUB_PROJECTS_CACHE_TAG, { expire: 0 })
+
+  const projects = await loadOrganizationProjects('fresh')
   setCachedOrganizationProjects(projects)
 
   return projects
@@ -270,6 +299,10 @@ function getFreshCachedOrganizationProjects(): Project[] | null {
   }
 
   return cachedEntry.projects
+}
+
+function clearCachedOrganizationProjects(): void {
+  delete globalForGitHubProjects.portfolioGitHubProjectsCache
 }
 
 function setCachedOrganizationProjects(projects: Project[]): void {

@@ -1,8 +1,9 @@
 'use client'
 
-import { GitBranch, Globe } from 'lucide-react'
+import { GitBranch, Globe, RefreshCw } from 'lucide-react'
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -16,6 +17,13 @@ const VIEWPORT_BOTTOM_MARGIN_RATIO = 0.15
 
 type PortfolioProjectListProps = {
   projects: Project[]
+}
+
+type ProjectRefreshState = 'idle' | 'refreshing' | 'success' | 'error'
+
+type ProjectRefreshResponse = {
+  projects: Project[]
+  refreshedAt: string
 }
 
 const repoActivityDateFormatter = new Intl.DateTimeFormat('en', {
@@ -103,12 +111,63 @@ function calculateProjectsPerPage({
 }
 
 export function PortfolioProjectList({ projects }: PortfolioProjectListProps) {
+  const [currentProjects, setCurrentProjects] = useState(projects)
   const [page, setPage] = useState(1)
   const [projectsPerPage, setProjectsPerPage] = useState(DEFAULT_PROJECTS_PER_PAGE)
+  const [refreshState, setRefreshState] = useState<ProjectRefreshState>('idle')
   const listRef = useRef<HTMLDivElement>(null)
   const measureHeaderRef = useRef<HTMLDivElement>(null)
   const measurePagerRef = useRef<HTMLDivElement>(null)
   const measureRowRefs = useRef(new Map<string, HTMLElement>())
+
+  useEffect(() => {
+    setCurrentProjects(projects)
+    setPage(1)
+  }, [projects])
+
+  useEffect(() => {
+    if (refreshState !== 'success') {
+      return
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setRefreshState('idle')
+    }, 2200)
+
+    return () => {
+      window.clearTimeout(timeoutId)
+    }
+  }, [refreshState])
+
+  const refreshProjects = useCallback(async () => {
+    setRefreshState('refreshing')
+
+    try {
+      const response = await fetch('/api/github/projects', {
+        method: 'POST',
+        cache: 'no-store',
+        headers: {
+          Accept: 'application/json',
+        },
+      })
+
+      if (!response.ok) {
+        throw new Error('Unable to refresh projects')
+      }
+
+      const data = (await response.json()) as ProjectRefreshResponse
+
+      if (!Array.isArray(data.projects)) {
+        throw new Error('Refresh response did not include projects')
+      }
+
+      setCurrentProjects(data.projects)
+      setPage(1)
+      setRefreshState('success')
+    } catch {
+      setRefreshState('error')
+    }
+  }, [])
 
   const setMeasureRowRef = useCallback((projectSlug: string, element: HTMLElement | null) => {
     if (element) {
@@ -124,7 +183,7 @@ export function PortfolioProjectList({ projects }: PortfolioProjectListProps) {
       headerElement: measureHeaderRef.current,
       listElement: listRef.current,
       pagerElement: measurePagerRef.current,
-      projectCount: projects.length,
+      projectCount: currentProjects.length,
       rowElements: Array.from(measureRowRefs.current.values()),
     })
 
@@ -133,10 +192,10 @@ export function PortfolioProjectList({ projects }: PortfolioProjectListProps) {
         ? currentProjectsPerPage
         : nextProjectsPerPage,
     )
-  }, [projects.length])
+  }, [currentProjects.length])
 
   useLayoutEffect(() => {
-    if (!projects.length) {
+    if (!currentProjects.length) {
       return
     }
 
@@ -165,22 +224,20 @@ export function PortfolioProjectList({ projects }: PortfolioProjectListProps) {
       resizeObserver?.disconnect()
       window.removeEventListener('resize', scheduleMeasurement)
     }
-  }, [measureProjectsPerPage, projects])
+  }, [measureProjectsPerPage, currentProjects])
 
-  const pageCount = Math.max(1, Math.ceil(projects.length / projectsPerPage))
+  const pageCount = Math.max(1, Math.ceil(currentProjects.length / projectsPerPage))
   const currentPage = Math.min(page, pageCount)
-  const visibleProjects = projects.slice(
+  const visibleProjects = currentProjects.slice(
     (currentPage - 1) * projectsPerPage,
     currentPage * projectsPerPage,
   )
 
   return (
     <div className="monograph-list" ref={listRef}>
-      {projects.length > 0 ? (
+      {currentProjects.length > 0 ? (
         <>
-          <div className="project-group__header">
-            <p className="project-group__eyebrow">Projects</p>
-          </div>
+          <ProjectsHeader onRefresh={refreshProjects} refreshState={refreshState} />
           {visibleProjects.map((project) => (
             <ProjectRow key={project.slug} project={project} />
           ))}
@@ -197,10 +254,12 @@ export function PortfolioProjectList({ projects }: PortfolioProjectListProps) {
             />
           ) : null}
           <div className="monograph-list__measure" aria-hidden="true">
-            <div className="project-group__header" ref={measureHeaderRef}>
-              <p className="project-group__eyebrow">Projects</p>
-            </div>
-            {projects.map((project) => (
+            <ProjectsHeader
+              headerRef={measureHeaderRef}
+              isMeasurement
+              refreshState="idle"
+            />
+            {currentProjects.map((project) => (
               <ProjectRow
                 key={project.slug}
                 project={project}
@@ -210,7 +269,7 @@ export function PortfolioProjectList({ projects }: PortfolioProjectListProps) {
                 isMeasurement
               />
             ))}
-            {projects.length > 1 ? (
+            {currentProjects.length > 1 ? (
               <PortfolioPager
                 currentPage={1}
                 pageCount={2}
@@ -221,6 +280,56 @@ export function PortfolioProjectList({ projects }: PortfolioProjectListProps) {
           </div>
         </>
       ) : null}
+    </div>
+  )
+}
+
+function ProjectsHeader({
+  headerRef,
+  isMeasurement = false,
+  onRefresh,
+  refreshState,
+}: {
+  headerRef?: Ref<HTMLDivElement>
+  isMeasurement?: boolean
+  onRefresh?: () => void
+  refreshState: ProjectRefreshState
+}) {
+  const isRefreshing = refreshState === 'refreshing'
+  const refreshLabel =
+    refreshState === 'error'
+      ? 'Refresh public GitHub repositories. Previous refresh failed.'
+      : isRefreshing
+        ? 'Refreshing public GitHub repositories'
+        : refreshState === 'success'
+          ? 'Public GitHub repositories refreshed'
+          : 'Refresh public GitHub repositories'
+
+  return (
+    <div className="project-group__header" ref={headerRef}>
+      <p className="project-group__eyebrow">Projects</p>
+      <button
+        type="button"
+        className="project-group__refresh-button"
+        data-state={refreshState}
+        onClick={onRefresh}
+        disabled={isRefreshing || isMeasurement}
+        aria-busy={isRefreshing}
+        aria-label={refreshLabel}
+        title={refreshLabel}
+        tabIndex={isMeasurement ? -1 : undefined}
+      >
+        <RefreshCw
+          aria-hidden="true"
+          className={
+            isRefreshing
+              ? 'project-group__refresh-icon project-group__refresh-icon--spinning'
+              : 'project-group__refresh-icon'
+          }
+          size={15}
+          strokeWidth={1.8}
+        />
+      </button>
     </div>
   )
 }
