@@ -1,5 +1,5 @@
 import { revalidateTag, unstable_cache } from 'next/cache'
-import type { Project, RepoActivity } from '@/lib/types'
+import type { Project, RepoActivity, RepoRelease } from '@/lib/types'
 
 const GITHUB_ORGANIZATION = 'ksongProjects'
 const GITHUB_API_VERSION = '2022-11-28'
@@ -29,6 +29,16 @@ type GitHubRepoResponse = {
   topics?: string[]
   pushed_at?: string | null
   updated_at?: string | null
+}
+
+type GitHubReleaseResponse = {
+  tag_name: string
+  name?: string | null
+  html_url: string
+  published_at?: string | null
+  created_at?: string | null
+  draft?: boolean
+  prerelease?: boolean
 }
 
 type GitHubLanguagesResponse = Record<string, number>
@@ -182,6 +192,33 @@ async function fetchOrganizationRepos(fetchMode: GitHubFetchMode = 'cached') {
   return repos
 }
 
+async function fetchLatestRelease(
+  repo: GitHubRepoResponse,
+  fetchMode: GitHubFetchMode,
+): Promise<RepoRelease | null> {
+  // /releases/latest returns the newest published, non-draft, non-prerelease
+  // release, or 404 when the repository has none.
+  const release = await fetchGitHubJson<GitHubReleaseResponse>(
+    `https://api.github.com/repos/${repo.full_name}/releases/latest`,
+    fetchMode,
+  )
+  const href = sanitizeUrl(release?.html_url)
+  const tag = release?.tag_name?.trim()
+
+  if (!release || !href || !tag || release.draft) {
+    return null
+  }
+
+  const name = release.name?.trim()
+
+  return {
+    tag,
+    name: name && name !== tag ? name : undefined,
+    href,
+    iso: release.published_at || release.created_at || undefined,
+  }
+}
+
 function buildTechStack(
   repo: GitHubRepoResponse,
   languages: GitHubLanguagesResponse | null,
@@ -233,10 +270,10 @@ async function loadOrganizationProjects(fetchMode: GitHubFetchMode = 'cached'): 
 
   const projects = await Promise.all(
     sortedRepos.map(async (repo, index) => {
-      const languages = await fetchGitHubJson<GitHubLanguagesResponse>(
-        repo.languages_url,
-        fetchMode,
-      )
+      const [languages, latestRelease] = await Promise.all([
+        fetchGitHubJson<GitHubLanguagesResponse>(repo.languages_url, fetchMode),
+        fetchLatestRelease(repo, fetchMode),
+      ])
       const techStack = buildTechStack(repo, languages)
 
       return {
@@ -248,6 +285,7 @@ async function loadOrganizationProjects(fetchMode: GitHubFetchMode = 'cached'): 
         techStack: techStack.length > 0 ? techStack : undefined,
         index: String(index + 1).padStart(2, '0'),
         repoActivity: getRepoActivity(repo),
+        latestRelease,
       } satisfies Project
     }),
   )

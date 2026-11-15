@@ -1,6 +1,6 @@
 'use client'
 
-import { GitBranch, Globe, RefreshCw } from 'lucide-react'
+import { GitBranch, Globe, RefreshCw, Tag } from 'lucide-react'
 import {
   useCallback,
   useEffect,
@@ -391,6 +391,8 @@ function ProjectRow({
   const repoActivityDate = project.repoActivity
     ? formatRepoActivityDate(project.repoActivity.iso)
     : null
+  const latestRelease = project.latestRelease
+  const releaseDate = latestRelease?.iso ? formatRepoActivityDate(latestRelease.iso) : null
 
   return (
     <article className="mono-row" ref={rowRef}>
@@ -402,6 +404,23 @@ function ProjectRow({
           <p className="mono-row__repo-activity">
             <span>{project.repoActivity.label}</span>
             <strong>{repoActivityDate}</strong>
+          </p>
+        ) : null}
+        {latestRelease ? (
+          <p className="mono-row__repo-activity mono-row__release">
+            <span>Latest release</span>
+            <a
+              href={latestRelease.href}
+              target="_blank"
+              rel="noreferrer"
+              className="mono-row__release-link"
+              title={latestRelease.name ?? latestRelease.tag}
+              tabIndex={isMeasurement ? -1 : undefined}
+            >
+              <Tag aria-hidden="true" size={10} strokeWidth={2} />
+              <strong>{latestRelease.tag}</strong>
+            </a>
+            {releaseDate ? <span>{releaseDate}</span> : null}
           </p>
         ) : null}
         {project.techStack?.length ? (

@@ -791,6 +791,22 @@ code {
   font-weight: 500;
 }
 
+.mono-row__release-link {
+  display: inline-flex;
+  gap: 0.25rem;
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+  text-transform: none;
+}
+
+.mono-row__release-link:hover strong,
+.mono-row__release-link:focus-visible strong {
+  color: rgba(255, 255, 255, 0.96);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
 .mono-row__stack {
   display: flex;
   flex-wrap: wrap;

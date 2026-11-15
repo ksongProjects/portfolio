@@ -15,6 +15,13 @@ export type RepoActivity = {
   iso: string
 }
 
+export type RepoRelease = {
+  tag: string
+  name?: string
+  href: string
+  iso?: string
+}
+
 export type Project = {
   slug: string
   title: string
@@ -24,6 +31,7 @@ export type Project = {
   techStack?: string[]
   index: string
   repoActivity?: RepoActivity | null
+  latestRelease?: RepoRelease | null
 }
 
 export type SkyCatalogStar = {
