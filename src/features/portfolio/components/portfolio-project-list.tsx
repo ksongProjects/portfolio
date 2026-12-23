@@ -431,7 +431,7 @@ function ProjectRow({
           </ul>
         ) : null}
       </div>
-      {project.repoHref || project.liveHref ? (
+      {project.repoHref || project.liveHref || latestRelease ? (
         <p className="mono-row__links">
           {project.repoHref ? (
             <a
@@ -457,6 +457,19 @@ function ProjectRow({
               tabIndex={isMeasurement ? -1 : undefined}
             >
               <Globe aria-hidden="true" size={15} strokeWidth={1.8} />
+            </a>
+          ) : null}
+          {latestRelease ? (
+            <a
+              href={latestRelease.href}
+              target="_blank"
+              rel="noreferrer"
+              className="mono-row__icon-link"
+              aria-label={`${project.title} latest release ${latestRelease.tag}`}
+              title={`${project.title} latest release ${latestRelease.tag}`}
+              tabIndex={isMeasurement ? -1 : undefined}
+            >
+              <Tag aria-hidden="true" size={15} strokeWidth={1.8} />
             </a>
           ) : null}
         </p>
