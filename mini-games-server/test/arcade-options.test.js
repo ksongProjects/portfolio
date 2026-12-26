@@ -36,5 +36,5 @@ test('nonsense in storage is ignored', () => {
 
 test('every track is there', async () => {
   assert.ok(TRACKS[LOBBY_TRACK]);
-  for (const name of Object.keys(TRACKS)) await access(new URL(`../../public/games/music/${name}.ogg`, import.meta.url));
+  for (const { file } of Object.values(TRACKS)) await access(new URL(`../../public/games/music/${file}`, import.meta.url));
 });

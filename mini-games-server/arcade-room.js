@@ -19,11 +19,11 @@ const HURRY_AFTER = Math.round(1.5 / DT); // once every person is out, the bots 
 const HURRY = 16;
 const AFTER_PEOPLE = Math.round(12 / DT); // and this is the longest anyone waits for that
 
-/** Up to eight players on one map. A bot plays for everyone who drops out during a game. */
+/** Up to six players on one map. A bot plays for everyone who drops out during a game. */
 export class ArcadeRoom {
   constructor({ code, solo = false, send }) {
     Object.assign(this, {
-      code, solo, send, phase: 'lobby', map: 'town', level: 'normal', bots: solo ? 7 : 3, world: null, result: null, chat: [], joins: 0, sends: 0, version: 0, peopleOut: 0, emptyAt: Date.now(),
+      code, solo, send, phase: 'lobby', map: 'town', level: 'normal', bots: solo ? SEATS - 1 : 3, world: null, result: null, chat: [], joins: 0, sends: 0, version: 0, peopleOut: 0, emptyAt: Date.now(),
     });
     this.seats = Array.from({ length: SEATS }, newSeat);
   }
