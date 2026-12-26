@@ -96,9 +96,10 @@ function show(screen) {
   }
 }
 
+const PARTIES = ['arcade', 'kart']; // games with a page of their own
 const mode = () => document.querySelector('input[name=mode]:checked').value;
 function begin(practice) {
-  if (mode() === 'kart') { location.replace(practice ? './kart.html?solo' : './kart.html'); return; }
+  if (PARTIES.includes(mode())) { location.replace(`./${mode()}.html${practice ? '?solo' : ''}`); return; }
   wakeSound();
   connect({ t: 'create', mode: mode(), bot: practice });
 }
@@ -119,7 +120,7 @@ $('copy').onclick = async () => {
 };
 
 const invited = page.location.hash.slice(1);
-if (invited && !invited.startsWith('kart-')) connect({ t: 'join', code: invited, token: savedToken(invited) });
+if (invited && !PARTIES.some((p) => invited.startsWith(`${p}-`))) connect({ t: 'join', code: invited, token: savedToken(invited) });
 
 // ---------- text on top of the arena ----------
 

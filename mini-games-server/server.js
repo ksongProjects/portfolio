@@ -5,6 +5,7 @@ import { WebSocketServer } from 'ws';
 import { createMiniBot } from '../public/games/shared/bot.js';
 import { createGladiatorBot } from '../public/games/shared/gladiator-bot.js';
 import { Fight } from '../public/games/shared/gladiator.js';
+import { ArcadeRoom } from './arcade-room.js';
 import { KartRoom } from './kart-room.js';
 import { MODES, Match } from '../public/games/shared/match.js';
 import { DT } from '../public/games/shared/sim.js';
@@ -15,6 +16,9 @@ const MAX_CONNECTIONS = 300;
 const MAX_CONNECTIONS_PER_IP = 12;
 const MAX_MESSAGES_PER_SECOND = 300; // a fast mouse sends about 60, plus one per key change
 const MAX_WAITING_BYTES = 64 * 1024; // a slow connection skips snapshots instead of piling them up
+// Rooms for up to eight. `kart` opens one and `kartJoin` enters it.
+const PARTIES = { kart: { Room: KartRoom, word: 'race' }, arcade: { Room: ArcadeRoom, word: 'game' } };
+const isParty = (room) => Object.values(PARTIES).some(({ Room }) => room instanceof Room);
 const newMatch = (mode) => (mode === 'gladiator' ? new Fight() : new Match(mode));
 
 export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000, allowedOrigins = [], pingMs = 10_000 } = {}) {
@@ -75,16 +79,20 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
   }, pingMs);
 
   function onMessage(ws, msg) {
-    if (ws.kart) { ws.kart.onMessage(ws, msg); return; }
-    if (msg.t === 'kart' && !ws.room) {
+    if (ws.party) { ws.party.onMessage(ws, msg); return; }
+    const name = String(msg.t).replace(/Join$/, '');
+    if (Object.hasOwn(PARTIES, name) && !ws.room) {
+      const { Room, word } = PARTIES[name];
+      if (msg.t !== name) {
+        const room = rooms.get(String(msg.code).toUpperCase());
+        if (!(room instanceof Room)) send(ws, { t: 'error', message: `This ${word} does not exist any more.` });
+        else if (!room.join(ws, msg)) send(ws, { t: 'error', message: `This ${word} is full.` });
+        return;
+      }
       if (rooms.size >= MAX_ROOMS) { send(ws, { t: 'error', message: 'The server is full. Try again in a minute.' }); return; }
-      const room = new KartRoom({ code: newCode(), solo: msg.solo === true, send });
+      const room = new Room({ code: newCode(), solo: msg.solo === true, send });
       rooms.set(room.code, room);
       room.join(ws, msg);
-    } else if (msg.t === 'kartJoin' && !ws.room) {
-      const room = rooms.get(String(msg.code).toUpperCase());
-      if (!(room instanceof KartRoom)) send(ws, { t: 'error', message: 'This race does not exist any more.' });
-      else if (!room.join(ws, msg)) send(ws, { t: 'error', message: 'This race is full.' });
     } else if (msg.t === 'create' && !ws.room) {
       if (msg.mode !== 'gladiator' && !MODES.includes(msg.mode)) return;
       if (rooms.size >= MAX_ROOMS) { send(ws, { t: 'error', message: 'The server is full. Try again in a minute.' }); return; }
@@ -100,7 +108,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
       sit(ws, room, 0);
     } else if (msg.t === 'join' && !ws.room) {
       const room = rooms.get(String(msg.code).toUpperCase());
-      if (!room || room instanceof KartRoom) { send(ws, { t: 'error', message: 'This match does not exist any more.' }); return; }
+      if (!room || isParty(room)) { send(ws, { t: 'error', message: 'This match does not exist any more.' }); return; }
       let seat = room.seats.findIndex((s) => s.token === msg.token);
       if (seat < 0) seat = room.seats.findIndex((s) => !s.bot && !s.taken);
       if (seat < 0) { send(ws, { t: 'error', message: 'This match already has two players.' }); return; }
@@ -136,7 +144,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
   }
 
   function onClose(ws) {
-    if (ws.kart) { ws.kart.leave(ws); return; }
+    if (ws.party) { ws.party.leave(ws); return; }
     const seat = ws.room?.seats[ws.seat];
     if (!seat || seat.ws !== ws) return;
     seat.ws = null;
@@ -146,7 +154,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
   }
 
   function tickRoom(room, now) {
-    if (room instanceof KartRoom) {
+    if (isParty(room)) {
       if (!room.tick(now)) rooms.delete(room.code);
       return;
     }

@@ -1,0 +1,400 @@
+// Rules of Insane Arcade. The server runs them; the browser uses `move` to show your own steps at once.
+// Places are measured in cells. A player always stands on a line between two cell centres.
+
+export const DT = 1 / 60;
+export const SEATS = 8;
+const ticks = (seconds) => Math.round(seconds / DT);
+export const FUSE = ticks(3);
+export const BLAST = ticks(0.45);
+export const FLY = ticks(0.35);
+export const COUNTDOWN = ticks(3.5);
+export const SHIELD = ticks(3);
+const SAFE_AFTER_RIDE = ticks(1);
+export const TIDE = { start: 90, every: 6, warn: 3, island: 1, end: 20 }; // seconds; the island is 3 by 3 cells
+
+export const COLORS = ['#ff5a5f', '#3fa7ff', '#ffd23f', '#4ccf6b', '#b57bff', '#ff9440', '#ff8fc7', '#e8edf5'];
+export const DIRS = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]]; // still, up, right, down, left
+export const LIMITS = { bubbles: 8, range: 9, skates: 5 };
+export const MEGA_RANGE = 12;
+
+/** What can lie on the floor. The keys are also the letters in the grid. */
+export const ITEMS = {
+  b: { name: 'Extra bubble', about: 'Place one more bubble at a time', weight: 26 },
+  r: { name: 'Bomb', about: 'Your bubbles burst one block further', weight: 26 },
+  s: { name: 'Roller skates', about: 'Move faster', weight: 22 },
+  g: { name: 'Gloves', about: 'Throw a bubble over one block', weight: 9 },
+  t: { name: 'Slow turtle', about: 'A slow ride that takes one hit for you', weight: 9 },
+  T: { name: 'Fast turtle', about: 'A fast ride that takes one hit for you', weight: 5 },
+};
+const DROP_CHANCE = 0.3;
+
+/** The one item you bring along. It works once. */
+export const POCKETS = {
+  shield: { name: 'Shield', about: 'Nothing hurts you for 3 seconds' },
+  dart: { name: 'Dart', about: 'Bursts the first bubble in front of you' },
+  mega: { name: 'Mega bubble', about: `Drops a bubble that bursts ${MEGA_RANGE} blocks far` },
+  turtle: { name: 'Turtle', about: 'Calls a turtle to ride, slow or fast' },
+};
+
+/**
+ * Only the top left quarter of each map is written down; the rest mirrors it.
+ * # wall   x block   ? maybe a block   . floor
+ */
+export const MAPS = {
+  town: {
+    name: 'Toy Town', about: 'Straight streets between pillars', fill: 0.7,
+    quarter: [
+      '????????',
+      '?#?#?#??',
+      '????????',
+      '?#?#?#?#',
+      '????????',
+      '?#?#?#?#',
+      '????????',
+      '???#?#?.',
+    ],
+  },
+  forest: {
+    name: 'Pine Forest', about: 'Crooked paths and many corners', fill: 0.68,
+    quarter: [
+      '?????????',
+      '??#?#?#??',
+      '?#????#??',
+      '???#?#???',
+      '?#?#????#',
+      '????#?#??',
+      '?##??#?#?',
+      '????#????',
+      '??#???#?.',
+    ],
+  },
+  harbor: {
+    name: 'Old Harbor', about: 'The biggest map, with storehouses', fill: 0.62,
+    quarter: [
+      '??????????',
+      '??????????',
+      '??##?##???',
+      '??#????#??',
+      '????xx?#??',
+      '??#?xx????',
+      '??#????#??',
+      '???##?##??',
+      '?????????#',
+      '????#????.',
+    ],
+  },
+  ice: {
+    name: 'Ice Lake', about: 'Few walls, so long bursts reach far', fill: 0.48,
+    quarter: [
+      '?????????',
+      '?????????',
+      '??#??#???',
+      '???????#?',
+      '???#?????',
+      '??#???#??',
+      '?????#???',
+      '???#?????',
+      '???????#.',
+    ],
+  },
+};
+export const sizeOf = (map) => MAPS[map].quarter.length * 2 - 1;
+
+/** Corners first, opposite ones next to each other, then the middle of each side. */
+export function spawnsOf(size) {
+  const end = size - 1;
+  const mid = end / 2;
+  return [[0, 0], [end, end], [end, 0], [0, end], [mid, 0], [mid, end], [0, mid], [end, mid]];
+}
+
+export function createGrid(map, random = Math.random) {
+  const { quarter, fill } = MAPS[map];
+  const size = sizeOf(map);
+  const spawns = spawnsOf(size);
+  const fold = (n) => Math.min(n, size - 1 - n);
+  return Array.from({ length: size * size }, (_, i) => {
+    const x = i % size;
+    const y = Math.floor(i / size);
+    const kind = quarter[fold(y)][fold(x)];
+    if (kind === '#' || kind === '.') return kind;
+    if (spawns.some(([sx, sy]) => Math.abs(sx - x) + Math.abs(sy - y) <= 2)) return '.'; // room to dodge the first bubble
+    return kind === 'x' || random() < fill ? 'x' : '.';
+  });
+}
+
+/** `pockets` has one entry per seat: the item it brings, or null for an empty seat. */
+export function createWorld({ map, pockets, random = Math.random }) {
+  const size = sizeOf(map);
+  const seats = pockets.flatMap((p, i) => (p ? [i] : []));
+  const places = spawnsOf(size).slice(0, seats.length);
+  for (let i = places.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    [places[i], places[j]] = [places[j], places[i]];
+  }
+  const players = pockets.map((pocket) => {
+    if (!pocket) return null;
+    const [x, y] = places.pop();
+    return {
+      alive: true, x, y, dir: 3, moving: false, bubbles: 1, range: 2, skates: 0, gloves: false, ride: '', pocket,
+      shield: 0, safe: 0, by: -1, kos: 0, outAt: null, held: { bubble: 0, use: 0 },
+    };
+  });
+  return { map, size, random, tick: -COUNTDOWN, grid: createGrid(map, random), version: 1, players, bubbles: [], blasts: new Map(), nextId: 1, over: null };
+}
+
+export const seconds = (w) => w.tick * DT;
+export const speedOf = (p) => (p.ride === 't' ? 3.2 : p.ride === 'T' ? 7.6 : 4 + p.skates * 0.55);
+export const cellOf = (p) => [Math.round(p.x), Math.round(p.y)];
+const inside = (w, x, y) => x >= 0 && y >= 0 && x < w.size && y < w.size;
+export const at = (w, x, y) => (inside(w, x, y) ? w.grid[y * w.size + x] : '#');
+const solid = (c) => c === '#' || c === 'x' || c === '~';
+export const bubbleAt = (w, x, y) => w.bubbles.find((b) => b.x === x && b.y === y);
+
+/** Can someone walk into this cell? A bubble you already stand on never holds you back. */
+export function isFree(w, x, y) {
+  if (solid(at(w, x, y))) return false;
+  const b = bubbleAt(w, x, y);
+  return !b || b.fly > 0;
+}
+
+/** How far the tide has come in: whole rings under water, and whether the next one is about to go. */
+export function tideOf(t, size) {
+  const last = (size - 1) / 2 - TIDE.island;
+  const since = t - TIDE.start;
+  if (since < 0) return { rings: 0, warn: false, last };
+  const rings = Math.min(last, Math.floor(since / TIDE.every));
+  return { rings, warn: rings < last && since % TIDE.every >= TIDE.every - TIDE.warn, last };
+}
+export const ringOf = (x, y, size) => Math.min(x, y, size - 1 - x, size - 1 - y);
+
+/** Walk one tick. Pushing against a corner slides round it, so nobody has to line up exactly. */
+export function move(w, p, dir) {
+  p.moving = dir > 0;
+  if (!dir) return;
+  p.dir = dir;
+  const [dx, dy] = DIRS[dir];
+  const [along, across] = dx ? ['x', 'y'] : ['y', 'x'];
+  const sign = dx + dy;
+  const open = (a, c) => (dx ? isFree(w, a, c) : isFree(w, c, a));
+  let left = speedOf(p) * DT;
+
+  const line = Math.round(p[across]);
+  const off = p[across] - line;
+  if (off) {
+    const here = Math.round(p[along]);
+    let to = line;
+    if (!open(here + sign, line)) {
+      to = line + Math.sign(off);
+      if (Math.abs(off) < 0.25 || !open(here, to) || !open(here + sign, to)) return;
+    }
+    const gap = Math.abs(to - p[across]);
+    if (gap > left) { p[across] += Math.sign(to - p[across]) * left; return; }
+    p[across] = to;
+    left -= gap;
+  }
+  const here = Math.round(p[along]);
+  const done = (p[along] - here) * sign; // from half a cell before the centre to half a cell after it
+  const most = open(here + sign, p[across]) ? 1 : Math.max(done, 0);
+  p[along] = here + sign * Math.min(done + left, most);
+}
+
+/** Every cell a bubble reaches, with the sides where the water goes on (1 up, 2 right, 4 down, 8 left). */
+export function reach(w, bx, by, range) {
+  const cells = [{ x: bx, y: by, sides: 15 }];
+  for (let d = 1; d <= 4; d += 1) {
+    const [dx, dy] = DIRS[d];
+    const forward = 1 << (d - 1);
+    const back = 1 << ((d + 1) % 4);
+    for (let i = 1; i <= range; i += 1) {
+      const x = bx + dx * i;
+      const y = by + dy * i;
+      const c = at(w, x, y);
+      if (c === '#' || c === '~') {
+        if (i > 1) cells.at(-1).sides = back; // the water ends against a wall
+        break;
+      }
+      const last = c === 'x' || i === range;
+      cells.push({ x, y, sides: last ? back : back | forward });
+      if (last) break;
+    }
+  }
+  return cells;
+}
+
+function change(w, i, c) {
+  w.grid[i] = c;
+  w.version += 1;
+}
+
+function drop(random) {
+  if (random() >= DROP_CHANCE) return '.';
+  const list = Object.entries(ITEMS);
+  let n = random() * list.reduce((sum, [, item]) => sum + item.weight, 0);
+  return (list.find(([, item]) => { n -= item.weight; return n < 0; }) ?? list[0])[0];
+}
+
+/** Bursts these bubbles and every bubble their water touches. */
+function burst(w, first) {
+  const popped = new Set(first);
+  const hit = new Set();
+  for (const b of popped) { // grows while it runs
+    for (const { x, y, sides } of reach(w, b.x, b.y, b.range)) {
+      const i = y * w.size + x;
+      const old = w.blasts.get(i);
+      w.blasts.set(i, { left: BLAST, sides: old?.left === BLAST ? old.sides | sides : sides, owner: b.owner });
+      hit.add(i);
+      const other = bubbleAt(w, x, y);
+      if (other && !other.fly) popped.add(other);
+    }
+  }
+  w.bubbles = w.bubbles.filter((b) => !popped.has(b));
+  for (const i of hit) if (w.grid[i] !== '.') change(w, i, w.grid[i] === 'x' ? drop(w.random) : '.');
+}
+
+const cap = (p, key) => { p[key] = Math.min(LIMITS[key], p[key] + 1); };
+function pickUp(w, p) {
+  const [x, y] = cellOf(p);
+  const c = at(w, x, y);
+  if (!ITEMS[c]) return;
+  if (c === 'b') cap(p, 'bubbles');
+  else if (c === 'r') cap(p, 'range');
+  else if (c === 's') cap(p, 'skates');
+  else if (c === 'g') p.gloves = true;
+  else p.ride = c;
+  change(w, y * w.size + x, '.');
+}
+
+function place(w, owner, range) {
+  const [x, y] = cellOf(w.players[owner]);
+  if (bubbleAt(w, x, y) || at(w, x, y) !== '.') return false;
+  w.bubbles.push({ id: w.nextId, x, y, owner, range, fuse: FUSE, fly: 0, fx: x, fy: y });
+  w.nextId += 1;
+  return true;
+}
+
+export const canPlace = (w, seat) => {
+  const p = w.players[seat];
+  return !bubbleAt(w, ...cellOf(p)) && w.bubbles.filter((b) => b.owner === seat).length < p.bubbles;
+};
+
+/** With gloves: the bubble under you, or the one you push against, flies over one cell. */
+function throwBubble(w, p) {
+  const [x, y] = cellOf(p);
+  const [dx, dy] = DIRS[p.dir];
+  const b = bubbleAt(w, x, y) ?? (p.moving ? bubbleAt(w, x + dx, y + dy) : null);
+  if (!b || b.fly) return false;
+  const [tx, ty] = [b.x + dx * 2, b.y + dy * 2];
+  if (solid(at(w, tx, ty)) || bubbleAt(w, tx, ty)) return false;
+  Object.assign(b, { fx: b.x, fy: b.y, x: tx, y: ty, fly: FLY });
+  return true;
+}
+
+function usePocket(w, p, seat) {
+  let used = true;
+  if (p.pocket === 'shield') p.shield = SHIELD;
+  else if (p.pocket === 'turtle') p.ride = w.random() < 0.5 ? 't' : 'T';
+  else if (p.pocket === 'mega') used = place(w, seat, MEGA_RANGE);
+  else if (p.pocket === 'dart') {
+    const [dx, dy] = DIRS[p.dir];
+    let [x, y] = cellOf(p);
+    let target;
+    do { x += dx; y += dy; target = bubbleAt(w, x, y); } while (!target && !solid(at(w, x, y)));
+    used = !!target && !target.fly;
+    if (used) burst(w, [target]);
+  }
+  if (used) p.pocket = ''; // nothing happened? Then you keep it
+}
+
+function knockOut(w, p, by) {
+  Object.assign(p, { alive: false, outAt: w.tick, by, ride: '', moving: false });
+}
+
+/** One tick. Each input is { dir, bubble, use }, or null to stand still. */
+export function step(w, inputs) {
+  w.tick += 1;
+  if (w.tick < 0) return;
+  for (const [i, blast] of w.blasts) {
+    blast.left -= 1;
+    if (blast.left <= 0) w.blasts.delete(i);
+  }
+
+  w.players.forEach((p, seat) => {
+    if (!p?.alive) return;
+    p.shield = Math.max(0, p.shield - 1);
+    p.safe = Math.max(0, p.safe - 1);
+    const input = inputs[seat] ?? { dir: 0, bubble: 0, use: 0 };
+    move(w, p, input.dir);
+    pickUp(w, p);
+    if (input.bubble && !p.held.bubble && !(p.gloves && throwBubble(w, p)) && canPlace(w, seat)) place(w, seat, p.range);
+    if (input.use && !p.held.use && p.pocket) usePocket(w, p, seat);
+    p.held = { bubble: input.bubble, use: input.use };
+  });
+
+  for (const b of w.bubbles) {
+    if (b.fly) b.fly -= 1; // the clock stops in the air
+    else b.fuse -= 1;
+  }
+  const due = w.bubbles.filter((b) => b.fuse <= 0);
+  if (due.length) burst(w, due);
+
+  if (w.over === null) {
+    // Look at everyone before anyone is out, so two players can go in the same moment.
+    const hits = w.players.map((p) => p?.alive && w.blasts.get(Math.round(p.y) * w.size + Math.round(p.x)));
+    hits.forEach((blast, seat) => {
+      const p = w.players[seat];
+      if (!blast || p.shield || p.safe) return;
+      if (p.ride) { Object.assign(p, { ride: '', safe: SAFE_AFTER_RIDE }); return; }
+      knockOut(w, p, blast.owner);
+      if (blast.owner !== seat) w.players[blast.owner].kos += 1;
+    });
+    flood(w);
+    const alive = w.players.filter((p) => p?.alive);
+    const { last } = tideOf(0, w.size);
+    if (alive.length <= 1 || seconds(w) >= TIDE.start + last * TIDE.every + TIDE.end) w.over = w.tick;
+  }
+}
+
+function flood(w) {
+  const { rings } = tideOf(seconds(w), w.size);
+  if (!rings || w.grid[(rings - 1) * (w.size + 1)] === '~') return;
+  for (let i = 0; i < w.grid.length; i += 1) {
+    if (ringOf(i % w.size, Math.floor(i / w.size), w.size) < rings) w.grid[i] = '~';
+  }
+  w.version += 1;
+  w.bubbles = w.bubbles.filter((b) => at(w, b.x, b.y) !== '~');
+  for (const p of w.players) if (p?.alive && at(w, ...cellOf(p)) === '~') knockOut(w, p, -1);
+}
+
+/** Best first: who stayed in longest, then who knocked out more. Equal players share a place. */
+export function ranking(w) {
+  const score = (p) => (p.outAt ?? 1e7) * 100 + p.kos;
+  const list = w.players.flatMap((p, seat) => (p ? [{ seat, kos: p.kos, score: score(p) }] : []));
+  list.sort((a, b) => b.score - a.score);
+  return list.map(({ seat, kos, score: s }) => ({ seat, kos, place: 1 + list.filter((o) => o.score > s).length }));
+}
+
+// ---------- over the wire ----------
+
+const round = (n) => Math.round(n * 1e4) / 1e4;
+export function pack(w) {
+  return {
+    tick: w.tick,
+    over: w.over,
+    players: w.players.map((p) => p && [
+      p.alive ? 1 : 0, round(p.x), round(p.y), p.dir, p.moving ? 1 : 0, p.bubbles, p.range, p.skates, p.gloves ? 1 : 0, p.ride, p.pocket, p.shield, p.safe, p.by, p.kos,
+    ]),
+    bubbles: w.bubbles.map((b) => [b.id, b.x, b.y, b.owner, b.fuse, b.fly, b.fx, b.fy]),
+    blasts: [...w.blasts].map(([i, b]) => [i, b.sides, b.left]),
+  };
+}
+export function unpack(s) {
+  return {
+    tick: s.tick,
+    over: s.over,
+    players: s.players.map((p) => p && {
+      alive: !!p[0], x: p[1], y: p[2], dir: p[3], moving: !!p[4], bubbles: p[5], range: p[6], skates: p[7], gloves: !!p[8], ride: p[9], pocket: p[10], shield: p[11], safe: p[12], by: p[13], kos: p[14],
+    }),
+    bubbles: s.bubbles.map(([id, x, y, owner, fuse, fly, fx, fy]) => ({ id, x, y, owner, fuse, fly, fx, fy })),
+    blasts: s.blasts.map(([i, sides, left]) => ({ i, sides, left })),
+  };
+}

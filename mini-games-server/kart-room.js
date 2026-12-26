@@ -26,7 +26,7 @@ export class KartRoom {
     const old = s.ws;
     if (s.token !== token || !s.token) s.token = randomBytes(16).toString('hex');
     Object.assign(s, { ws, name: cleanName(name) || `Racer ${seat + 1}`, queue: [], ack: 0 });
-    ws.kart = this;
+    ws.party = this;
     ws.seat = seat;
     this.emptyAt = null;
     if (old && old !== ws) old.close(4000, 'Opened in another window');

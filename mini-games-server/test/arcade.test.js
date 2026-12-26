@@ -1,0 +1,327 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import WebSocket from 'ws';
+import { createArcadeBot } from '../../public/games/shared/arcade-bot.js';
+import {
+  BLAST, COUNTDOWN, FLY, FUSE, LIMITS, MAPS, POCKETS, SEATS, SHIELD, TIDE, at, bubbleAt, createWorld, move, pack, ranking, seconds, sizeOf, spawnsOf, speedOf, step, unpack,
+} from '../../public/games/shared/arcade.js';
+import { cleanChat, readAct } from '../arcade-room.js';
+import { startServer } from '../server.js';
+import { seeded } from './seeded.js';
+
+const still = { dir: 0, bubble: 0, use: 0 };
+const run = (w, inputs, ticks) => { for (let i = 0; i < ticks; i += 1) step(w, inputs); };
+
+/** An empty 21 by 21 floor without walls. Player 0 stands at 5,5 and player 1 far away. */
+function field(pocket = 'shield') {
+  const w = createWorld({ map: 'town', pockets: [pocket, 'shield'], random: seeded(3) });
+  Object.assign(w, { size: 21, grid: Array(21 * 21).fill('.'), tick: 0 });
+  Object.assign(w.players[0], { x: 5, y: 5 });
+  Object.assign(w.players[1], { x: 18, y: 18 });
+  return { w, p: w.players[0], q: w.players[1], put: (x, y, c) => { w.grid[y * w.size + x] = c; } };
+}
+const tap = (w, key, dir = 0) => { step(w, [{ ...still, dir, [key]: 1 }]); step(w, [still]); };
+
+test('every map is square, mirrored and joined up, with room at all eight starts', () => {
+  for (const map of Object.keys(MAPS)) {
+    const size = sizeOf(map);
+    assert.ok(size >= 15 && size <= 19 && size % 2 === 1);
+    MAPS[map].quarter.forEach((row) => assert.equal(row.length, MAPS[map].quarter.length, `${map}: ${row}`));
+    for (let seed = 1; seed < 6; seed += 1) {
+      const w = createWorld({ map, pockets: Array(SEATS).fill('shield'), random: seeded(seed) });
+      assert.equal(w.grid.length, size * size);
+      const seen = new Set([0]);
+      for (const i of seen) {
+        const [x, y] = [i % size, Math.floor(i / size)];
+        for (const [a, b] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (at(w, a, b) !== '#') seen.add(b * size + a);
+      }
+      assert.equal(seen.size, w.grid.filter((c) => c !== '#').length, `${map} has a closed off part`);
+      for (const [x, y] of spawnsOf(size)) {
+        assert.equal(at(w, x, y), '.');
+        const ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => at(w, x + dx, y + dy) === '.');
+        assert.ok(ways.some(([dx]) => dx) && ways.some(([, dy]) => dy), `${map} ${x},${y}: no corner to hide behind`);
+      }
+    }
+  }
+});
+
+test('players start in different corners, and two players in opposite ones', () => {
+  const places = (n) => createWorld({ map: 'ice', pockets: Array.from({ length: SEATS }, (_, i) => (i < n ? 'dart' : null)) }).players.filter(Boolean).map((p) => `${p.x},${p.y}`);
+  assert.equal(new Set(places(8)).size, 8);
+  assert.ok(places(4).every((p) => ['0,0', '16,16', '16,0', '0,16'].includes(p)));
+  assert.ok(['0,0,16,16', '16,16,0,0'].includes(places(2).join()));
+});
+
+test('a bubble bursts after 3 seconds, breaks the first block only and sets off other bubbles', () => {
+  const { w, p, put } = field();
+  put(7, 5, 'x');
+  put(8, 5, 'x');
+  put(5, 3, '#');
+  p.range = 3;
+  tap(w, 'bubble');
+  assert.ok(bubbleAt(w, 5, 5));
+  w.bubbles.push({ id: 99, x: 5, y: 8, owner: 1, range: 1, fuse: 9999, fly: 0, fx: 5, fy: 8 });
+  Object.assign(p, { x: 12, y: 12 });
+  run(w, [], FUSE - 3);
+  assert.equal(w.blasts.size, 0);
+  run(w, [], 2);
+  assert.ok(w.blasts.size > 0);
+  assert.notEqual(at(w, 7, 5), 'x');
+  assert.equal(at(w, 8, 5), 'x');
+  assert.equal(at(w, 5, 3), '#');
+  assert.ok(!w.blasts.has(2 * w.size + 5), 'walls stop the water');
+  assert.equal(w.bubbles.length, 0, 'the second bubble went off too');
+  assert.ok(w.blasts.has(9 * w.size + 5));
+  run(w, [], BLAST + 1);
+  assert.equal(w.blasts.size, 0);
+});
+
+test('walking into items picks them up, and nothing grows past its limit', () => {
+  const { w, p, put } = field();
+  const slow = speedOf(p);
+  [...'brsgT'].forEach((c, i) => put(6 + i, 5, c));
+  run(w, [{ ...still, dir: 2 }], 120);
+  assert.deepEqual([p.bubbles, p.range, p.skates, p.gloves, p.ride], [2, 3, 1, true, 'T']);
+  assert.equal(at(w, 6, 5), '.');
+  assert.ok(speedOf(p) > slow);
+  p.ride = 't';
+  assert.ok(speedOf(p) < slow);
+  p.ride = '';
+  for (let i = 0; i < 12; i += 1) for (const c of 'brs') { put(Math.round(p.x), Math.round(p.y), c); step(w, []); }
+  for (const key of Object.keys(LIMITS)) assert.equal(p[key], LIMITS[key]);
+});
+
+test('gloves throw a bubble over one block; without them it stays', () => {
+  const { w, p, put } = field();
+  put(6, 5, 'x');
+  p.dir = 2;
+  tap(w, 'bubble');
+  tap(w, 'bubble');
+  assert.ok(bubbleAt(w, 5, 5));
+  p.gloves = true;
+  tap(w, 'bubble');
+  run(w, [], FLY);
+  assert.ok(bubbleAt(w, 7, 5));
+  assert.equal(w.bubbles.length, 1);
+  assert.equal(at(w, 6, 5), 'x');
+
+  put(9, 5, '#'); // no room to land
+  Object.assign(p, { x: 7, y: 5 });
+  tap(w, 'bubble');
+  assert.ok(bubbleAt(w, 7, 5));
+});
+
+test('a turtle takes one hit, a shield takes all, and a bare player is out', () => {
+  const { w, p, q } = field();
+  const soak = () => { w.bubbles.push({ id: 1, x: 5, y: 6, owner: 1, range: 2, fuse: 1, fly: 0, fx: 5, fy: 6 }); run(w, [], BLAST + 1); };
+  p.ride = 't';
+  soak();
+  assert.deepEqual([p.alive, p.ride], [true, '']);
+  run(w, [], 60);
+  tap(w, 'use');
+  assert.equal(p.pocket, '');
+  soak();
+  assert.ok(p.alive);
+  run(w, [], SHIELD);
+  soak();
+  assert.deepEqual([p.alive, p.by, q.kos], [false, 1, 1]);
+  assert.notEqual(w.over, null);
+  assert.deepEqual(ranking(w).map((o) => [o.seat, o.place]), [[1, 1], [0, 2]]);
+});
+
+test('the item you bring works once', () => {
+  const a = field('dart');
+  a.p.dir = 2;
+  tap(a.w, 'use');
+  assert.equal(a.p.pocket, 'dart', 'nothing to hit, so it is kept');
+  a.w.bubbles.push({ id: 1, x: 12, y: 5, owner: 1, range: 1, fuse: 999, fly: 0, fx: 12, fy: 5 });
+  tap(a.w, 'use');
+  assert.equal(a.w.bubbles.length, 0);
+  assert.equal(a.p.pocket, '');
+
+  const b = field('mega');
+  tap(b.w, 'use');
+  assert.ok(bubbleAt(b.w, 5, 5).range > LIMITS.range);
+  const c = field('turtle');
+  tap(c.w, 'use');
+  assert.match(c.p.ride, /^[tT]$/);
+});
+
+test('bubbles block the way, but not for whoever stands on one; corners are easy to turn', () => {
+  const { w, p, put } = field();
+  tap(w, 'bubble');
+  w.bubbles[0].fuse = 9999;
+  run(w, [{ ...still, dir: 2 }], 60);
+  assert.ok(p.x > 7);
+  run(w, [{ ...still, dir: 4 }], 120);
+  assert.equal(p.x, 6);
+
+  put(9, 6, '#');
+  Object.assign(p, { x: 8.4, y: 5 });
+  run(w, [{ ...still, dir: 3 }], 60);
+  assert.equal(p.x, 8);
+  assert.ok(p.y > 7);
+});
+
+test('the tide comes in, drowns who stays outside, and the game always ends', () => {
+  const { w, p, q } = field();
+  Object.assign(q, { x: 10, y: 10 });
+  Object.assign(p, { x: 0, y: 4, shield: 1e6 });
+  w.tick = TIDE.start * 60;
+  run(w, [], TIDE.every * 60 + 1);
+  assert.equal(at(w, 0, 0), '~');
+  assert.deepEqual([p.alive, p.by], [false, -1]);
+
+  const other = field().w;
+  Object.assign(other.players[0], { x: 10, y: 10, kos: 2 });
+  Object.assign(other.players[1], { x: 11, y: 10 });
+  while (other.over === null && seconds(other) < 400) step(other, []);
+  assert.ok(seconds(other) < 260);
+  assert.equal(ranking(other)[1].place, 2, 'more knockouts win');
+});
+
+test('a packed world plays on like the first', () => {
+  const w = createWorld({ map: 'harbor', pockets: Array(SEATS).fill('mega'), random: seeded(5) });
+  const bots = w.players.map((_, i) => createArcadeBot(i / 7, seeded(i + 1)));
+  while (seconds(w) < 15) step(w, bots.map((b, i) => b(w, i)));
+  const copy = Object.assign(unpack(JSON.parse(JSON.stringify(pack(w)))), { size: w.size, grid: w.grid });
+  w.players.forEach((p, i) => {
+    for (let n = 0; n < 10; n += 1) { move(w, p, 1 + (i % 4)); move(copy, copy.players[i], 1 + (i % 4)); }
+    assert.ok(Math.hypot(p.x - copy.players[i].x, p.y - copy.players[i].y) < 0.01);
+  });
+});
+
+for (const map of Object.keys(MAPS)) {
+  test(`eight bots play whole games on ${map}`, () => {
+    const pockets = Object.keys(POCKETS);
+    const games = 5;
+    let early = 0; // how many are still in after 30 seconds
+    for (let seed = 1; seed <= games; seed += 1) {
+      const random = seeded(seed);
+      const w = createWorld({ map, pockets: Array.from({ length: SEATS }, (_, i) => pockets[i % 4]), random });
+      const blocks = w.grid.filter((c) => c === 'x').length;
+      const bots = w.players.map(() => createArcadeBot(0.25 + random() * 0.75, random));
+      while (w.over === null) {
+        step(w, bots.map((b, i) => b(w, i)));
+        for (const p of w.players) assert.ok(Number.isInteger(p.x) || Number.isInteger(p.y));
+        if (w.tick === 30 * 60) early += w.players.filter((p) => p.alive).length;
+      }
+      assert.ok(seconds(w) > 30 && seconds(w) < 200, `${seconds(w)}`);
+      assert.ok(w.grid.filter((c) => c === 'x').length < blocks / 2);
+    }
+    assert.ok(early / games >= 6, `bots fall too early: ${early / games}`);
+  });
+}
+
+test('chat and moves are cleaned', () => {
+  assert.equal(cleanChat('  hi\n\u0000there\u202e  <b>you</b> '), 'hi there <b>you</b>');
+  assert.equal(cleanChat(' \n '), '');
+  assert.equal(cleanChat({}), '');
+  assert.equal([...cleanChat('😀'.repeat(300))].length, 140);
+  assert.equal(readAct({ n: 1, d: 5, b: 0 }), null);
+  assert.equal(readAct({ n: 1, d: 1.5, b: 0 }), null);
+  assert.equal(readAct({ n: -1, d: 1, b: 0 }), null);
+  assert.deepEqual(readAct({ n: 2, d: 4, b: 3 }), { n: 2, input: { dir: 4, bubble: 1, use: 1 } });
+});
+
+// ---------- the room ----------
+
+let server;
+before(async () => { server = await startServer({ port: 0 }); });
+after(() => server.close());
+
+async function player(first) {
+  const ws = new WebSocket(`ws://127.0.0.1:${server.port}/ws`);
+  const last = {};
+  const lines = [];
+  const waiting = new Set();
+  ws.on('message', (raw) => {
+    const m = JSON.parse(raw);
+    last[m.t] = m;
+    if (m.t === 'arcadeChat') { if (m.all) lines.length = 0; lines.push(...m.lines); }
+    waiting.forEach((f) => f());
+  });
+  await new Promise((ok, fail) => { ws.on('open', ok); ws.on('error', fail); });
+  const say = (m) => ws.send(JSON.stringify(m));
+  say(first);
+  const until = (check) => new Promise((ok, fail) => {
+    const timer = setTimeout(() => fail(new Error(`Timed out: ${check}`)), 5000);
+    const f = () => { if (check(last, lines)) { clearTimeout(timer); waiting.delete(f); ok(last); } };
+    waiting.add(f);
+    f();
+  });
+  return { ws, last, lines, say, until };
+}
+
+test('lobby: only the host picks map and bots, everyone picks an item and can chat', async () => {
+  const ann = await player({ t: 'arcade', name: 'Ann', pocket: 'dart' });
+  const { code } = (await ann.until((l) => l.arcadeRoom)).arcadeRoom;
+  ann.say({ t: 'chat', text: 'anyone here?' });
+  await ann.until((_, lines) => lines.some((l) => l.text === 'anyone here?'));
+  const bob = await player({ t: 'arcadeJoin', code, name: 'Bob', pocket: 'nonsense' });
+  await bob.until((l, lines) => l.arcadeLobby && lines.some((x) => x.name === 'Ann' && x.text === 'anyone here?')); // older lines too
+
+  bob.say({ t: 'map', map: 'ice' });
+  bob.say({ t: 'bots', bots: 7 });
+  bob.say({ t: 'start' });
+  bob.say({ t: 'pocket', pocket: 'mega' });
+  bob.say({ t: 'chat', text: '<img src=x> yes' });
+  await ann.until((l, lines) => l.arcadeLobby.players[1].pocket === 'mega' && lines.some((x) => x.name === 'Bob' && x.text === '<img src=x> yes'));
+  assert.deepEqual([ann.last.arcadeLobby.map, ann.last.arcadeLobby.bots, ann.last.arcadeLobby.phase], ['town', 3, 'lobby']);
+
+  ann.say({ t: 'map', map: 'constructor' });
+  ann.say({ t: 'map', map: 'forest' });
+  ann.say({ t: 'bots', bots: 0 });
+  await bob.until((l) => l.arcadeLobby.map === 'forest' && l.arcadeLobby.players.filter(Boolean).length === 2);
+
+  for (let i = 0; i < 8; i += 1) bob.say({ t: 'chat', text: `spam ${i}` });
+  await bob.until((_, lines) => lines.some((l) => /too fast/.test(l.text)));
+  assert.ok(!ann.lines.some((l) => l.text === 'spam 7'));
+
+  ann.say({ t: 'start' });
+  await bob.until((l) => l.arcadeState && l.arcadeGrid && l.arcadeLobby.phase === 'play');
+  assert.equal(bob.last.arcadeState.players.filter(Boolean).length, 2);
+  assert.equal(bob.last.arcadeGrid.size, sizeOf('forest'));
+  [ann, bob].forEach((p) => p.ws.close());
+});
+
+test('eight people play; a ninth is refused; a lost player comes back; the host seat moves on', async () => {
+  const host = await player({ t: 'arcade' });
+  const { code } = (await host.until((l) => l.arcadeRoom)).arcadeRoom;
+  const others = await Promise.all(Array.from({ length: SEATS - 1 }, () => player({ t: 'arcadeJoin', code })));
+  await host.until((l) => l.arcadeLobby?.players.every((p) => p && !p.bot));
+  const ninth = await player({ t: 'arcadeJoin', code });
+  assert.match((await ninth.until((l) => l.error)).error.message, /full/);
+  host.say({ t: 'start' });
+  await Promise.all(others.map((p) => p.until((l) => l.arcadeState)));
+
+  const mine = others[2].last.arcadeRoom;
+  others[2].say({ t: 'act', n: 7, d: 2, b: 1 });
+  await others[2].until((l) => l.arcadeState.acks[mine.seat] === 7);
+  others[2].ws.close();
+  await host.until((l) => l.arcadeLobby.players[mine.seat].bot);
+  const back = await player({ t: 'arcadeJoin', code, token: mine.token });
+  assert.equal((await back.until((l) => l.arcadeGrid && l.arcadeState)).arcadeRoom.seat, mine.seat);
+
+  const first = host.last.arcadeLobby.host;
+  host.ws.close();
+  await back.until((l) => l.arcadeLobby.host !== first);
+  [ninth, back, ...others].forEach((p) => p.ws.close());
+});
+
+test('after a game everyone is back in the lobby with a result and can start again', async () => {
+  const a = await player({ t: 'arcade', solo: true, name: 'Ann' });
+  const { code } = (await a.until((l) => l.arcadeRoom)).arcadeRoom;
+  const b = await player({ t: 'arcadeJoin', code });
+  assert.match((await b.until((l) => l.error)).error.message, /full/);
+  a.say({ t: 'start' });
+  await a.until((l) => l.arcadeState);
+  const { world } = server.rooms.get(code);
+  world.tick = 1;
+  world.players.forEach((p, i) => { if (i) Object.assign(p, { alive: false, outAt: 1, by: 0 }); });
+  const { result, phase, players } = (await a.until((l) => l.arcadeLobby.result)).arcadeLobby;
+  assert.deepEqual([phase, result.winner, result.order[0].name, players[0].wins, result.order.length], ['lobby', 0, 'Ann', 1, SEATS]);
+  a.say({ t: 'start' });
+  await a.until((l) => l.arcadeLobby.phase === 'play' && l.arcadeState.tick < -COUNTDOWN / 2);
+  [a, b].forEach((p) => p.ws.close());
+});
