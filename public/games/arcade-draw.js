@@ -320,10 +320,11 @@ function person(c, p, seat, { t, mine, gone = 0 }) {
   c.restore();
 }
 
-function label(c, p, text, mine) {
+function label(c, p, text, mine, size) {
   c.save();
-  c.translate(p.x + 0.5, p.y - (p.ride ? 0.62 : 0.32));
   c.font = '700 0.34px system-ui, sans-serif';
+  const half = c.measureText(text).width / 2;
+  c.translate(Math.max(half, Math.min(size - half, p.x + 0.5)), Math.max(-0.3, p.y - (p.ride ? 0.62 : 0.32))); // never outside the frame
   c.textAlign = 'center';
   c.lineJoin = 'round';
   c.lineWidth = 0.1;
@@ -379,11 +380,13 @@ function speech(c, p, { text, age }, size) {
   c.font = '600 0.36px system-ui, sans-serif';
   const w = c.measureText(text).width + 0.4;
   const left = Math.max(0, Math.min(size - w, p.x + 0.5 - w / 2));
-  const y = p.y - (p.ride ? 1.6 : 1.3);
+  const below = p.y < 1; // no room above in the first row
+  const y = below ? p.y + 1.25 : p.y - (p.ride ? 1.6 : 1.3);
+  const [tip, edge] = below ? [y - 0.2, y + 0.06] : [y + 0.74, y + 0.5];
   c.globalAlpha = Math.min(1, age * 8, (TALK_SECONDS - age) * 3);
-  c.beginPath(); c.moveTo(p.x + 0.36, y + 0.5); c.lineTo(p.x + 0.5, y + 0.74); c.lineTo(p.x + 0.64, y + 0.5); c.closePath(); fill(c, '#ffffff'); line(c, INK, 0.05);
+  c.beginPath(); c.moveTo(p.x + 0.36, edge); c.lineTo(p.x + 0.5, tip); c.lineTo(p.x + 0.64, edge); c.closePath(); fill(c, '#ffffff'); line(c, INK, 0.05);
   c.beginPath(); c.roundRect(left, y, w, 0.56, 0.2); fill(c, '#ffffff'); line(c, INK, 0.05);
-  c.beginPath(); c.moveTo(p.x + 0.38, y + 0.5); c.lineTo(p.x + 0.62, y + 0.5); line(c, '#ffffff', 0.09);
+  c.beginPath(); c.moveTo(p.x + 0.38, edge); c.lineTo(p.x + 0.62, edge); line(c, '#ffffff', 0.09);
   c.textAlign = 'left';
   c.textBaseline = 'middle';
   c.fillStyle = INK;
@@ -459,17 +462,42 @@ function look(map, size, px) {
   return cached;
 }
 
+/** The board lies in a pit. Seen from the front, its back wall shows, and the first row stands before it. In cells. */
+export const PIT = { top: 0.8, side: 0.16, bottom: 0.22 };
+function pit(c, map, size) {
+  const [, dark] = THEMES[map].wall;
+  c.fillStyle = dark; c.fillRect(-2, -2, size + 4, size + 4);
+  c.fillStyle = '#050b1699'; c.fillRect(-2, -2, size + 4, size + 4);
+  c.fillStyle = dark; c.fillRect(0, -PIT.top, size, PIT.top);
+  c.beginPath(); for (let x = 1; x < size; x += 1) { c.moveTo(x, -PIT.top); c.lineTo(x, 0); } line(c, '#050b1640', 0.05);
+  const shade = c.createLinearGradient(0, -PIT.top, 0, 0);
+  shade.addColorStop(0, '#050b16d0');
+  shade.addColorStop(1, '#050b1630');
+  c.fillStyle = shade; c.fillRect(0, -PIT.top, size, PIT.top);
+}
+function pitShade(c, size) {
+  for (const [w, h] of [[0, 0.5], [0.3, 0]]) {
+    const g = c.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, '#0a162e70');
+    g.addColorStop(1, '#0a162e00');
+    c.fillStyle = g; c.fillRect(0, 0, w || size, h || size);
+  }
+}
+
 /**
  * Paints the whole board with its top left corner at 0,0. `px` is how many real pixels one cell takes.
  * scene: map, size, grid, t, and in a game also bubbles, blasts, players, names, seat, gone, rings, warn,
- * effects, emotes, talks, whether to point out your own player, and `calm` for less movement
+ * effects, emotes, talks, whether to point out your own player,
+ * `calm` for less movement, and `sunken` to show the pit around it
  */
 export function drawBoard(c, scene, px) {
-  const { map, size, grid, t = 0, bubbles = [], blasts = [], players = [], names = [], seat = -1, gone = [], rings = 0, warn = false, effects = [], emotes = [], talks = [], point = false, calm = false } = scene;
+  const { map, size, grid, t = 0, bubbles = [], blasts = [], players = [], names = [], seat = -1, gone = [], rings = 0, warn = false, effects = [], emotes = [], talks = [], point = false, calm = false, sunken = false } = scene;
   const ground = groundOf(map);
   const seen = players.map((p) => !!p && canSee(scene, players[seat], p));
   const art = look(map, size, px);
+  if (sunken) pit(c, map, size);
   c.drawImage(art.floor, 0, 0, size, size);
+  if (sunken) pitShade(c, size);
 
   for (let i = 0; i < grid.length; i += 1) {
     const x = i % size;
@@ -513,7 +541,7 @@ export function drawBoard(c, scene, px) {
     }
   }
   for (const e of effects) effect(c, e);
-  players.forEach((p, i) => { if (p?.alive && seen[i] && names[i] && !talks[i] && !(point && i === seat)) label(c, p, names[i], i === seat); });
+  players.forEach((p, i) => { if (p?.alive && seen[i] && names[i] && !talks[i] && !(point && i === seat)) label(c, p, names[i], i === seat, size); });
   players.forEach((p, i) => { if (p?.alive && seen[i] && emotes[i]) emote(c, p, emotes[i]); });
   players.forEach((p, i) => { if (p?.alive && seen[i] && talks[i]) speech(c, p, talks[i], size); });
   if (point && players[seat]?.alive) pointer(c, players[seat], seat, t, size);

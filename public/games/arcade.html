@@ -9,26 +9,34 @@
 <link rel="stylesheet" href="./arcade.css">
 </head>
 <body>
+<div id="cabinet" hidden></div>
 <canvas id="view" aria-label="Game board"></canvas>
 
 <div id="game" hidden>
-  <button id="quit">Leave</button>
-  <div id="times"><b id="clock"></b><span id="phase"></span></div>
-  <div id="corner"><button id="mute" aria-label="Sound off" aria-pressed="false">🔊</button><button class="openSettings" aria-label="Settings">⚙</button></div>
-  <ul id="fighters" aria-label="Players"></ul>
-  <div id="own">
-    <ul id="stats" aria-label="Your items"></ul>
-    <div id="pocketNow"><canvas width="96" height="96"></canvas><b></b><kbd>Ctrl</kbd></div>
-    <button id="faces" aria-label="Emotes" aria-expanded="false" aria-controls="emotes">😀</button>
+  <div id="left">
+    <div id="times"><span id="phase"></span> <b id="clock"></b></div>
+    <ul id="fighters" aria-label="Players"></ul>
+    <div id="side">
+      <ul id="news" aria-live="polite"></ul>
+      <div class="chatSpot"></div>
+      <button id="talk" aria-label="Write in the chat"><span>💬</span> <em>Chat</em> <kbd></kbd></button>
+    </div>
+  </div>
+  <div id="right">
+    <div id="mine">
+      <div id="pocketNow"><canvas width="96" height="96"></canvas><b></b><kbd></kbd></div>
+      <ul id="stats" aria-label="Your items"></ul>
+    </div>
     <div id="emotes" role="group" aria-label="Emotes"></div>
+    <div id="tools">
+      <button id="faces" aria-label="Emotes" title="Emotes" aria-expanded="false" aria-controls="emotes">😀</button>
+      <button class="full" aria-label="Full screen" title="Full screen">⛶</button>
+      <button class="openSettings" aria-label="Settings" title="Settings">⚙</button>
+      <button id="quit">Leave</button>
+    </div>
   </div>
   <p id="big" aria-live="assertive"></p>
   <p id="tip"></p>
-  <div id="side">
-    <ul id="news" aria-live="polite"></ul>
-    <div class="chatSpot"></div>
-    <button id="talk" aria-label="Write in the chat"><span>💬</span> <em>Chat</em> <kbd>Enter</kbd></button>
-  </div>
 </div>
 
 <div id="touch" hidden>
@@ -38,56 +46,49 @@
 </div>
 
 <section id="lobby" class="panel" hidden>
-  <div class="column">
   <header>
     <div id="crew" aria-hidden="true"></div>
-    <div><h1>Insane Arcade</h1><p>Break blocks, collect items and be the last one dry.</p></div>
+    <h1>Insane Arcade</h1>
+    <nav><button id="openHowto">How to play</button><button class="openSettings">Settings</button><button class="full icon" aria-label="Full screen" title="Full screen">⛶</button><button class="leave">Leave</button></nav>
   </header>
-  <div id="choices">
+  <div class="column">
     <div class="pick">
       <fieldset id="maps"><legend>Map <small id="mapNote"></small></legend></fieldset>
-      <div class="about"><p id="mapAbout" aria-live="polite"></p><label><input id="anyMap" type="radio" name="map" value="random"><b>Surprise me</b></label></div>
+      <label id="any"><input id="anyMap" type="radio" name="map" value="random"><b>Surprise me</b></label>
+      <p id="mapAbout" aria-live="polite"></p>
     </div>
-    <div class="pick">
-      <fieldset id="pockets"><legend>Bring one item</legend></fieldset>
-      <p class="about" id="pocketAbout" aria-live="polite"></p>
+    <div class="pick" id="pocketPick">
+      <fieldset id="pockets"><legend>Bring one item <small>It works once</small></legend></fieldset>
+      <p id="pocketAbout" aria-live="polite"></p>
     </div>
   </div>
-  </div>
-  <div class="column">
-  <div id="invite" class="row"><input id="link" readonly aria-label="Link for up to seven friends"><button id="copy">Copy invite link</button></div>
-  <div id="people">
-    <div class="row fields">
-      <div><label for="name">Your name</label><input id="name" maxlength="14" autocomplete="off" spellcheck="false"></div>
-      <div><label for="bots">Bots</label><select id="bots"></select></div>
-      <div><label for="level">Bot strength</label><select id="level"></select></div>
+  <div class="column" id="people">
+    <div class="head">
+      <h2>Players</h2>
+      <label id="levelBox">Bots <select id="level"></select></label>
+      <button id="copy">Copy link</button>
     </div>
+    <input id="link" readonly hidden aria-label="Invite link">
     <ul id="players" aria-label="Players"></ul>
     <div class="chatSpot"><section id="chat" aria-label="Chat">
       <ol id="lines" role="log" tabindex="0" aria-label="Messages"></ol>
       <button id="newer" type="button" hidden>New messages ↓</button>
       <p id="typing"></p>
       <div id="quick" role="group" aria-label="Quick messages"></div>
-      <form id="say"><input id="text" maxlength="140" autocomplete="off" aria-label="Message"><span id="left" aria-hidden="true"></span><button>Send</button></form>
+      <form id="say"><input id="text" maxlength="140" autocomplete="off" aria-label="Message"><span id="left140" aria-hidden="true"></span><button>Send</button></form>
     </section></div>
   </div>
-  </div>
-  <footer>
-    <div class="row"><button id="start" class="main">Start game</button><button class="ready main" hidden></button><button class="openSettings">⚙ Settings</button><button class="leave">Leave</button></div>
-    <p id="waitHost" aria-live="polite"></p>
-    <details><summary>Controls and items</summary><p id="keys"></p><ul id="guide"></ul></details>
-  </footer>
+  <footer><button id="start" class="main"></button><button class="ready main" hidden></button></footer>
 </section>
 
 <section id="results" class="panel" hidden>
   <div id="score">
     <h2 id="resultTitle"></h2>
-    <div id="podium" aria-hidden="true"></div>
+    <ol id="podium"></ol>
     <ol id="resultList"></ol>
   </div>
   <div class="chatSpot"></div>
-  <div class="row"><button id="rematch" class="main">Play again</button><button class="ready main" hidden></button><button id="again">Back to lobby</button><button class="leave">Leave</button></div>
-  <p id="waitAgain" aria-live="polite"></p>
+  <div class="row"><button id="rematch" class="main">Play again</button><button class="ready main" hidden></button><button id="again">Change map or item</button><button class="leave">Leave</button></div>
 </section>
 
 <section id="notice" class="panel">
@@ -95,8 +96,20 @@
   <button id="back" hidden>Back to games</button>
 </section>
 
-<dialog id="settings" aria-labelledby="settingsTitle">
-  <header><h2 id="settingsTitle">Settings</h2><button id="closeSettings" class="main">Done</button></header>
+<dialog id="howto" class="sheet" aria-labelledby="howtoTitle">
+  <header><h2 id="howtoTitle">How to play</h2><button class="closeSheet main">Got it</button></header>
+  <div id="howtoBody">
+    <div>
+      <p><b>Be the last one dry.</b> Bubbles burst after 3 seconds, break blocks and knock out whoever gets wet, you too.</p>
+      <p id="tideHelp"></p>
+      <dl id="keys"></dl>
+    </div>
+    <div><h3>Items hidden in blocks</h3><ul id="guide"></ul></div>
+  </div>
+</dialog>
+
+<dialog id="settings" class="sheet" aria-labelledby="settingsTitle">
+  <header><h2 id="settingsTitle">Settings</h2><button class="closeSheet main">Done</button></header>
   <div id="settingGroups">
     <div>
       <fieldset><legend>You</legend>

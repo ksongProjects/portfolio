@@ -1,6 +1,6 @@
 // The settings page, a dialog on top of the lobby or the game.
 import { ACTIONS, TRACKS, bind, keyName, options, reset, save } from './arcade-options.js';
-import { beep, isMuted, musicWorks, playMusic, setMuted, setVolumes, wakeSound } from './arcade-sound.js';
+import { isMuted, musicWorks, playMusic, setMuted, play, setVolumes, wakeSound } from './arcade-sound.js';
 
 const $ = (id) => document.getElementById(id);
 const dialog = $('settings');
@@ -8,12 +8,13 @@ let changed = () => {}; // tells the page
 const HINT = 'Click a key to change it.';
 let asking = null; // the key button that waits for a key: { action, slot }
 
-export const settingsOpen = () => dialog.open;
+export function openSheet(sheet) { sheet.showModal(); play('open'); }
+export const sheetOpen = () => !!document.querySelector('.sheet[open]');
 export function openSettings() {
   wakeSound();
   fill();
   $('keyNote').textContent = HINT;
-  dialog.showModal();
+  openSheet(dialog);
 }
 
 const touch = matchMedia('(pointer: coarse)').matches;
@@ -32,7 +33,7 @@ for (const input of dialog.querySelectorAll('[data-option]')) {
     changed(key);
   });
 }
-$('effects').addEventListener('change', () => beep(520, 780, 0.15));
+$('effects').addEventListener('change', () => play('pick'));
 $('allSound').addEventListener('input', () => { setMuted(!$('allSound').checked); changed(); });
 
 function fill() {
@@ -98,8 +99,11 @@ addEventListener('keyup', (e) => { if (dialog.open && e.target.closest?.('#keyLi
 dialog.addEventListener('cancel', (e) => { if (asking) { e.preventDefault(); ask(null); $('keyNote').textContent = HINT; } });
 
 $('resetAll').onclick = () => { reset(); asking = null; setVolumes(); fill(); $('keyNote').textContent = 'Everything is back to how it was at first.'; changed(); };
-$('closeSettings').onclick = () => dialog.close();
-dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); }); // beside the page
+for (const sheet of document.querySelectorAll('.sheet')) {
+  sheet.querySelector('.closeSheet').onclick = () => sheet.close();
+  sheet.addEventListener('close', () => play('close'));
+  sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); }); // beside the page
+}
 
 export function onSettings(change, close) {
   changed = change;

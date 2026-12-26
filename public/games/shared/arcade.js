@@ -48,7 +48,7 @@ export const POCKETS = {
  */
 export const MAPS = {
   town: {
-    name: 'Toy Town', tag: 'Classic', about: 'Straight streets between pillars', fill: 0.7,
+    name: 'Toy Town', about: 'Straight streets between pillars', fill: 0.7,
     quarter: [
       '????????',
       '?#?#?#??',
@@ -61,7 +61,7 @@ export const MAPS = {
     ],
   },
   forest: {
-    name: 'Pine Forest', tag: 'Crooked', about: 'Crooked paths and many corners', fill: 0.68,
+    name: 'Pine Forest', about: 'Crooked paths and many corners', fill: 0.68,
     quarter: [
       '?????????',
       '??#?#?#??',
@@ -75,7 +75,7 @@ export const MAPS = {
     ],
   },
   harbor: {
-    name: 'Old Harbor', tag: 'Big', about: 'The biggest map, with storehouses', fill: 0.62,
+    name: 'Old Harbor', about: 'The biggest map, with storehouses', fill: 0.62,
     quarter: [
       '??????????',
       '??????????',
@@ -90,7 +90,7 @@ export const MAPS = {
     ],
   },
   ice: {
-    name: 'Ice Lake', tag: 'Open', about: 'Few walls, so long bursts reach far', fill: 0.48,
+    name: 'Ice Lake', about: 'Few walls, so long bursts reach far', fill: 0.48,
     quarter: [
       '?????????',
       '?????????',
@@ -104,7 +104,7 @@ export const MAPS = {
     ],
   },
   candy: {
-    name: 'Candy Shop', tag: 'Small', about: 'The smallest map, so rivals meet early', fill: 0.66,
+    name: 'Candy Shop', about: 'The smallest map, so rivals meet early', fill: 0.66,
     quarter: [
       '???????',
       '?##????',
@@ -116,7 +116,7 @@ export const MAPS = {
     ],
   },
   corn: {
-    name: 'Corn Field', tag: 'Hiding', about: 'Tall corn hides whoever stands in it', fill: 0.7,
+    name: 'Corn Field', about: 'Tall corn hides whoever stands in it', fill: 0.7,
     tip: 'Corn hides you until a rival is right beside you. It shakes when someone walks through.',
     quarter: [
       '?????????',
@@ -131,7 +131,7 @@ export const MAPS = {
     ],
   },
   factory: {
-    name: 'Robo Factory', tag: 'Belts', about: 'Belts carry along whoever stands on them', fill: 0.7,
+    name: 'Robo Factory', about: 'Belts carry along whoever stands on them', fill: 0.7,
     tip: 'Belts carry you along. Walk with them to go faster.',
     quarter: [
       '?????????',
@@ -146,7 +146,7 @@ export const MAPS = {
     ],
   },
   moon: {
-    name: 'Moon Base', tag: 'Rooms', about: 'Rooms with narrow doors', fill: 0.62,
+    name: 'Moon Base', about: 'Rooms with narrow doors', fill: 0.62,
     quarter: [
       '?????????',
       '?????#???',

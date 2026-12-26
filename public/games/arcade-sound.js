@@ -11,7 +11,15 @@ export function wakeSound() {
     const c = new AudioContext();
     const out = c.createGain();
     const music = c.createGain();
-    out.connect(c.destination);
+    const limit = c.createDynamicsCompressor(); // eight bubbles at once must not crackle
+    out.connect(limit).connect(c.destination);
+    const room = c.createConvolver(); // a little echo, so everything sounds as if it is in one place
+    const echo = c.createBuffer(2, c.sampleRate * 0.5, c.sampleRate);
+    for (const side of [0, 1]) echo.getChannelData(side).forEach((_, i, all) => { all[i] = (Math.random() * 2 - 1) * (1 - i / all.length) ** 4; });
+    room.buffer = echo;
+    const some = c.createGain();
+    some.gain.value = 0.16;
+    out.connect(room).connect(some).connect(limit);
     music.connect(c.destination);
     const noise = c.createBuffer(1, c.sampleRate / 2, c.sampleRate);
     const data = noise.getChannelData(0);
@@ -91,36 +99,101 @@ export function hurryMusic(on) {
 
 // ---------- effects ----------
 
-export function beep(from, to, length, volume = 0.12) {
-  if (audio?.c.state !== 'running') return;
-  const o = audio.c.createOscillator();
-  const g = audio.c.createGain();
-  const t = audio.c.currentTime;
-  o.type = 'triangle';
+/** One tone that slides from one pitch to another. Times in seconds. */
+function tone({ from, to = from, at = 0, length = 0.1, volume = 0.1, type = 'sine', pan = 0 }) {
+  const { c } = audio;
+  const t = c.currentTime + at;
+  const o = c.createOscillator();
+  o.type = type;
   o.frequency.setValueAtTime(from, t);
   o.frequency.exponentialRampToValueAtTime(to, t + length);
-  g.gain.setValueAtTime(volume, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + length);
-  o.connect(g).connect(audio.out);
+  shape(o, t, length, volume, pan);
   o.start(t);
-  o.stop(t + length);
+  o.stop(t + length + 0.02);
 }
-export const tune = (notes) => notes.forEach((f, i) => setTimeout(() => beep(f, f, 0.16, 0.12), i * 90));
-let lastSplash = 0;
-export function splash() {
-  if (audio?.c.state !== 'running' || audio.c.currentTime - lastSplash < 0.07) return;
-  const t = audio.c.currentTime;
-  lastSplash = t;
-  const src = audio.c.createBufferSource();
-  const filter = audio.c.createBiquadFilter();
-  const g = audio.c.createGain();
-  src.buffer = audio.noise;
-  filter.type = 'lowpass';
-  filter.frequency.setValueAtTime(2600, t);
-  filter.frequency.exponentialRampToValueAtTime(300, t + 0.35);
-  g.gain.setValueAtTime(0.16, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
-  src.connect(filter).connect(g).connect(audio.out);
-  src.start(t);
-  beep(220, 60, 0.22, 0.12);
+/** Filtered noise: water, clicks and rubble. */
+function hiss({ from, to = from, at = 0, length = 0.1, volume = 0.1, filter = 'lowpass', q = 0.7, pan = 0 }) {
+  const { c, noise } = audio;
+  const t = c.currentTime + at;
+  const src = c.createBufferSource();
+  const f = c.createBiquadFilter();
+  src.buffer = noise;
+  f.type = filter;
+  f.Q.value = q;
+  f.frequency.setValueAtTime(from, t);
+  f.frequency.exponentialRampToValueAtTime(to, t + length);
+  src.connect(f);
+  shape(f, t, length, volume, pan);
+  src.start(t, Math.random() * 0.1, length + 0.02);
 }
+/** A very short fade in, so nothing starts with an unwanted click, then a natural fade out. */
+function shape(from, t, length, volume, pan) {
+  const { c, out } = audio;
+  const g = c.createGain();
+  const p = c.createStereoPanner();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(volume, t + Math.min(0.006, length / 4));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + length);
+  p.pan.value = Math.max(-1, Math.min(1, pan));
+  from.connect(g).connect(p).connect(out);
+}
+/** A note like a small bell: the tone, and a softer one an octave above that ends sooner. */
+function bell(note, at, volume = 0.09, length = 0.28, pan = 0) {
+  tone({ from: note, at, length, volume, type: 'triangle', pan });
+  tone({ from: note * 2, at, length: length * 0.6, volume: volume * 0.35, pan });
+}
+
+/** Every sound of the game. `pan` is where it happens: -1 left, 1 right. */
+const SOUNDS = {
+  // Buttons go down with a dull knock and come back with a brighter one.
+  press: () => { tone({ from: 210, to: 110, length: 0.06, volume: 0.16 }); hiss({ from: 1500, to: 600, length: 0.03, volume: 0.06 }); },
+  release: () => { tone({ from: 330, to: 470, length: 0.05, volume: 0.07 }); hiss({ from: 3800, length: 0.018, volume: 0.035, filter: 'bandpass' }); },
+  on: () => bell(784, 0, 0.06, 0.14),
+  off: () => bell(523, 0, 0.06, 0.14),
+  slide: () => tone({ from: 620, length: 0.03, volume: 0.05, type: 'triangle' }),
+  open: () => { hiss({ from: 400, to: 2200, length: 0.14, volume: 0.05, filter: 'bandpass' }); tone({ from: 260, to: 520, length: 0.12, volume: 0.06 }); },
+  close: () => { hiss({ from: 2200, to: 400, length: 0.12, volume: 0.04, filter: 'bandpass' }); tone({ from: 480, to: 240, length: 0.1, volume: 0.06 }); },
+  start: () => [392, 523, 659, 784].forEach((n, i) => bell(n, i * 0.065, 0.08, 0.3)),
+  message: () => { bell(988, 0, 0.05, 0.16); bell(1319, 0.08, 0.05, 0.22); },
+  emote: (pan) => tone({ from: 520, to: 940, length: 0.1, volume: 0.07, pan }),
+  // The game
+  count: () => { bell(440, 0, 0.13, 0.22); tone({ from: 150, to: 70, length: 0.12, volume: 0.14 }); },
+  go: () => { for (const n of [523, 659, 784, 1047]) bell(n, 0, 0.07, 0.6); hiss({ from: 900, to: 5000, length: 0.3, volume: 0.05, filter: 'bandpass' }); },
+  tick: () => { tone({ from: 880, to: 780, length: 0.05, volume: 0.09, type: 'triangle' }); },
+  place: (pan) => { tone({ from: 190, to: 430, length: 0.11, volume: 0.17, pan }); tone({ from: 700, to: 1050, at: 0.05, length: 0.05, volume: 0.04, pan }); },
+  throw: (pan) => { tone({ from: 280, to: 900, length: 0.2, volume: 0.1, pan }); hiss({ from: 700, to: 2600, length: 0.2, volume: 0.05, filter: 'bandpass', pan }); },
+  splash: (pan) => {
+    tone({ from: 170, to: 42, length: 0.28, volume: 0.24, pan });
+    hiss({ from: 3200, to: 260, length: 0.42, volume: 0.2, pan });
+    for (let i = 0; i < 3; i += 1) tone({ from: 700 + Math.random() * 900, to: 1500 + Math.random() * 900, at: 0.1 + i * 0.06, length: 0.045, volume: 0.03, pan });
+  },
+  crack: (pan) => { for (let i = 0; i < 3; i += 1) hiss({ from: 1500 - i * 350, to: 500, at: i * 0.035, length: 0.06, volume: 0.2, filter: 'bandpass', q: 1.6, pan }); },
+  pick: () => [784, 988, 1319].forEach((n, i) => bell(n, i * 0.05, 0.075, 0.2)),
+  shield: () => { for (const n of [523, 784]) bell(n, 0, 0.09, 0.5); hiss({ from: 2500, to: 6000, length: 0.25, volume: 0.03, filter: 'bandpass' }); },
+  hit: () => { tone({ from: 420, to: 90, length: 0.25, volume: 0.18, type: 'triangle' }); hiss({ from: 1200, to: 300, length: 0.12, volume: 0.1 }); },
+  knockout: (pan) => { [659, 523, 392].forEach((n, i) => tone({ from: n, to: n * 0.94, at: i * 0.07, length: 0.12, volume: 0.09, type: 'triangle', pan })); },
+  out: () => { [523, 440, 349, 262].forEach((n, i) => bell(n, i * 0.13, 0.11, 0.3)); tone({ from: 200, to: 50, length: 0.5, volume: 0.16 }); },
+  win: () => { [523, 659, 784, 1047, 784, 1047].forEach((n, i) => bell(n, i * 0.11, 0.11, 0.35)); for (const n of [523, 659, 784]) bell(n, 0.7, 0.06, 0.9); },
+  lose: () => [440, 415, 392].forEach((n, i) => bell(n, i * 0.16, 0.08, 0.35)),
+};
+const lately = {}; // many bubbles may burst in one moment
+export function play(name, pan = 0) {
+  if (audio?.c.state !== 'running' || muted || !options.effects) return;
+  const now = audio.c.currentTime;
+  if (now - (lately[name] ?? -1) < 0.05) return;
+  lately[name] = now;
+  SOUNDS[name](pan * 0.7);
+}
+
+// ---------- the sound of the interface ----------
+
+const PRESSABLE = 'button, .sheet label:has(input), .panel label:has(input), select';
+const pressable = (e) => { const b = e.target.closest?.(PRESSABLE); return b && !b.disabled && !b.querySelector('input:disabled') && !b.matches('[data-key]') ? b : null; };
+let down = null;
+addEventListener('pointerdown', (e) => { wakeSound(); down = pressable(e); if (down) play('press'); }, true);
+addEventListener('pointerup', () => { if (down && !down.matches('label:has([role=switch])')) play('release'); down = null; }, true);
+addEventListener('click', (e) => { if (e.detail === 0 && e.target.closest?.('button') && pressable(e)) play('press'); }, true); // pressed with a key
+addEventListener('input', (e) => {
+  if (e.target.matches('[role=switch]')) play(e.target.checked ? 'on' : 'off');
+  else if (e.target.type === 'range') play('slide');
+}, true);
