@@ -191,7 +191,7 @@ test('bubbles block the way, but not for whoever stands on one; corners are easy
   run(w, [{ ...still, dir: 2 }], 60);
   assert.ok(p.x > 7);
   run(w, [{ ...still, dir: 4 }], 120);
-  assert.ok(Math.abs(p.x - 5.85) < 0.01, `stops at the bubble: ${p.x}`);
+  assert.ok(Math.abs(p.x - 6) < 0.01, `stops in the cell beside the bubble: ${p.x}`);
 
   put(9, 6, '#');
   Object.assign(p, { x: 8.4, y: 5 });
@@ -214,6 +214,28 @@ test('two directions go diagonally, no faster, and along a wall one of them goes
   put(4, 8, '.'); // and the first opening is taken
   run(w, [{ ...still, dir: 4, also: 1 }], 90);
   assert.ok(p.x < 3.5, `went through: ${p.x}, ${p.y}`);
+});
+
+test('whoever walks is led to the middle of the cells, no faster than before', () => {
+  const { w, p, put } = field();
+  const walk = (dir, also, ticks) => {
+    for (let i = 0; i < ticks; i += 1) {
+      const [x, y] = [p.x, p.y];
+      move(w, p, dir, also);
+      assert.ok(Math.hypot(p.x - x, p.y - y) <= speedOf(p) / 60 + 1e-9);
+    }
+  };
+  Object.assign(p, { x: 5, y: 5.45 });
+  walk(2, 0, 20);
+  assert.ok(Math.abs(p.y - 5) < 1e-9 && p.x > 6, `straight: ${p.x}, ${p.y}`);
+  Object.assign(p, { x: 5.3, y: 5 });
+  walk(2, 3, 30);
+  assert.ok(Math.abs(p.x - p.y) < 1e-9 && p.x > 6, `diagonal: ${p.x}, ${p.y}`);
+
+  put(12, 5, '#');
+  Object.assign(p, { x: 10, y: 5.2 });
+  walk(2, 0, 60);
+  assert.deepEqual([p.x, p.y].map((v) => Math.round(v * 1e6) / 1e6), [11, 5]); // against a wall: right in the middle
 });
 
 test('pushing in any directions never ends inside a wall or outside the map', () => {

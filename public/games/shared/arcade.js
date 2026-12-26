@@ -10,7 +10,8 @@ export const FLY = ticks(0.35);
 export const COUNTDOWN = ticks(3.5);
 export const SHIELD = ticks(3);
 const SAFE_AFTER_RIDE = ticks(1);
-const BODY = 0.35; // from the middle of a player to each side, in cells
+const FRONT = 0.5; // from the middle of a player to the front, in cells: against a wall you stand right in the middle of your cell
+const BODY = 0.35; // and to each side; less, so an opening is easy to walk into
 const EDGE = 1e-3; // so touching a wall does not count as being in it
 export const TIDE = { start: 90, every: 6, warn: 3, island: 1, end: 20 }; // seconds; the island is 3 by 3 cells
 
@@ -272,20 +273,22 @@ function slide(w, p, axis, sign, dist) {
   const across = axis === 'x' ? 'y' : 'x';
   const open = (a, c) => (axis === 'x' ? isFree(w, a, c) : isFree(w, c, a));
   const from = p[axis];
-  const front = (v) => Math.round(v + sign * (BODY - EDGE));
   let most = dist;
-  const next = front(from + sign * dist);
-  if (next !== front(from)) {
+  const next = Math.round(from + sign * (dist + FRONT - EDGE));
+  if (next !== Math.round(from)) {
     const end = Math.round(p[across] + BODY - EDGE);
     for (let c = Math.round(p[across] - BODY + EDGE); c <= end; c += 1) {
-      if (!open(next, c)) most = Math.min(most, (next - from) * sign - 0.5 - BODY);
+      if (!open(next, c)) most = Math.max(0, Math.min(most, (next - from) * sign - 0.5 - FRONT));
     }
   }
-  const middle = Math.round(from + sign * dist);
-  if (middle !== Math.round(from) && !open(middle, Math.round(p[across]))) most = Math.min(most, (middle - from) * sign - 0.5 - EDGE);
-  most = Math.max(0, most);
   p[axis] = from + sign * most;
   return most;
+}
+
+/** Towards the middle of the cell along one axis. */
+function centre(w, p, axis, most) {
+  const off = Math.round(p[axis]) - p[axis];
+  if (off) slide(w, p, axis, Math.sign(off), Math.min(Math.abs(off), most));
 }
 
 /** Stopped by a corner only? Then slip sideways towards the opening. */
@@ -304,7 +307,11 @@ function roundCorner(w, p, axis, sign, dist) {
   if (gap) slide(w, p, across, Math.sign(gap), Math.min(dist, Math.abs(gap)));
 }
 
-/** Walk one tick. `also` is a second direction held at the same time, for walking diagonally. */
+/**
+ * Walk one tick. `also` is a second direction held at the same time, for walking diagonally.
+ * Whoever walks is led to the middle of the row or column, or to the diagonal through the
+ * middle of the cells, without getting faster.
+ */
 export function move(w, p, dir, also = 0) {
   p.moving = dir > 0;
   const belt = beltAt(w, ...cellOf(p));
@@ -312,25 +319,42 @@ export function move(w, p, dir, also = 0) {
   if (!dir) return;
   p.dir = dir;
   const dist = speedOf(p) * DT;
-  const go = (d, far) => slide(w, p, d % 2 ? 'y' : 'x', DIRS[d][0] + DIRS[d][1], far);
-  const corner = (d, far) => roundCorner(w, p, d % 2 ? 'y' : 'x', DIRS[d][0] + DIRS[d][1], far);
+  const axisOf = (d) => (d % 2 ? 'y' : 'x');
+  const signOf = (d) => DIRS[d][0] + DIRS[d][1];
+  const go = (d, far) => slide(w, p, axisOf(d), signOf(d), far);
+  const corner = (d, far) => {
+    const [x, y] = [p.x, p.y];
+    roundCorner(w, p, axisOf(d), signOf(d), far);
+    return p.x !== x || p.y !== y;
+  };
   const tiny = 1e-6;
-  if (!also || also % 2 === dir % 2) {
-    const done = go(dir, dist);
-    if (dist - done > tiny) corner(dir, dist - done);
+  /** Straight on, and a little sideways as long as that is needed. */
+  const straight = (d, far) => {
+    const across = axisOf(d) === 'x' ? 'y' : 'x';
+    const aside = Math.min(Math.abs(Math.round(p[across]) - p[across]), far * 0.6);
+    const done = go(d, Math.sqrt(far * far - aside * aside));
+    if (done > tiny) centre(w, p, across, aside);
+    else if (!corner(d, far)) centre(w, p, axisOf(d), far); // nowhere to go
+    return done;
+  };
+  if (!also || also % 2 === dir % 2) { straight(dir, dist); return; }
+
+  const part = dist * Math.SQRT1_2;
+  const before = { x: p.x, y: p.y };
+  const lean = signOf(dir) * signOf(also);
+  const line = p.x - lean * p.y;
+  const off = Math.round(line) - line;
+  const fix = Math.min(Math.abs(off) / 2, part * 0.4) * Math.sign(off);
+  const each = Math.sqrt(part * part - fix * fix);
+  const a = go(dir, each);
+  const b = go(also, each);
+  if (a > tiny && b > tiny) {
+    if (fix) { slide(w, p, 'x', Math.sign(fix), Math.abs(fix)); slide(w, p, 'y', -lean * Math.sign(fix), Math.abs(fix)); }
     return;
   }
-  const part = dist * Math.SQRT1_2;
-  const a = go(dir, part);
-  const b = go(also, part);
   // One way is blocked: walk along the wall at full speed instead of stopping.
-  if (a <= tiny && b > tiny) go(also, dist - part);
-  else if (b <= tiny && a > tiny) go(dir, dist - part);
-  else if (a <= tiny && b <= tiny) {
-    const [x, y] = [p.x, p.y];
-    corner(dir, dist);
-    if (p.x === x && p.y === y) corner(also, dist);
-  }
+  Object.assign(p, before);
+  if (a <= tiny && b <= tiny) { if (!corner(dir, dist)) corner(also, dist); } else straight(a > tiny ? dir : also, dist);
 }
 
 /** Every cell a bubble reaches, with the sides where the water goes on (1 up, 2 right, 4 down, 8 left). */
