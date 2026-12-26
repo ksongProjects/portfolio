@@ -45,14 +45,36 @@
   <button data-key="bubble" class="main">Bubble</button>
 </div>
 
-<section id="lobby" class="panel" hidden>
+<section id="front" class="panel menu" hidden>
   <header>
-    <div id="crew" aria-hidden="true"></div>
+    <div class="crew" aria-hidden="true"></div>
     <h1>Insane Arcade</h1>
-    <nav><button id="openHowto">How to play</button><button class="openSettings">Settings</button><button class="full icon" aria-label="Full screen" title="Full screen">⛶</button><button class="leave">Leave</button></nav>
+    <nav><button class="openHowto">How to play</button><button class="openSettings">Settings</button><button class="full icon" aria-label="Full screen" title="Full screen">⛶</button><button id="toGames">All games</button></nav>
+  </header>
+  <p class="live"></p>
+  <div class="column">
+    <h2>Quick match</h2>
+    <div id="queues"></div>
+    <p>Starts within 20 seconds. Bots take the empty places.</p>
+  </div>
+  <div class="column">
+    <div class="head"><h2>Rooms</h2><button id="create" class="main">Create room</button></div>
+    <ul id="rooms" aria-label="Open rooms"></ul>
+  </div>
+</section>
+
+<section id="lobby" class="panel menu" hidden>
+  <header>
+    <div class="crew" aria-hidden="true"></div>
+    <h1>Insane Arcade</h1>
+    <nav><button class="openHowto">How to play</button><button class="openSettings">Settings</button><button class="full icon" aria-label="Full screen" title="Full screen">⛶</button><button class="leave">Leave</button></nav>
   </header>
   <div class="column">
-    <div class="pick">
+    <div id="queueBox">
+      <div id="queueClock"><b></b></div>
+      <div><h2 id="queueTitle"></h2><p id="queueText"></p><p class="live"></p></div>
+    </div>
+    <div class="pick" id="mapPick">
       <fieldset id="maps"><legend>Map <small id="mapNote"></small></legend></fieldset>
       <label id="any"><input id="anyMap" type="radio" name="map" value="random"><b>Surprise me</b></label>
       <p id="mapAbout" aria-live="polite"></p>
@@ -65,11 +87,13 @@
   <div class="column" id="people">
     <div class="head">
       <h2>Players</h2>
+      <fieldset id="modes" aria-label="Kind of game"></fieldset>
       <button id="copy">Copy invite link</button>
     </div>
     <input id="link" readonly hidden aria-label="Invite link">
     <ul id="players" aria-label="Players"></ul>
     <p id="slotHelp">Click a slot to add a bot, change its level or remove it</p>
+    <div id="roomTools"><label id="openRoom"><input type="checkbox" role="switch"><span>Anyone can join</span></label><button id="swap">Switch team</button></div>
     <div class="chatSpot"><section id="chat" aria-label="Chat">
       <ol id="lines" role="log" tabindex="0" aria-label="Messages"></ol>
       <button id="newer" type="button" hidden>New messages ↓</button>
@@ -93,7 +117,7 @@
 
 <section id="notice" class="panel">
   <p id="noticeText" role="status">Opening the lobby…</p>
-  <button id="back" hidden>Back to games</button>
+  <button id="back" hidden>Back</button>
 </section>
 
 <dialog id="howto" class="sheet" aria-labelledby="howtoTitle">
@@ -102,6 +126,7 @@
     <div>
       <p><b>Be the last one dry.</b> Bubbles burst after 3 seconds, break blocks and knock out whoever gets wet, you too.</p>
       <p id="tideHelp"></p>
+      <p>In a team game, bubbles of your own team cannot hurt you, except yours. The last team in wins.</p>
       <dl id="keys"></dl>
     </div>
     <div><h3>Items hidden in blocks</h3><ul id="guide"></ul></div>

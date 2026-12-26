@@ -16,6 +16,13 @@ const EDGE = 1e-3; // so touching a wall does not count as being in it
 export const TIDE = { start: 90, every: 6, warn: 3, island: 1, end: 20 }; // seconds; the island is 3 by 3 cells
 
 export const COLORS = ['#ff5a5f', '#3fa7ff', '#ffd23f', '#4ccf6b', '#b57bff', '#ff9440'];
+/** In a team game seats 0 to 2 play against seats 3 to 5, and everyone wears the colour of their team. */
+export const TEAMS = [{ name: 'Red team', color: '#ff5a5f' }, { name: 'Blue team', color: '#3fa7ff' }];
+export const MODES = { solo: { name: 'Solo', about: 'Every player for themselves' }, teams: { name: 'Teams', about: `${SEATS / 2} against ${SEATS / 2}` } };
+export const teamOf = (seat) => (seat < SEATS / 2 ? 0 : 1);
+export const colorOf = (seat, teams) => (teams ? TEAMS[teamOf(seat)].color : COLORS[seat]);
+/** Do these two play together? Nobody is their own mate: your own bubble always gets you. */
+export const mates = (w, a, b) => !!w.teams && a !== b && a >= 0 && b >= 0 && teamOf(a) === teamOf(b);
 export const DIRS = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]]; // still, up, right, down, left
 export const LIMITS = { bubbles: 8, range: 9, skates: 5 };
 export const MEGA_RANGE = 12;
@@ -220,24 +227,30 @@ export function createGrid(map, random = Math.random) {
   });
 }
 
-/** `pockets` has one entry per seat: the item it brings, or null for an empty seat. */
-export function createWorld({ map, pockets, random = Math.random }) {
-  const size = sizeOf(map);
-  const seats = pockets.flatMap((p, i) => (p ? [i] : []));
-  const places = spawnsOf(size).slice(0, seats.length);
-  for (let i = places.length - 1; i > 0; i -= 1) {
+function shuffle(list, random) {
+  for (let i = list.length - 1; i > 0; i -= 1) {
     const j = Math.floor(random() * (i + 1));
-    [places[i], places[j]] = [places[j], places[i]];
+    [list[i], list[j]] = [list[j], list[i]];
   }
-  const players = pockets.map((pocket) => {
+  return list;
+}
+
+/** `pockets` has one entry per seat: the item it brings, or null for an empty seat. */
+export function createWorld({ map, pockets, teams = false, random = Math.random }) {
+  const size = sizeOf(map);
+  const spawns = spawnsOf(size);
+  // Alone everyone gets any place. A team starts together, at the top or at the bottom.
+  const any = shuffle(spawns.slice(0, pockets.filter(Boolean).length), random);
+  const sides = teams ? shuffle([spawns.filter(([, y]) => !y), spawns.filter(([, y]) => y)], random).map((side) => shuffle(side, random)) : [];
+  const players = pockets.map((pocket, seat) => {
     if (!pocket) return null;
-    const [x, y] = places.pop();
+    const [x, y] = (teams ? sides[teamOf(seat)] : any).pop();
     return {
       alive: true, x, y, dir: 3, moving: false, bubbles: 1, range: 2, skates: 0, gloves: false, ride: '', pocket,
       shield: 0, safe: 0, by: -1, kos: 0, outAt: null, held: { bubble: 0, use: 0 },
     };
   });
-  return { map, size, random, tick: -COUNTDOWN, grid: createGrid(map, random), version: 1, players, bubbles: [], blasts: new Map(), nextId: 1, over: null };
+  return { map, size, teams, random, tick: -COUNTDOWN, grid: createGrid(map, random), version: 1, players, bubbles: [], blasts: new Map(), nextId: 1, over: null };
 }
 
 export const seconds = (w) => w.tick * DT;
@@ -400,7 +413,7 @@ function burst(w, first) {
     for (const { x, y, sides } of reach(w, b.x, b.y, b.range)) {
       const i = y * w.size + x;
       const old = w.blasts.get(i);
-      w.blasts.set(i, { left: BLAST, sides: old?.left === BLAST ? old.sides | sides : sides, owner: b.owner });
+      w.blasts.set(i, { left: BLAST, sides: old?.left === BLAST ? old.sides | sides : sides, owners: new Set([b.owner, ...(old?.owners ?? [])]) }); // newest first
       hit.add(i);
       const other = bubbleAt(w, x, y);
       if (other && !other.fly) popped.add(other);
@@ -505,17 +518,20 @@ export function step(w, inputs) {
     const hits = w.players.map((p) => p?.alive && w.blasts.get(Math.round(p.y) * w.size + Math.round(p.x)));
     hits.forEach((blast, seat) => {
       const p = w.players[seat];
-      if (!blast || p.shield || p.safe) return;
+      const by = blast && [...blast.owners].find((o) => !mates(w, o, seat)); // water from a mate is harmless
+      if (by === undefined || by === false || p.shield || p.safe) return;
       if (p.ride) { Object.assign(p, { ride: '', safe: SAFE_AFTER_RIDE }); return; }
-      knockOut(w, p, blast.owner);
-      if (blast.owner !== seat) w.players[blast.owner].kos += 1;
+      knockOut(w, p, by);
+      if (by !== seat) w.players[by].kos += 1;
     });
     flood(w);
-    const alive = w.players.filter((p) => p?.alive);
     const { last } = tideOf(0, w.size);
-    if (alive.length <= 1 || seconds(w) >= TIDE.start + last * TIDE.every + TIDE.end) w.over = w.tick;
+    if (sidesLeft(w).size <= 1 || seconds(w) >= TIDE.start + last * TIDE.every + TIDE.end) w.over = w.tick;
   }
 }
+
+/** Who is still in: the seats, or in a team game the teams. */
+export const sidesLeft = (w) => new Set(w.players.flatMap((p, seat) => (p?.alive ? [w.teams ? teamOf(seat) : seat] : [])));
 
 function flood(w) {
   const { rings } = tideOf(seconds(w), w.size);
@@ -528,12 +544,15 @@ function flood(w) {
   for (const p of w.players) if (p?.alive && at(w, ...cellOf(p)) === '~') knockOut(w, p, -1);
 }
 
-/** Best first: who stayed in longest, then who knocked out more. Equal players share a place. */
+/** Best first: who stayed in longest, then who knocked out more. Equal players share a place, and so does a team. */
 export function ranking(w) {
-  const score = (p) => (p.outAt ?? 1e7) * 100 + p.kos;
-  const list = w.players.flatMap((p, seat) => (p ? [{ seat, kos: p.kos, score: score(p) }] : []));
-  list.sort((a, b) => b.score - a.score);
-  return list.map(({ seat, kos, score: s }) => ({ seat, kos, place: 1 + list.filter((o) => o.score > s).length }));
+  const all = w.players.flatMap((p, seat) => (p ? [{ seat, kos: p.kos, out: p.outAt ?? 1e7 }] : []));
+  const list = all.map((o) => {
+    const side = w.teams ? all.filter((m) => teamOf(m.seat) === teamOf(o.seat)) : [o];
+    return { ...o, score: Math.max(...side.map((m) => m.out)) * 100 + side.reduce((sum, m) => sum + m.kos, 0) };
+  });
+  list.sort((a, b) => b.score - a.score || (w.teams ? teamOf(a.seat) - teamOf(b.seat) || b.kos - a.kos : 0));
+  return list.map(({ seat, kos, score: s }) => ({ seat, kos, place: 1 + (w.teams ? Number(list[0].score > s) : list.filter((o) => o.score > s).length) }));
 }
 
 // ---------- over the wire ----------

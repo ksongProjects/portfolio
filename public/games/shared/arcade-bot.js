@@ -1,4 +1,4 @@
-import { BLAST, DIRS, DT, FUSE, ITEMS, MEGA_RANGE, TIDE, at, canPlace, canSee, cellOf, reach, ringOf, seconds, secondsToCross, tideOf } from './arcade.js';
+import { BLAST, DIRS, DT, FUSE, ITEMS, MEGA_RANGE, TIDE, at, canPlace, canSee, cellOf, mates, reach, ringOf, seconds, secondsToCross, tideOf } from './arcade.js';
 
 const MARGIN = 0.12; // seconds kept free before and after a burst
 const TIDE_AHEAD = 5; // seconds before the water comes that a bot starts to leave
@@ -90,7 +90,7 @@ export function createArcadeBot(skill, random = Math.random) {
       return;
     }
 
-    const foes = w.players.flatMap((f, i) => (f?.alive && i !== seat && canSee(w, p, f) ? [cellOf(f)] : []));
+    const foes = w.players.flatMap((f, i) => (f?.alive && i !== seat && !mates(w, i, seat) && canSee(w, p, f) ? [cellOf(f)] : []));
     const foeCells = new Set(foes.map(([fx, fy]) => fy * w.size + fx));
     const worth = (cx, cy) => {
       let blocks = 0;

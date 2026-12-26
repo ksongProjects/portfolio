@@ -1,6 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { createArcadeBot } from '../public/games/shared/arcade-bot.js';
-import { DT, EMOTES, LEVELS, MAPS, POCKETS, SEATS, createWorld, pack, ranking, step } from '../public/games/shared/arcade.js';
+import { DT, EMOTES, LEVELS, MAPS, MODES, POCKETS, SEATS, TEAMS, createWorld, pack, ranking, step, teamOf } from '../public/games/shared/arcade.js';
 import { cleanName } from './kart-room.js';
 
 const EMPTY_MS = 30_000; // how long a room waits for someone to come back
@@ -18,14 +18,20 @@ const AFTER_END = Math.round(2 / DT);
 const HURRY_AFTER = Math.round(1.5 / DT); // once every person is out, the bots finish the game at high speed
 const HURRY = 16;
 const AFTER_PEOPLE = Math.round(12 / DT); // and this is the longest anyone waits for that
+export const QUEUE_MS = 20_000; // the first in a queue waits this long; then bots take the empty places
+const QUEUE_JOIN_MS = 6000; // whoever comes last still gets this long to pick an item
+const QUEUE_FULL_MS = 3000;
 const SLOT = [null, ...Object.keys(LEVELS), 'random']; // what the host gets with each click on a seat without a person, round and round
 const BOT_NAMES = ['Biscuit', 'Bubbles', 'Drizzle', 'Fizz', 'Mochi', 'Noodle', 'Otter', 'Pebble', 'Pickle', 'Pogo', 'Puddle', 'Ripple', 'Splash', 'Squirt', 'Turnip', 'Waffle'];
 
-/** Up to six players on one map. A bot plays for everyone who drops out during a game. */
+/**
+ * Up to six players on one map. A bot plays for everyone who drops out during a game.
+ * A room has a host. A queue has none: it starts by itself, once, and `open` puts a room on the list for everyone.
+ */
 export class ArcadeRoom {
-  constructor({ code, send }) {
+  constructor({ code, send, mode = 'solo', queue = false, open = false, queueMs = QUEUE_MS }) {
     Object.assign(this, {
-      code, send, phase: 'lobby', map: 'town', bots: Array(SEATS).fill(null), crew: newCrew(), world: null, result: null, chat: [], joins: 0, sends: 0, version: 0, peopleOut: 0, emptyAt: Date.now(),
+      code, send, mode, queue, open, queueMs, startsAt: null, done: false, phase: 'lobby', map: queue ? 'random' : 'town', bots: Array(SEATS).fill(null), crew: newCrew(), world: null, result: null, chat: [], joins: 0, sends: 0, version: 0, peopleOut: 0, emptyAt: Date.now(),
     });
     this.seats = Array.from({ length: SEATS }, newSeat);
   }
@@ -37,13 +43,25 @@ export class ArcadeRoom {
     return host;
   }
 
+  get teams() { return this.mode === 'teams'; }
+  get people() { return this.seats.filter((s) => s.ws).length; }
+  /** Can a stranger from the queue sit down here? */
+  waitsFor(mode) { return this.queue && !this.done && this.phase === 'lobby' && this.mode === mode && this.people < SEATS; }
+
+  /** The first seat that will do. In a team game: one in the team with fewer people. */
+  findSeat(ok) {
+    const crowd = (i) => (this.teams ? this.seats.filter((s, n) => s.token && teamOf(n) === teamOf(i)).length : 0);
+    return this.seats.reduce((best, s, i) => (ok(s, i) && (best < 0 || crowd(i) < crowd(best)) ? i : best), -1);
+  }
+
   join(ws, { token, name, pocket }) {
     let seat = token ? this.seats.findIndex((s) => s.token === token) : -1;
     const back = seat >= 0;
+    if (this.done && !back) return false;
     // An empty seat first. During a game, a bot's: then the newcomer plays on for it.
-    if (!back) seat = this.seats.findIndex((s, i) => !s.token && (this.world ? this.bots[i] && this.world.players[i]?.alive : !this.bots[i]));
-    if (seat < 0) seat = this.seats.findIndex((s) => !s.token);
-    if (seat < 0) seat = this.seats.findIndex((s) => !s.ws); // take the place of someone who left
+    if (!back) seat = this.findSeat((s, i) => !s.token && (this.world ? this.bots[i] && this.world.players[i]?.alive : !this.bots[i]));
+    if (seat < 0) seat = this.findSeat((s) => !s.token);
+    if (seat < 0) seat = this.findSeat((s) => !s.ws); // take the place of someone who left
     if (seat < 0) return false;
     if (!back) this.seats[seat] = { ...newSeat(), bot: this.seats[seat].bot, token: randomBytes(16).toString('hex') };
     const s = this.seats[seat];
@@ -55,6 +73,10 @@ export class ArcadeRoom {
     ws.party = this;
     ws.seat = seat;
     this.emptyAt = null;
+    if (this.queue && this.phase === 'lobby' && !this.done) {
+      const now = Date.now();
+      this.startsAt = this.people === SEATS ? now + QUEUE_FULL_MS : Math.max(this.startsAt ?? now + this.queueMs, now + Math.min(QUEUE_JOIN_MS, this.queueMs));
+    }
     if (old && old !== ws) old.close(4000, 'Opened in another window');
     this.send(ws, { t: 'arcadeRoom', code: this.code, seat, token: s.token });
     this.send(ws, { t: 'arcadeChat', lines: this.chat, all: true });
@@ -71,14 +93,14 @@ export class ArcadeRoom {
     s.queue = [];
     this.say({ text: `${s.name} left` });
     if (this.phase === 'lobby') this.seats[ws.seat] = newSeat();
-    if (this.host < 0) this.emptyAt = Date.now();
+    if (this.host < 0) Object.assign(this, { emptyAt: Date.now(), startsAt: null });
     this.tellAll();
   }
 
   onMessage(ws, msg) {
     const s = this.seats[ws.seat];
     if (s.ws !== ws) return;
-    const leads = ws.seat === this.host && this.phase === 'lobby';
+    const leads = !this.queue && ws.seat === this.host && this.phase === 'lobby';
     if (msg.t === 'act') {
       const input = readAct(msg);
       if (input && s.queue.length < 60) s.queue.push(input);
@@ -93,9 +115,18 @@ export class ArcadeRoom {
     } else if (msg.t === 'map' && leads && (msg.map === 'random' || Object.hasOwn(MAPS, String(msg.map)))) {
       this.map = msg.map;
       this.tellAll();
-    } else if (msg.t === 'ready' && this.phase === 'lobby') {
-      s.ready = msg.on === true;
+    } else if (msg.t === 'mode' && leads && Object.hasOwn(MODES, String(msg.mode))) {
+      this.mode = msg.mode;
       this.tellAll();
+    } else if (msg.t === 'open' && leads) {
+      this.open = msg.on === true;
+      this.tellAll();
+    } else if (msg.t === 'team' && this.teams && !this.queue && this.phase === 'lobby') {
+      this.changeTeam(ws);
+    } else if (msg.t === 'ready' && this.phase === 'lobby' && !this.done) {
+      s.ready = msg.on === true;
+      if (this.queue && this.seats.every((o) => !o.ws || o.ready)) this.startQueue();
+      else this.tellAll();
     } else if (msg.t === 'typing') {
       const now = Date.now();
       if (now - s.typed < TYPING_MS) return;
@@ -109,9 +140,30 @@ export class ArcadeRoom {
     } else if (msg.t === 'slot' && leads && Number.isInteger(msg.seat) && this.seats[msg.seat] && !this.seats[msg.seat].ws) {
       this.bots[msg.seat] = SLOT[SLOT.indexOf(this.bots[msg.seat]) + 1] ?? null;
       this.tellAll();
-    } else if (msg.t === 'start' && leads && this.entries().filter(Boolean).length > 1) {
+    } else if (msg.t === 'start' && leads && this.canStart) {
       this.start();
     }
+  }
+
+  /** There must be someone to play against. */
+  get canStart() { return new Set(this.entries().flatMap((who, i) => (who ? [this.teams ? teamOf(i) : i] : []))).size > 1; }
+
+  startQueue() {
+    this.seats.forEach((s, i) => { this.bots[i] = s.ws ? null : 'random'; });
+    this.start();
+  }
+
+  /** To a free place on the other side, or else to a bot's, who then takes yours. */
+  changeTeam(ws) {
+    const from = ws.seat;
+    const other = (s, i) => !s.ws && teamOf(i) !== teamOf(from);
+    let to = this.findSeat((s, i) => other(s, i) && !this.bots[i]);
+    if (to < 0) to = this.findSeat(other);
+    if (to < 0) return;
+    for (const list of [this.seats, this.bots, this.crew]) [list[from], list[to]] = [list[to], list[from]];
+    ws.seat = to;
+    this.send(ws, { t: 'arcadeRoom', code: this.code, seat: to, token: this.seats[to].token });
+    this.tellAll();
   }
 
   onChat(ws, s, raw) {
@@ -142,10 +194,11 @@ export class ArcadeRoom {
     const pockets = Object.keys(POCKETS);
     const maps = Object.keys(MAPS).filter((m) => m !== this.lastMap); // a surprise is never the same map twice in a row
     this.world = createWorld({
+      teams: this.teams,
       map: this.map === 'random' ? maps[randomInt(maps.length)] : this.map,
       pockets: this.entries().map((who, i) => who && (who === 'person' ? this.seats[i].pocket : pockets[randomInt(pockets.length)])),
     });
-    Object.assign(this, { phase: 'play', lastMap: this.world.map, result: null, version: 0, peopleOut: 0 });
+    Object.assign(this, { phase: 'play', lastMap: this.world.map, startsAt: null, result: null, version: 0, peopleOut: 0 });
     this.seats.forEach((s, i) => {
       const level = s.ws ? 'normal' : this.bots[i]; // a person's bot only plays if they leave
       const [low, high] = LEVELS[level]?.skill ?? [0, 1];
@@ -156,12 +209,14 @@ export class ArcadeRoom {
 
   finish() {
     const order = ranking(this.world);
-    const winner = order[1]?.place === 1 ? -1 : order[0].seat;
-    if (winner >= 0) this.seats[winner].wins += 1;
+    const best = order.filter((o) => o.place === 1);
+    const team = this.teams && best.length < order.length ? teamOf(best[0].seat) : -1;
+    const winner = !this.teams && best.length === 1 ? best[0].seat : -1;
+    if (winner >= 0 || team >= 0) for (const { seat } of best) this.seats[seat].wins += 1;
     // Names go along, because a seat may be empty or taken by someone else a moment later.
-    this.result = { winner, order: order.map((o) => ({ ...o, name: this.nameOf(o.seat) })) };
-    Object.assign(this, { phase: 'lobby', world: null });
-    this.say({ text: winner < 0 ? 'The game ended in a draw' : `${this.nameOf(winner)} won the game` });
+    this.result = { winner, team, teams: this.teams, order: order.map((o) => ({ ...o, name: this.nameOf(o.seat) })) };
+    Object.assign(this, { phase: 'lobby', world: null, done: this.queue }); // the next game from the queue is another room
+    this.say({ text: winner < 0 && team < 0 ? 'The game ended in a draw' : `${team < 0 ? this.nameOf(winner) : TEAMS[team].name} won the game` });
     this.seats.forEach((s, i) => { if (!s.ws) this.seats[i] = newSeat(); });
     this.crew = newCrew(); // other bots for the next game
     this.tellAll();
@@ -173,6 +228,7 @@ export class ArcadeRoom {
     const playing = this.world ? this.world.players.map((p) => !!p) : this.entries().map((e) => !!e);
     this.toAll({
       t: 'arcadeLobby', phase: this.phase, host: this.host, map: this.map, result: this.result,
+      mode: this.mode, queue: this.queue, open: this.open, left: this.startsAt === null ? null : Math.max(0, this.startsAt - Date.now()),
       players: this.seats.map((s, i) => (s.ws || playing[i] ? { name: this.nameOf(i), bot: !s.ws, level: s.ws ? '' : this.bots[i] ?? '', pocket: s.ws ? s.pocket : '', ready: s.ready, wins: s.ws ? s.wins : 0 } : null)),
     });
   }
@@ -203,6 +259,7 @@ export class ArcadeRoom {
   /** Returns false when the room can be thrown away. */
   tick(now) {
     if (this.emptyAt !== null) return now - this.emptyAt < EMPTY_MS;
+    if (this.startsAt !== null && now >= this.startsAt) this.startQueue();
     if (!this.world) return true;
     const { world } = this;
     const steps = this.peopleOut > HURRY_AFTER && world.over === null ? HURRY : 1;

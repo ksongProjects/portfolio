@@ -5,6 +5,7 @@ import { WebSocketServer } from 'ws';
 import { createBot } from '../public/games/shared/bot.js';
 import { Match } from '../public/games/shared/match.js';
 import { DT } from '../public/games/shared/sim.js';
+import { MODES, SEATS } from '../public/games/shared/arcade.js';
 import { ArcadeRoom } from './arcade-room.js';
 import { Climbs } from './climbs.js';
 import { KartRoom } from './kart-room.js';
@@ -12,6 +13,7 @@ import { createBoard } from './leaderboard.js';
 
 const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no look-alikes
 const MAX_ROOMS = 100;
+const MAX_LISTED = 20; // open rooms
 const MAX_CONNECTIONS = 300;
 const MAX_CONNECTIONS_PER_IP = 12;
 const MAX_MESSAGES_PER_SECOND = 300; // a fast mouse sends about 60, plus one per key change
@@ -20,7 +22,7 @@ const MAX_WAITING_BYTES = 64 * 1024; // a slow connection skips snapshots instea
 const PARTIES = { kart: { Room: KartRoom, word: 'race' }, arcade: { Room: ArcadeRoom, word: 'game' } };
 const isParty = (room) => Object.values(PARTIES).some(({ Room }) => room instanceof Room);
 
-export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000, allowedOrigins = [], pingMs = 10_000, board = createBoard(), climbKeepMs } = {}) {
+export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000, allowedOrigins = [], pingMs = 10_000, board = createBoard(), climbKeepMs, queueMs } = {}) {
   const rooms = new Map();
   const climbs = new Climbs({ board, send, keepMs: climbKeepMs });
 
@@ -28,8 +30,22 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
 
   const server = http.createServer((req, res) => {
     if (req.url === '/health') res.writeHead(200).end('ok');
+    else if (req.url === '/arcade') res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' }).end(JSON.stringify(arcadeNow()));
     else res.writeHead(404).end('Not found');
   });
+
+  /** What everyone may know: how busy it is, and the rooms that are open to all. Codes of the others stay secret. */
+  function arcadeNow() {
+    const busy = [...rooms.values()].filter((r) => r instanceof ArcadeRoom && r.people);
+    const waiting = (mode) => busy.reduce((sum, r) => sum + (r.waitsFor(mode) ? r.people : 0), 0);
+    return {
+      players: busy.reduce((sum, r) => sum + r.people, 0),
+      rooms: busy.length,
+      waiting: Object.fromEntries(Object.keys(MODES).map((mode) => [mode, waiting(mode)])),
+      open: busy.filter((r) => r.open && r.people < SEATS).slice(0, MAX_LISTED)
+        .map((r) => ({ code: r.code, host: r.nameOf(r.host), mode: r.mode, map: r.map, people: r.people, playing: r.phase === 'play' })),
+    };
+  }
 
   // The host's proxy sets x-real-ip. Without a proxy the socket address is the player.
   const ipOf = (req) => req.headers['x-real-ip'] ?? req.socket.remoteAddress;
@@ -81,19 +97,22 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
   function onMessage(ws, msg) {
     if (ws.party) { ws.party.onMessage(ws, msg); return; }
     if (climbs.onMessage(ws, msg)) return;
+    if (msg.t === 'arcadeQueue' && !ws.room) {
+      if (!Object.hasOwn(MODES, String(msg.mode))) return;
+      const waiting = [...rooms.values()].filter((r) => r instanceof ArcadeRoom && r.waitsFor(msg.mode)).sort((a, b) => b.people - a.people)[0];
+      (waiting ?? newParty(ArcadeRoom, ws, { mode: msg.mode, queue: true, queueMs }))?.join(ws, msg);
+      return;
+    }
     const name = String(msg.t).replace(/Join$/, '');
     if (Object.hasOwn(PARTIES, name) && !ws.room) {
       const { Room, word } = PARTIES[name];
       if (msg.t !== name) {
         const room = rooms.get(String(msg.code).toUpperCase());
         if (!(room instanceof Room)) send(ws, { t: 'error', message: `This ${word} does not exist any more.` });
-        else if (!room.join(ws, msg)) send(ws, { t: 'error', message: `This ${word} is full.` });
+        else if (!room.join(ws, msg)) send(ws, { t: 'error', message: room.done ? `This ${word} has ended.` : `This ${word} is full.` });
         return;
       }
-      if (rooms.size >= MAX_ROOMS) { send(ws, { t: 'error', message: 'The server is full. Try again in a minute.' }); return; }
-      const room = new Room({ code: newCode(), solo: msg.solo === true, send });
-      rooms.set(room.code, room);
-      room.join(ws, msg);
+      newParty(Room, ws, { solo: msg.solo === true, open: msg.open === true })?.join(ws, msg);
     } else if (msg.t === 'create' && !ws.room) {
       if (msg.mode !== 'recoil') return;
       if (rooms.size >= MAX_ROOMS) { send(ws, { t: 'error', message: 'The server is full. Try again in a minute.' }); return; }
@@ -126,6 +145,13 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
         room.again = [false, false];
       }
     }
+  }
+
+  function newParty(Room, ws, options) {
+    if (rooms.size >= MAX_ROOMS) { send(ws, { t: 'error', message: 'The server is full. Try again in a minute.' }); return null; }
+    const room = new Room({ code: newCode(), send, ...options });
+    rooms.set(room.code, room);
+    return room;
   }
 
   function sit(ws, room, index) {
