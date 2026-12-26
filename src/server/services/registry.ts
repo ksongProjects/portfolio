@@ -1,4 +1,4 @@
-export type FeatureServiceKey = 'finance' | 'budget'
+export type FeatureServiceKey = 'finance' | 'budget' | 'mini-games'
 
 type FeatureServiceDefinition = {
   key: FeatureServiceKey
@@ -27,6 +27,13 @@ const featureServices: Record<FeatureServiceKey, FeatureServiceDefinition> = {
     envVar: 'BUDGET_SERVICE_URL',
     description: 'Budget plans, transaction categorization, and forecasting workflows.',
     gatewayRoute: '/api/budget',
+  },
+  'mini-games': {
+    key: 'mini-games',
+    label: 'Mini games server',
+    envVar: 'MINI_GAMES_SERVICE_URL',
+    description: 'Live 1v1 matches. Browsers connect to it directly by WebSocket.',
+    gatewayRoute: '/api/mini-games',
   },
 }
 

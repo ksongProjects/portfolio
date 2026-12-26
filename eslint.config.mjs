@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The game is plain browser and Node code, not part of the Next.js app.
+    "public/games/**",
+    "mini-games-server/**",
   ]),
 ]);
 
