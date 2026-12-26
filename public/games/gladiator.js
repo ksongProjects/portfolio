@@ -5,7 +5,7 @@ import { createScene } from './gladiator/scene.js';
 import { mood, play, setVolume, sleep, wake } from './gladiator/sound.js';
 import { Climb } from './shared/gladiator/climb.js';
 import { BOONS, FOES, HERO, RARITY, REWARDS, SKILLS, STATUS, TRAITS, WEAPONS } from './shared/gladiator/data.js';
-import { BUTTON, DT } from './shared/gladiator/fight.js';
+import { BUTTON, DT, partsOf } from './shared/gladiator/fight.js';
 import { makeFrame } from './shared/gladiator/log.js';
 
 // The site shows this page in a frame at /mini-games.
@@ -24,8 +24,8 @@ const make = (tag, text = '', className = '') => { const el = document.createEle
 const clock = (ticks) => { const s = Math.floor(ticks * DT); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 const KEYS = touch
-  ? [['Left side', 'Drag to walk'], ['Right side', 'Drag to look'], ['Attack', 'Tap for a light blow, hold for a heavy one'], ['Guard', 'Tap just before a blow lands to parry, hold to block'], ['Dodge', 'Roll through any blow'], ['Skill', 'Costs focus, which parries and weak spots give']]
-  : [['Mouse', 'Look and aim'], ['W A S D', 'Walk'], ['Left button', 'Light blow. Hold and let go for a heavy one'], ['Right button', 'Press just before a blow lands to parry. Hold to block'], ['Space', 'Dodge through any blow'], ['E', 'Skill. It costs focus, which parries and weak spots give'], ['V', 'First or third person'], ['Esc', 'Pause']];
+  ? [['Left side', 'Drag to walk'], ['Right side', 'Drag to aim at a part of his body'], ['Attack', 'Tap for a light blow, hold for a heavy one'], ['Guard', 'Tap just before a blow lands to parry, hold to block'], ['Dodge', 'Roll through any blow'], ['Skill', 'Costs focus, which parries and weak spots give']]
+  : [['Mouse', 'Aim at a part of his body'], ['W A S D', 'Walk'], ['Left button', 'Light blow. Hold and let go for a heavy one'], ['Right button', 'Press just before a blow lands to parry. Hold to block'], ['Space', 'Dodge through any blow'], ['E', 'Skill. It costs focus, which parries and weak spots give'], ['Q', 'Lock on to your opponent, or look freely'], ['V', 'First or third person'], ['Esc', 'Pause']];
 for (const id of ['keys', 'pauseKeys']) $(id).replaceChildren(...KEYS.flatMap(([k, text]) => [make('dt', k), make('dd', text)]));
 
 let climb = null;
@@ -220,12 +220,14 @@ function startFight() {
   look = { yaw: 0, pitch: 0 };
   spare = 0;
   floats = [];
-  shownFoe = null;
+  lock.x = 0;
+  lock.y = fight.foes[0].def.beast ? 0.85 : 1.3;
   paused = false;
   scene.setFloor(floor);
   scene.enterFight(fight);
   $('introFloor').textContent = `Floor ${floor}`;
-  $('introFoes').textContent = gate.foes.map((e) => `${foeLine(e)}${e.traits.length ? ` ${e.traits.map((t) => TRAITS[t].name).join(', ')}` : ''}`).join('\n') + (gate.foes.length === 1 ? `\n${FOES[gate.foes[0].id].style}` : '');
+  const [foe] = gate.foes;
+  $('introFoes').textContent = `${[foeLine(foe), ...foe.traits.map((t) => TRAITS[t].name)].join(', ')}\n${FOES[foe.id].style}`;
   $('intro').hidden = true;
   void $('intro').offsetWidth; // starts the animation again
   $('intro').hidden = false;
@@ -243,7 +245,7 @@ function finish() {
   $('endTitle').textContent = `You fell on floor ${floor}`;
   $('endText').textContent = cleared ? 'The king turns his thumb down. The tower goes on above you, and still nobody has seen its top.' : 'The king turns his thumb down before you have climbed a single stair.';
   const facts = [
-    ['Floors cleared', cleared], ['Beaten by', gate.foes.map(foeLine).join(' and ')], ['Time fighting', clock(ticks)],
+    ['Floors cleared', cleared], ['Beaten by', foeLine(gate.foes[0])], ['Time fighting', clock(ticks)],
     ['Weapon', armed(hero.weapon)], ['Boons', Object.keys(hero.boons).map((id) => BOONS[id].name).join(', ') || 'None'],
   ];
   $('endFacts').replaceChildren(...facts.flatMap(([k, v]) => [make('dt', k), make('dd', String(v))]));
@@ -305,7 +307,7 @@ const keys = new Set();
 const held = { attack: false, guard: false, dodge: false, skill: false };
 const tapped = new Set(); // pressed since the last tick, so a very quick click still counts
 const MOVES = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
-const ACTS = { Space: 'dodge', KeyE: 'skill', KeyQ: 'skill', ShiftLeft: 'dodge', KeyF: 'guard' };
+const ACTS = { Space: 'dodge', KeyE: 'skill', ShiftLeft: 'dodge', KeyF: 'guard' };
 let stick = null;
 let finger = null;
 let loose = false; // no mouse capture
@@ -342,6 +344,7 @@ addEventListener('keydown', (e) => {
   if (MOVES[e.code]) keys.add(e.code);
   else if (ACTS[e.code]) press(ACTS[e.code], true);
   else if (e.code === 'KeyV') turnView();
+  else if (e.code === 'KeyQ') toggleLock();
   else return;
   e.preventDefault();
 });
@@ -372,6 +375,12 @@ addEventListener('pointermove', (e) => {
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => { if (stick?.id === e.pointerId) stick = null; if (finger?.id === e.pointerId) finger = null; });
 function turn(dx, dy) {
   if (Math.abs(dx) > 1.2 || Math.abs(dy) > 1.2) return; // some browsers report wild jumps
+  const e = lock.on && target();
+  if (e) { // the same turn, as metres on his body
+    const far = Math.max(1.5, awayFrom(e));
+    lock.x = Math.max(-0.85, Math.min(0.85, lock.x + dx * far));
+    lock.y = Math.max(0.2, Math.min(2.1 * e.size, lock.y - dy * far));
+  }
   look.yaw -= dx;
   look.pitch = Math.max(-1.25, Math.min(1.1, look.pitch - dy));
 }
@@ -392,13 +401,28 @@ function readInput() {
   return makeFrame({ ...look, right, forward, buttons });
 }
 
-/** On a phone the camera helps: it turns slowly to whoever is nearest while you do not turn it yourself. */
-function helpAim(dt) {
-  const { me, foes } = climb.fight;
-  const near = foes.filter((e) => e.alive).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
-  if (!near || finger) return;
-  const d = Math.atan2(-(near.x - me.x), -(near.z - me.z)) - look.yaw;
-  look.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-dt * 5));
+// Locked on, the view follows your opponent. The aim stays on the part of his body where you put it,
+// however he moves, and the mouse moves it over his body.
+const lock = { on: setting('lock', 1) === 1, x: 0, y: 1.3 };
+const target = () => climb?.fight?.foes.find((e) => e.alive);
+const awayFrom = (e) => Math.hypot(e.x - climb.fight.me.x, e.z - climb.fight.me.z);
+
+function toggleLock() {
+  lock.on = !lock.on;
+  store('gladiator:lock', lock.on ? 1 : 0);
+  call(lock.on ? 'Locked on' : 'Free look', '#fff2d8', 0.8);
+}
+
+function follow(dt) {
+  const e = target();
+  if (!e) return;
+  const { me } = climb.fight;
+  const far = Math.max(0.6, awayFrom(e));
+  const turnBy = Math.atan2(-(e.x - me.x), -(e.z - me.z)) - Math.atan2(lock.x, far) - look.yaw;
+  const k = 1 - Math.exp(-dt * (me.act === 'dodge' ? 9 : 18));
+  look.yaw += Math.atan2(Math.sin(turnBy), Math.cos(turnBy)) * k;
+  const top = Math.max(...partsOf(e).map((p) => p.y)); // lower while he kneels
+  look.pitch += (Math.atan2(Math.min(lock.y, top + 0.15) - HERO.eye, Math.hypot(far, lock.x)) - look.pitch) * k;
 }
 
 // ---------- what you read during a fight ----------
@@ -416,8 +440,6 @@ const TIPS = [
 let learned = setting('tips', 0); // one bit for each tip
 let tip = -1;
 let tipAt = -9;
-let shownFoe = null;
-let shownFoeUntil = 0;
 
 
 function call(text, color = '#fff2d8', seconds = 1) {
@@ -434,8 +456,6 @@ function onEvent(e, fight) {
   play(e);
   const foe = fight.foes[e.id];
   if (e.k === 'hit') {
-    shownFoe = foe;
-    shownFoeUntil = fight.time + 4;
     floats.push({ x: e.x, y: e.y + 0.25, z: e.z, text: String(e.n), size: e.execute ? 44 : e.weak ? 32 : e.status ? 17 : e.heavy ? 28 : 22, color: { bleed: '#ff7466', poison: '#a7e36c', burn: '#ffab52' }[e.status] ?? (e.weak ? '#ffd27a' : '#ffffff'), at: performance.now(), side: Math.random() - 0.5 });
     if (e.execute) { freeze = 0.13; call('Executed', '#ff9c86'); } else if (!e.status) freeze = Math.max(freeze, e.heavy ? 0.06 : e.weak ? 0.04 : 0.02);
   }
@@ -481,9 +501,7 @@ function hud() {
   }
   text('tip', tip >= 0 && !fight.over && fight.time > 1.5 ? TIPS[tip][0] : '');
 
-  const alive = foes.filter((e) => e.alive);
-  const f = shownFoe?.alive && fight.time < shownFoeUntil ? shownFoe : alive.find((e) => e.act === 'wind') ?? (shownFoe?.alive ? shownFoe : alive[0]);
-  if (f) shownFoe = f;
+  const f = foes.find((e) => e.alive);
   $('foe').hidden = !f;
   if (f) {
     $('foe').className = f.act === 'broken' ? 'broken' : '';
@@ -499,6 +517,7 @@ function hud() {
   const at = settings.third && scene.screenOf(me.x - Math.sin(look.yaw) * near, HERO.eye + Math.sin(look.pitch) * 2.3, me.z - Math.cos(look.yaw) * near);
   $('aim').style.translate = at ? `${at[0] - innerWidth / 2}px ${at[1] - innerHeight / 2}px` : '';
   const ring = $('aim').firstElementChild;
+  $('aim').className = fight.aimedAt() === 'weak' ? 'weak' : '';
   ring.style.opacity = charging ? 0.4 + charging * 0.6 : 0;
   ring.style.transform = `scale(${1.7 - charging * 0.9})`;
 }
@@ -525,13 +544,6 @@ function overlay(now) {
       over.beginPath(); over.moveTo(0, -r - 26); over.lineTo(15, -r); over.lineTo(-15, -r); over.fill();
       over.restore();
     }
-    if (foes.length < 2) continue;
-    const at = scene.screenOf(e.x, (e.def.beast ? 1.5 : 2.12) * e.size, e.z);
-    if (!at) continue;
-    const w = 64;
-    over.fillStyle = '#0b0806c0'; over.fillRect(at[0] - w / 2 - 1, at[1] - 1, w + 2, 10);
-    over.fillStyle = '#c7362a'; over.fillRect(at[0] - w / 2, at[1], (w * e.hp) / e.maxHp, 5);
-    over.fillStyle = '#f0c25a'; over.fillRect(at[0] - w / 2, at[1] + 6, w * Math.min(1, e.act === 'broken' ? 1 : e.stagger / e.poise), 2);
   }
   floats = floats.filter((f) => {
     const age = (now - f.at) / 850;
@@ -557,7 +569,7 @@ function frame(now) {
   const dt = Math.min(0.1, Math.max(0, now - previous) / 1000);
   previous = now;
   if (place === 'fight' && !paused && climb.phase === 'fight') {
-    if (touch) helpAim(dt);
+    if (lock.on) follow(dt);
     if (freeze > 0) freeze -= dt;
     else spare += dt;
     while (spare >= DT && climb.phase === 'fight') {

@@ -28,7 +28,21 @@ class MemoryBoard {
   async close() {}
 }
 
-/** The table comes from supabase/migrations. */
+const TABLE = `
+  create table if not exists gladiator_climbs (
+    id uuid primary key,
+    player text not null, -- fingerprint of a random key kept in the browser
+    name text not null,
+    floor integer not null check (floor > 0), -- floors cleared
+    ticks integer not null check (ticks > 0), -- 60ths of a second spent fighting
+    weapon text not null,
+    version integer not null, -- of the game rules
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+  );
+  create index if not exists gladiator_climbs_best on gladiator_climbs (player, floor desc, ticks, updated_at)`;
+
+/** Makes its own table the first time it is used. */
 class DatabaseBoard {
   constructor(url) {
     const { hostname } = new URL(url);
@@ -36,6 +50,14 @@ class DatabaseBoard {
     this.sql = postgres(url, { prepare: false, max: 3, idle_timeout: 30, connect_timeout: 15, ssl: local ? false : 'require', onnotice: () => {} });
     this.waiting = new Map(); // climbs the database has not taken yet
     this.saving = false;
+    this.table = null;
+    this.ready().then(() => console.log('Leaderboard: the database is ready'), (error) => console.error('Leaderboard:', error.message));
+  }
+
+  /** Waits for the table. After a failure the next call tries again. */
+  ready() {
+    this.table ??= this.sql.unsafe(TABLE).simple().then(() => {}, (error) => { this.table = null; throw error; });
+    return this.table;
   }
 
   save(entry) {
@@ -48,10 +70,11 @@ class DatabaseBoard {
     if (this.saving) return;
     this.saving = true;
     try {
+      await this.ready();
       for (const entry of this.waiting.values()) {
         const { id, player, name, floor, ticks, weapon, version } = entry;
         await this.sql`
-          insert into public.gladiator_climbs (id, player, name, floor, ticks, weapon, version)
+          insert into gladiator_climbs (id, player, name, floor, ticks, weapon, version)
           values (${id}, ${player}, ${name}, ${floor}, ${ticks}, ${weapon}, ${version})
           on conflict (id) do update set floor = excluded.floor, ticks = excluded.ticks, weapon = excluded.weapon, updated_at = now()`;
         if (this.waiting.get(id) === entry) this.waiting.delete(id);
@@ -63,10 +86,11 @@ class DatabaseBoard {
   }
 
   async top(player) {
+    await this.ready();
     const rows = await this.sql`
       with best as (
         select distinct on (player) player, name, floor, ticks, weapon, updated_at
-        from public.gladiator_climbs order by player, floor desc, ticks, updated_at
+        from gladiator_climbs order by player, floor desc, ticks, updated_at
       ), ranked as (
         select *, row_number() over (order by floor desc, ticks, updated_at) as place from best
       )

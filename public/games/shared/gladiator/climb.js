@@ -10,14 +10,13 @@ const BOSS_EVERY = 5;
 export function hardness(floor) {
   const n = floor - 1;
   return {
-    hp: 2.3 + 0.19 * n + 0.007 * n * n + 0.0001 * n * n * n,
-    dmg: 0.72 + 0.045 * n + 0.0005 * n * n,
+    hp: 2.4 + 0.24 * n + 0.016 * n * n + 0.0001 * n * n * n,
+    dmg: 0.85 + 0.08 * n + 0.004 * n * n,
     poise: 1.35 + 0.05 * n,
     tempo: Math.min(1.5, 0.88 + 0.02 * n),
     pause: Math.max(0.4, 0.85 - 0.02 * n),
   };
 }
-const SHARE = [{ hp: 1, dmg: 1 }, { hp: 0.66, dmg: 0.85 }, { hp: 0.52, dmg: 0.75 }, { hp: 0.44, dmg: 0.7 }];
 
 export class Climb {
   constructor(seed) {
@@ -73,7 +72,6 @@ export class Climb {
     this.cards = [];
     this.news = null;
     this.fight = new Fight({ hero: this.hero, specs: gate.foes, luck: this.luck });
-    this.fight.crowded = this.floor > 14;
     this.phase = 'fight';
   }
 
@@ -193,27 +191,21 @@ export class Climb {
     if (boss) {
       const round = floor / BOSS_EVERY - 1;
       const id = BOSSES[round % BOSSES.length];
-      const foes = [this.makeFoe(id, 1, clamp(Math.floor(round / 2), 0, 3))];
+      const foes = [this.makeFoe(id, clamp(Math.floor(round / 2), 0, 3))];
       return { type: 'gate', reward, elite: false, boss: true, foes };
     }
-    const x = luck.next();
-    const count = floor < 4 ? 1 : floor < 10 ? (x < 0.55 ? 1 : 2) : floor < 20 ? (x < 0.35 ? 1 : x < 0.8 ? 2 : 3) : (x < 0.2 ? 1 : x < 0.5 ? 2 : x < 0.85 ? 3 : 4);
     const open = Object.keys(FOES).filter((id) => !FOES[id].boss && FOES[id].from <= floor);
     // The newest school is the likeliest, so each of the first floors shows something new.
     const pick = () => (floor < 14 && luck.next() < 0.45 ? open.at(-1 - luck.int(Math.min(2, open.length))) : luck.pick(open));
-    const foes = Array.from({ length: count }, () => {
-      const traits = floor < 4 ? 0 : Math.floor(floor / 9) + (luck.next() < 0.35 ? 1 : 0) + (elite ? 1 : 0);
-      return this.makeFoe(pick(), count, clamp(traits, 0, 3));
-    });
-    return { type: 'gate', reward, elite, boss: false, foes };
+    const traits = floor < 4 ? 0 : Math.floor(floor / 8) + (luck.next() < 0.4 ? 1 : 0) + (elite ? 1 : 0);
+    return { type: 'gate', reward, elite, boss: false, foes: [this.makeFoe(pick(), clamp(traits, 0, 3))] };
   }
 
   /** One fighter with a name, traits and a set of combos of his own. */
-  makeFoe(id, count, traitCount) {
+  makeFoe(id, traitCount) {
     const { floor, luck } = this;
     const def = FOES[id];
     const hard = hardness(floor);
-    const share = SHARE[count - 1];
     const traits = luck.some(Object.keys(TRAITS).filter((t) => TRAITS[t].from <= floor), traitCount);
     const has = (t) => traits.includes(t);
     const long = has('tireless') ? 1 : 0;
@@ -228,8 +220,8 @@ export class Climb {
     return {
       id, traits, combos, weak: def.weak,
       name: def.boss ? def.name : luck.pick(def.beast ? BEAST_NAMES : NAMES),
-      hp: Math.round(def.hp * hard.hp * share.hp),
-      dmg: hard.dmg * share.dmg * (has('cruel') ? 1.3 : 1),
+      hp: Math.round(def.hp * hard.hp),
+      dmg: hard.dmg * (has('cruel') ? 1.3 : 1),
       tempo: hard.tempo * (has('swift') ? 1.17 : 1),
       poise: def.poise * hard.poise * (has('stone') ? 1.5 : 1),
       pause: hard.pause * (long ? 0.7 : 1),

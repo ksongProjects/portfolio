@@ -274,6 +274,7 @@ test('better players climb higher, and nobody climbs for ever', (t) => {
 
 test('the tower: a boss on every fifth floor, different rewards on every stair, new schools over time', () => {
   const { floors } = record(100, 1);
+  assert.ok(floors.every((g) => g.foes.length === 1), 'every fight is a duel');
   assert.ok(floors.some((g) => g.boss && BOSSES.includes(g.foes[0].id)));
   assert.ok(new Set(floors.flatMap((g) => g.foes.map((e) => e.id))).size > 6);
   for (const g of floors) for (const e of g.foes) for (const combo of e.combos) assert.ok(combo.every((name) => MOVES[name]));

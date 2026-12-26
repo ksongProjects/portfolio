@@ -102,17 +102,16 @@ export class Fight {
       wantAttack: 0, wantDodge: 0, guard: false, guardT: 0, sinceGuard: 9, canParry: false, dx: 0, dz: 0, dodged: false,
       riposte: 0, momentum: 0, rhythm: 0, rooted: 0, poison: 0, burn: 0, flash: 0,
     };
-    this.foes = specs.map((spec, i) => this.enter(spec, i, specs.length));
+    this.foes = specs.map((spec, i) => this.enter(spec, i)); // always one: every fight is a duel
   }
 
-  enter(spec, i, count) {
+  enter(spec, i) {
     const def = FOES[spec.id];
-    const a = (i - (count - 1) / 2) * 0.55;
     return {
-      ...spec, i, def, x: sin(a) * 9, z: 1 - cos(a) * 6, px: 0, pz: 0, vx: 0, vz: 0, yaw: PI_BACK,
+      ...spec, i, def, x: 0, z: -5, px: 0, pz: 0, vx: 0, vz: 0, yaw: PI_BACK,
       maxHp: spec.hp, size: def.size ?? 1, radius: def.radius ?? 0.4, stagger: 0, sinceHurt: 9, phase: 0,
-      act: 'enter', t: 0, len: 1.6 + i * 0.35, combo: [], step: 0, move: null, hold: 0, rest: 0.4 + i * 0.7, token: false, chase: 0,
-      side: i % 2 ? 1 : -1, sideT: 1, pressure: 0, guarding: false, alive: true, hurtT: 9,
+      act: 'enter', t: 0, len: 1.6, combo: [], step: 0, move: null, hold: 0, rest: 0.4, chase: 0,
+      side: -1, sideT: 1, pressure: 0, guarding: false, alive: true, hurtT: 9,
       bleed: 0, poison: 0, poisonT: 0, burn: 0, cripple: 0, blind: 0,
     };
   }
@@ -245,13 +244,20 @@ export class Fight {
     });
   }
 
-  /** Your eye looks along a line. The first body part on it takes the blow, and others inside the arc are grazed. */
+  /** What you aim at from here: 'weak', 'head', 'body', 'legs' or null. */
+  aimedAt() {
+    const { me } = this;
+    const { reach, width } = this.stats.weapon;
+    return touch([me.x, HERO.eye, me.z], aimDirection(me.yaw, me.pitch), this.foes.flatMap(partsOf), reach + 2.5, width)?.part ?? null;
+  }
+
+  /** Your eye looks along a line. The first body part on it takes the blow. A near miss inside the arc still hits the body. */
   strike(blow) {
     const { me } = this;
     const eye = [me.x, HERO.eye, me.z];
     const dir = aimDirection(me.yaw, me.pitch);
     let best = null;
-    const near = [];
+    let near = null;
     for (const e of this.foes) {
       if (!e.alive) continue;
       const gap = dist(e.x - me.x, e.z - me.z) - e.radius - HERO.radius;
@@ -260,14 +266,10 @@ export class Fight {
       if (off > PI_HALF && !blow.around) continue;
       const hit = touch(eye, dir, partsOf(e), blow.reach + 1.1, blow.width ?? 0.1);
       if (hit && (!best || hit.at < best.at)) best = { ...hit, e };
-      if (blow.around || off < blow.arc + 0.25 / (gap + 0.6)) near.push([gap, e]);
+      if (blow.around || off < blow.arc + 0.25 / (gap + 0.6)) near = e;
     }
-    near.sort((a, b) => a[0] - b[0] || a[1].i - b[1].i);
-    if (!best && near.length && !blow.exact) best = { e: near[0][1], part: 'body' };
+    if (!best && near) best = { e: near, part: 'body' };
     if (best) this.hurtFoe(best.e, best.part, blow);
-    if (blow.arc > 0.5 || blow.around) {
-      for (const [, e] of near) if (e !== best?.e) this.hurtFoe(e, 'body', { ...blow, dmg: blow.dmg * (blow.around ? 1 : 0.6), stagger: blow.stagger * (blow.around ? 1 : 0.6) });
-    }
     return best?.e ?? null;
   }
 
@@ -319,7 +321,6 @@ export class Fight {
       e.pressure += 1;
       if (e.pressure > 1) {
         e.pressure = 0;
-        e.token = false;
         e.rest = 0.1;
         this.setFoe(e, 'hop', 0.3);
         this.say('hop', { id: e.i });
@@ -345,7 +346,6 @@ export class Fight {
     }
     e.hp = 0;
     e.alive = false;
-    e.token = false;
     e.guarding = false;
     this.setFoe(e, 'dead', 1);
     this.cheer(14);
@@ -362,7 +362,6 @@ export class Fight {
   checkStagger(e) {
     if (e.stagger < e.poise || e.act === 'broken' || !e.alive) return;
     e.stagger = 0;
-    e.token = false;
     e.guarding = false;
     this.setFoe(e, 'broken', BROKEN);
     this.cheer(8);
@@ -410,7 +409,7 @@ export class Fight {
     } else if (hero.skill === 'javelin') {
       this.strike({ dmg: base * 2.4, stagger: 42, heavy: true, reach: 40, arc: 0.12, width: 0.16, pierce: true });
     } else if (hero.skill === 'whirl') {
-      this.strike({ dmg: base * 1.9, stagger: 20, reach: 2.7, arc: 4, around: true, exact: true, status: ['bleed', 2], pierce: true });
+      this.strike({ dmg: base * 1.9, stagger: 20, reach: 2.7, arc: 4, around: true, status: ['bleed', 2], pierce: true });
     } else if (hero.skill === 'lunge') {
       this.setMe('leap', 0.26);
       const target = cone(7, 0.6).sort((a, b) => dist(a.x - me.x, a.z - me.z) - dist(b.x - me.x, b.z - me.z) || a.i - b.i)[0];
@@ -502,7 +501,6 @@ export class Fight {
   /** Knocked out of whatever he was doing. */
   reel(e, len) {
     if (e.act === 'broken' || !e.alive) return;
-    e.token = false;
     e.rest = Math.max(e.rest, 0.5);
     this.setFoe(e, 'reel', len);
   }
@@ -535,18 +533,14 @@ export class Fight {
       e.rest -= DT * tempo;
       e.sideT -= DT;
       if (e.sideT <= 0) { e.sideT = luck.between(1.2, 2.8); if (luck.next() < 0.5) e.side = -e.side; }
-      const waiting = this.foes.some((o) => o !== e && o.token) ? 1.6 : 0;
-      const keep = e.def.keep + waiting;
-      const near = clamp((far - keep) * 1.2, -1, 1);
+      const near = clamp((far - e.def.keep) * 1.2, -1, 1);
       const pace = e.def.speed * (Math.abs(near) > 0.9 ? 0.85 : 0.5) * lame;
       wx = ((dx / far) * near + (-dz / far) * e.side * (1 - Math.abs(near) * 0.6)) * pace;
       wz = ((dz / far) * near + (dx / far) * e.side * (1 - Math.abs(near) * 0.6)) * pace;
-      const busy = this.foes.filter((o) => o.token).length;
-      if (e.rest <= 0 && e.blind <= 0 && busy < this.attackers()) {
+      if (e.rest <= 0 && e.blind <= 0) {
         const fits = e.combos.filter((c) => gap >= (MOVES[c[0]].min ?? 0) - 0.5);
         e.combo = luck.pick(fits.length ? fits : e.combos);
         e.step = 0;
-        e.token = true;
         e.chase = 0;
         this.setFoe(e, 'close', 0);
       }
@@ -561,7 +555,7 @@ export class Fight {
       const m = MOVES[e.combo[0]];
       const ready = m.shot ? gap <= m.reach : gap <= m.reach * 0.75 + m.lunge;
       if (ready) this.begin(e, tempo);
-      else if (e.chase > 3.5) { e.token = false; e.rest = 0.5; this.setFoe(e, 'idle', 0); }
+      else if (e.chase > 3.5) { e.rest = 0.5; this.setFoe(e, 'idle', 0); }
       else { wx = (dx / far) * e.def.speed * lame; wz = (dz / far) * e.def.speed * lame; }
     } else if (e.act === 'wind') {
       const left = e.len - e.t;
@@ -576,7 +570,7 @@ export class Fight {
       } else e.lunging = false;
       if (done) { e.lunging = false; this.blow(e, gap, want, tempo); }
     } else if (done) {
-      if (e.act === 'recover') { e.token = false; e.rest = e.def.rest * luck.between(0.55, 1.35) * e.pause; }
+      if (e.act === 'recover') { e.rest = e.def.rest * luck.between(0.55, 1.35) * e.pause; }
       if (e.act === 'broken') e.rest = 0.25;
       this.setFoe(e, 'idle', 0);
     }
@@ -589,9 +583,6 @@ export class Fight {
     e.x += e.vx * DT;
     e.z += e.vz * DT;
   }
-
-  /** How many may attack at the same moment. */
-  attackers() { return this.foes.length > 2 && this.crowded ? 2 : 1; }
 
   begin(e, tempo) {
     e.move = MOVES[e.combo[e.step]];
@@ -631,7 +622,7 @@ export class Fight {
       if (e.act === 'broken') return;
       if (!(m.on && next)) { this.reel(e, m.kind === 'gold' ? 1.1 : 0.8); return; }
     }
-    if (next && !(m.shot === 'net' && result === 'miss' && this.foes.length > 3)) {
+    if (next) {
       e.step += 1;
       this.begin(e, tempo);
     } else this.setFoe(e, 'recover', m.recover / tempo);
@@ -641,21 +632,18 @@ export class Fight {
 
   collide() {
     const { me } = this;
-    const all = this.foes.filter((e) => e.alive);
-    const apart = (a, b, min, share) => {
-      let dx = b.x - a.x;
-      let dz = b.z - a.z;
+    for (const e of this.foes) {
+      if (!e.alive || me.act === 'dodge') continue; // you can roll past a fighter
+      let dx = e.x - me.x;
+      let dz = e.z - me.z;
       let d = dist(dx, dz);
-      if (d >= min) return;
+      const min = HERO.radius + e.radius + ROOM;
+      if (d >= min) continue;
       if (d < 0.001) { dx = 1; dz = 0; d = 1; }
       const k = (min - d) / d;
-      a.x -= dx * k * share; a.z -= dz * k * share;
-      b.x += dx * k * (1 - share); b.z += dz * k * (1 - share);
-    };
-    all.forEach((e, i) => {
-      for (const o of all.slice(i + 1)) apart(e, o, e.radius + o.radius + 0.25, 0.5);
-      if (me.act !== 'dodge') apart(me, e, HERO.radius + e.radius + ROOM, 0.7); // you can roll past a fighter
-    });
+      me.x -= dx * k * 0.7; me.z -= dz * k * 0.7;
+      e.x += dx * k * 0.3; e.z += dz * k * 0.3;
+    }
     for (const p of [me, ...this.foes]) { // bodies stay inside too
       const max = ARENA - (p.radius ?? HERO.radius);
       const d = dist(p.x, p.z);

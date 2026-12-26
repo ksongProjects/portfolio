@@ -2,7 +2,7 @@
 // Lengths are in metres and times in seconds.
 
 /** Climbs from different versions cannot be compared or replayed. Raise this after any change to the rules. */
-export const VERSION = 1;
+export const VERSION = 2;
 
 export const HERO = {
   radius: 0.35, eye: 1.66, speed: 4.4, guardSpeed: 2.2, attackSpeed: 2.3,
@@ -20,7 +20,7 @@ export const STATUS = {
 };
 
 // wind: from click to blow. reach: from your body to theirs. width: how forgiving your aim is.
-// arc: others in this angle are hit too, and a blow that misses every body part still lands inside it.
+// arc: a blow that misses every body part still lands on the body inside this angle.
 export const WEAPONS = {
   gladius: {
     name: 'Gladius', kind: 'sword', shield: true, basic: true, text: 'Quick and even. Good at everything.',
@@ -33,7 +33,7 @@ export const WEAPONS = {
     reach: 2.9, width: 0.08, arc: 0.22, weak: 2.3, guard: 0.85, status: null, price: 60,
   },
   axe: {
-    name: 'Securis', kind: 'axe', shield: true, basic: true, text: 'Slow and wide. Breaks a stance fast and hits groups.',
+    name: 'Securis', kind: 'axe', shield: true, basic: true, text: 'Slow and wide. Breaks a stance fast, and hard to miss with.',
     light: { dmg: 17, stagger: 15, wind: 0.22, recover: 0.33, cost: 13 }, heavy: { dmg: 40, stagger: 44, charge: 0.65, recover: 0.5, cost: 28 },
     reach: 2, width: 0.12, arc: 1.05, weak: 1.6, guard: 0.85, status: null, price: 60,
   },
@@ -65,10 +65,10 @@ export const WEAPONS = {
 };
 
 export const SKILLS = {
-  sand: { name: 'Handful of Sand', cost: 35, text: 'Blinds everyone in front of you and stops their attack.' },
-  cry: { name: 'War Cry', cost: 40, text: 'Shakes and cripples everyone near you.' },
+  sand: { name: 'Handful of Sand', cost: 35, text: 'Blinds your opponent and stops his attack.' },
+  cry: { name: 'War Cry', cost: 40, text: 'Shakes and cripples your opponent.' },
   javelin: { name: 'Pilum', cost: 40, text: 'A thrown spear. Huge stagger, any distance.' },
-  whirl: { name: 'Whirlwind', cost: 45, text: 'Cuts everyone around you and adds Bleed.' },
+  whirl: { name: 'Whirlwind', cost: 45, text: 'A full circle that cannot miss up close. Adds Bleed.' },
   lunge: { name: 'Viper Lunge', cost: 40, text: 'Leap at your target. Heavy damage and Poison.' },
   fire: { name: 'Greek Fire', cost: 50, text: 'A wide sheet of flame.' },
 };

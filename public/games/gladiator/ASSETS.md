@@ -39,7 +39,7 @@ edited, and the slots can come in any order.
 - Meshopt compression and quantised meshes work. **Draco and KTX2/Basis do not.**
 - No cameras and no lights in the file. The game lights every floor differently, so do not bake light or strong shadow into the colours.
 - Only assets we may use: made for this project, CC0, or with a licence that allows it. Note where each file is from in `assets/CREDITS.md`.
-- Sizes: up to 60,000 triangles and 6 MB for a fighter (up to four are on screen), 15,000 and 3 MB for a weapon, shield, hand or forearm, 400,000 and 25 MB for the arena.
+- Sizes: up to 60,000 triangles and 6 MB for a fighter (one opponent is on screen), 15,000 and 3 MB for a weapon, shield, hand or forearm, 400,000 and 25 MB for the arena.
 
 ## People
 

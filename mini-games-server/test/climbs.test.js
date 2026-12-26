@@ -118,7 +118,7 @@ test('a climb that is too fast, made up or from another version does not count',
   [fast, liar, old].forEach((x) => x.ws.close());
 });
 
-// Set TEST_DATABASE_URL to an empty Postgres with the migration to test the real thing as well.
+// Set TEST_DATABASE_URL to an empty Postgres to test the real thing as well.
 for (const [name, url] of [['memory', null], ['database', process.env.TEST_DATABASE_URL]]) {
   test(`leaderboard in the ${name}: best climb per player, fastest first on a tie`, { skip: url === undefined }, async () => {
     const own = createBoard(url);
