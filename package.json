@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "games:three": "node scripts/bundle-three.mjs",
     "db:push": "supabase db push",
     "sky:sync": "node --env-file=.env --import tsx src/server/sky/sync-cli.ts",
     "sky:sync-images": "node --env-file=.env --import tsx src/server/sky/sync-images-cli.ts",
@@ -32,10 +33,12 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "babel-plugin-react-compiler": "^1.0.0",
+    "esbuild": "^0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.2.1",
     "supabase": "^2.84.5",
     "tailwindcss": "^4",
+    "three": "^0.188.0",
     "tsx": "^4.21.0",
     "typescript": "^5"
   }

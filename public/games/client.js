@@ -1,4 +1,5 @@
 import * as gladiator from './gladiator-view.js';
+import { findServer } from './server-url.js';
 import { GAMES } from './shared/sim.js';
 
 // The site shows this page in a frame at /mini-games. Match links point there, not here.
@@ -26,16 +27,6 @@ let view = { scale: 1, cx: 0, cy: 0 };
 const infoOf = (s) => GAMES[s.game] ?? gladiator.INFO;
 const send = (msg) => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg)); };
 const savedToken = (code) => sessionStorage.getItem(`duel:${code}`);
-
-/** The game server lives on another address, which the site knows. */
-let serverUrl = null;
-async function findServer() {
-  if (serverUrl) return serverUrl;
-  const res = await fetch('/api/mini-games', { signal: AbortSignal.timeout(8000) });
-  const { url } = await res.json();
-  if (url) serverUrl = `${url.replace(/^http/, 'ws')}/ws`;
-  return serverUrl;
-}
 
 let attempt = 0;
 async function connect(first) {
@@ -106,8 +97,13 @@ function show(screen) {
 }
 
 const mode = () => document.querySelector('input[name=mode]:checked').value;
-$('create').onclick = () => { wakeSound(); connect({ t: 'create', mode: mode() }); };
-$('practice').onclick = () => { wakeSound(); connect({ t: 'create', mode: mode(), bot: true }); };
+function begin(practice) {
+  if (mode() === 'kart') { location.replace(practice ? './kart.html?solo' : './kart.html'); return; }
+  wakeSound();
+  connect({ t: 'create', mode: mode(), bot: practice });
+}
+$('create').onclick = () => begin(false);
+$('practice').onclick = () => begin(true);
 for (const id of ['create', 'practice']) $(id).disabled = false; // the page starts with them off, as they do nothing before this
 $('again').onclick = () => send({ t: 'again' });
 document.querySelectorAll('.leave').forEach((b) => { b.onclick = () => goHome(); });
@@ -123,7 +119,7 @@ $('copy').onclick = async () => {
 };
 
 const invited = page.location.hash.slice(1);
-if (invited) connect({ t: 'join', code: invited, token: savedToken(invited) });
+if (invited && !invited.startsWith('kart-')) connect({ t: 'join', code: invited, token: savedToken(invited) });
 
 // ---------- text on top of the arena ----------
 

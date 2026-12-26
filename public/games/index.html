@@ -6,6 +6,7 @@
 <title>Mini Games</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./style.css">
+<script>if (parent.location.hash.startsWith('#kart-')) location.replace('./kart.html');</script>
 </head>
 <body>
 <canvas id="arena" aria-label="Game arena"></canvas>
@@ -18,10 +19,11 @@
 
 <main id="home" class="panel">
   <h1>Mini Games</h1>
-  <p>Two players, one winner.</p>
+  <p>Send a link, find out who is better.</p>
   <fieldset>
     <legend>Pick a match</legend>
-    <label><input type="radio" name="mode" value="gladiator" checked><span><b>Gladiator</b> Sword, shield and new powers mid-fight</span></label>
+    <label><input type="radio" name="mode" value="kart" checked><span><b>Kart Race</b> Drift and nitro in 3D, up to eight players</span></label>
+    <label><input type="radio" name="mode" value="gladiator"><span><b>Gladiator</b> Sword, shield and new powers mid-fight</span></label>
     <label><input type="radio" name="mode" value="all"><span><b>Mini game duel</b> Five games in random order, first to win three</span></label>
     <label><input type="radio" name="mode" value="recoil"><span><b>Recoil</b> Every shot throws you backwards</span></label>
     <label><input type="radio" name="mode" value="sumo"><span><b>Sumo Dash</b> Knock your rival off the platform</span></label>
@@ -30,8 +32,8 @@
     <label><input type="radio" name="mode" value="trails"><span><b>Light Trails</b> Make your rival crash into a wall of light</span></label>
   </fieldset>
   <div class="row">
-    <button id="create" class="main" disabled>Play a friend</button>
-    <button id="practice" disabled>Practice against a bot</button>
+    <button id="create" class="main" disabled>Play with friends</button>
+    <button id="practice" disabled>Practice against bots</button>
   </div>
   <p id="error" role="alert"></p>
 </main>
