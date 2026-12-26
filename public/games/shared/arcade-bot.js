@@ -136,15 +136,23 @@ export function createArcadeBot(skill, random = Math.random) {
     if (!p?.alive || w.tick < 0) return null;
     presses = { bubble: 0, use: 0 };
     const [x, y] = cellOf(p);
-    if (path.length && path[0][0] === x && path[0][1] === y) path.shift();
     wait -= 1;
     if (wait <= 0) {
       wait = Math.round(5 + (1 - skill) * 14 + random() * 6);
       think(w, seat);
     }
-    let dir = 0;
-    if (path.length) dir = DIRS.findIndex(([dx, dy], d) => d && x + dx === path[0][0] && y + dy === path[0][1]);
-    if (dir < 0) { dir = 0; path = []; wait = 0; } // knocked off the path
-    return { dir, ...presses };
+    // Go right to the middle of each cell: at the edge, one small step back is a step into the water.
+    const ox = p.x - x;
+    const oy = p.y - y;
+    const centred = Math.abs(ox) < 0.08 && Math.abs(oy) < 0.08;
+    const towards = Math.abs(ox) > Math.abs(oy) ? (ox > 0 ? 4 : 2) : oy > 0 ? 1 : 3;
+    if (centred && path.length && path[0][0] === x && path[0][1] === y) path.shift();
+    const next = path[0] ?? [x, y];
+    if (next[0] === x && next[1] === y) return { dir: centred ? 0 : towards, ...presses };
+    const dir = DIRS.findIndex(([dx, dy], d) => d && x + dx === next[0] && y + dy === next[1]);
+    if (dir > 0) return { dir, ...presses };
+    path = []; // knocked off the path
+    wait = 0;
+    return { dir: 0, ...presses };
   };
 }

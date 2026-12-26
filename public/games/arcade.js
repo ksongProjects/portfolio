@@ -13,8 +13,8 @@ const el = (tag, props = {}, ...children) => { const e = Object.assign(document.
 const icon = (name, size = 96) => { const c = el('canvas', { width: size, height: size }); c.setAttribute('aria-hidden', 'true'); drawIcon(c, name); return c; };
 
 const CONTROLS = touch
-  ? 'Drag on the left to walk. Bubble places a bubble that bursts after 3 seconds. The round button beside it uses the item you brought.'
-  : 'Walk with W A S D or the arrows. Space places a bubble that bursts after 3 seconds. E uses the item you brought.';
+  ? 'Drag on the left to walk, diagonally too. Bubble places a bubble that bursts after 3 seconds. The round button beside it uses the item you brought.'
+  : 'Walk with the arrow keys or W A S D. Hold two for diagonal. Space places a bubble that bursts after 3 seconds. Left Ctrl or E uses the item you brought.';
 const GLOVES = 'With gloves, press the bubble button again while you stand on a bubble or push against one to throw it.';
 
 let ws = null;
@@ -26,6 +26,7 @@ let game = null; // the newest state, with our own newest steps already added
 let snaps = []; // [{ at, players }] to move the others smoothly
 let sent = 0;
 let waiting = []; // our inputs that the server has not used yet
+let stride = { x: 0, y: 0 }; // our newest step, so drawing can go smoothly between two ticks
 const slip = { x: 0, y: 0 }; // where we are drawn minus where we are, fading out
 let guess = null; // our own new bubble, shown before the server confirms it
 let outSince = []; // when each player went out, for the little farewell
@@ -220,12 +221,13 @@ function onState(msg) {
   game = fresh;
   waiting = waiting.filter((w) => w.n > msg.acks[seat]);
   const me = fresh.players[seat];
+  if (guess && (fresh.bubbles.some((b) => b.x === guess.x && b.y === guess.y) || fresh.at - guess.at > 500)) guess = null;
+  if (guess) fresh.bubbles.push({ ...guess, fuse: FUSE - (fresh.at - guess.at) / 1000 / DT }); // it already blocks the way
   if (me?.alive) {
-    if (fresh.tick >= 0) for (const { input } of waiting) move(fresh, me, input.dir);
+    if (fresh.tick >= 0) for (const { input } of waiting) move(fresh, me, input.dir, input.also);
     if (drawn) Object.assign(slip, { x: drawn.x - me.x, y: drawn.y - me.y });
     if (Math.hypot(slip.x, slip.y) > 1.5) Object.assign(slip, { x: 0, y: 0 });
   }
-  if (guess && (fresh.bubbles.some((b) => b.x === guess.x && b.y === guess.y) || fresh.at - guess.at > 500)) guess = null;
   snaps.push({ at: fresh.at, players: fresh.players });
   if (snaps.length > 8) snaps.shift();
   if (before) notices(before, fresh);
@@ -263,12 +265,17 @@ function advance(dt) {
   spare = Math.min(spare + dt, 0.1);
   while (spare >= DT) {
     spare -= DT;
+    stride = { x: 0, y: 0 };
     if (waiting.length > 40) continue; // the connection is stuck, so wait for the server
     const input = readInput();
     sent += 1;
     waiting.push({ n: sent, input });
-    send({ t: 'act', n: sent, d: input.dir, b: input.bubble | (input.use << 1) });
-    if (game.tick >= 0 && game.over === null) move(game, me, input.dir);
+    send({ t: 'act', n: sent, d: input.dir, e: input.also, b: input.bubble | (input.use << 1) });
+    if (game.tick >= 0 && game.over === null) {
+      const { x, y } = me;
+      move(game, me, input.dir, input.also);
+      stride = { x: me.x - x, y: me.y - y };
+    }
   }
 }
 
@@ -276,9 +283,9 @@ function advance(dt) {
 
 const KEYS = {
   KeyW: 1, ArrowUp: 1, KeyD: 2, ArrowRight: 2, KeyS: 3, ArrowDown: 3, KeyA: 4, ArrowLeft: 4,
-  Space: 'bubble', KeyE: 'use', Enter: 'use', NumpadEnter: 'use',
+  Space: 'bubble', ControlLeft: 'use', KeyE: 'use',
 };
-const keys = []; // held down, newest last: the newest direction wins
+const keys = []; // held down, newest last
 const tapped = new Set(); // pressed since the last tick, so a very quick tap still counts
 let stick = null;
 
@@ -291,6 +298,7 @@ function press(code, what) {
   const [x, y] = cellOf(me);
   if (me.gloves && me.moving && nextTo(me, x, y)) return; // that press throws
   guess = { id: 0, x, y, fx: x, fy: y, owner: seat, fuse: FUSE, fly: 0, at: performance.now() };
+  game.bubbles.push(guess);
   beep(260, 420, 0.1, 0.12);
 }
 const nextTo = (me, x, y) => game.bubbles.some((b) => Math.abs(b.x - x) + Math.abs(b.y - y) === 1);
@@ -298,19 +306,25 @@ function release(code) { const i = keys.indexOf(code); if (i >= 0) keys.splice(i
 
 addEventListener('keydown', (e) => {
   wakeSound();
-  if ($('game').hidden || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.code === 'KeyM' && !e.repeat) toggleSound();
+  if ($('game').hidden || e.metaKey || e.altKey) return;
+  if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey) toggleSound();
   if (!KEYS[e.code]) return;
   e.preventDefault();
   if (!e.repeat) press(e.code, KEYS[e.code]);
 });
 addEventListener('keyup', (e) => release(e.code));
+// Left Ctrl with W is the browser's own shortcut for closing the tab. No page can turn it off, so ask first.
+addEventListener('beforeunload', (e) => { if (ws && lobby?.phase === 'play' && game?.players[seat]?.alive) e.preventDefault(); });
 addEventListener('blur', () => { keys.length = 0; stick = null; $('stick').hidden = true; });
 
 function readInput() {
   const held = keys.map((k) => KEYS[k] ?? k);
+  // The newest direction, and with it the newest one across: that is a diagonal.
+  const ways = stick ? stick.ways : held.filter((k) => typeof k === 'number').reverse();
+  const dir = ways[0] ?? 0;
   const input = {
-    dir: stick ? stick.dir : held.findLast((k) => typeof k === 'number') ?? 0,
+    dir,
+    also: ways.find((k) => k % 2 !== dir % 2) ?? 0,
     bubble: held.includes('bubble') || tapped.has('bubble') ? 1 : 0,
     use: held.includes('use') || tapped.has('use') ? 1 : 0,
   };
@@ -322,7 +336,7 @@ $('view').addEventListener('pointerdown', (e) => {
   wakeSound();
   if (e.pointerType === 'mouse' || $('touch').hidden || stick) return;
   $('view').setPointerCapture(e.pointerId);
-  stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dir: 0 };
+  stick = { id: e.pointerId, x: e.clientX, y: e.clientY, ways: [] };
   $('stick').hidden = false;
   $('stick').style.left = `${e.clientX}px`;
   $('stick').style.top = `${e.clientY}px`;
@@ -333,8 +347,10 @@ $('view').addEventListener('pointermove', (e) => {
   const dx = e.clientX - stick.x;
   const dy = e.clientY - stick.y;
   const far = Math.hypot(dx, dy);
-  const flat = Math.abs(dx) * (stick.dir === 2 || stick.dir === 4 ? 1.3 : 1) > Math.abs(dy) * (stick.dir === 1 || stick.dir === 3 ? 1.3 : 1); // no flicker on the diagonal
-  stick.dir = far < 14 ? 0 : flat ? (dx > 0 ? 2 : 4) : dy > 0 ? 3 : 1;
+  const ways = [dx > 0 ? 2 : 4, dy > 0 ? 3 : 1];
+  if (Math.abs(dy) > Math.abs(dx)) ways.reverse();
+  const slant = Math.min(Math.abs(dx), Math.abs(dy)) / far > 0.42; // 25 degrees or more off a straight line
+  stick.ways = far < 14 ? [] : slant ? ways : ways.slice(0, 1);
   const k = Math.min(1, 44 / (far || 1));
   $('stick').firstElementChild.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
 });
@@ -536,11 +552,11 @@ function frame(now) {
   };
 
   const players = others(now);
-  if (me?.alive) players[seat] = { ...me, x: me.x + slip.x, y: me.y + slip.y };
+  const rest = 1 - spare / DT; // the part of our newest step that is still to come
+  if (me?.alive) players[seat] = { ...me, x: me.x + slip.x - stride.x * rest, y: me.y + slip.y - stride.y * rest };
   if (me) Object.assign(eye, { x: players[seat].x, y: players[seat].y });
   const since = Math.min(6, (now - game.at) / 1000 / DT); // ticks since the last news
   const bubbles = game.bubbles.map((b) => (b.fly ? { ...b, fly: Math.max(0.01, b.fly - since) } : { ...b, fuse: b.fuse - since }));
-  if (guess) bubbles.push({ ...guess, fuse: FUSE - (now - guess.at) / 1000 / DT });
 
   ctx.save();
   if (follow) { ctx.beginPath(); ctx.rect(0, top * dpr, w, h); ctx.clip(); }
