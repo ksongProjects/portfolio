@@ -11,6 +11,12 @@ export const siteRoutes = [
     index: '02',
     label: 'Night Sky',
   },
+  {
+    key: 'mini-games',
+    href: '/mini-games',
+    index: '03',
+    label: 'Mini Games',
+  },
 ] as const
 
 export type SiteRouteKey = (typeof siteRoutes)[number]['key']
