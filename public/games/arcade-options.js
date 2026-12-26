@@ -16,6 +16,7 @@ export const ACTIONS = {
   emote2: { name: 'Show 😱', keys: ['Digit2', ''] },
   emote3: { name: 'Show 😡', keys: ['Digit3', ''] },
   emote4: { name: 'Show 👍', keys: ['Digit4', ''] },
+  full: { name: 'Full screen', keys: ['KeyF', ''] },
   sound: { name: 'Sound on or off', keys: ['KeyM', ''] },
 };
 
