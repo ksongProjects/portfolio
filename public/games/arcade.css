@@ -6,13 +6,13 @@
   --sunk: inset 0 3px 7px #02060ecc, inset 0 0 0 1px #02060e80, 0 1px 0 #ffffff17;
   --well: #0a1427;
 }
-button, .key, #maps label, #pockets label, #any, .head select, .line select, #pocketNow {
+button, .key, #maps label, #pockets label, #any, #level, .line select, #pocketNow {
   color: var(--text); background: linear-gradient(var(--top), var(--face)); border: 0; border-radius: 12px;
   box-shadow: inset 0 2px 0 #ffffff30, inset 0 -1px 0 #00000026, 0 var(--rise) 0 var(--edge), 0 calc(var(--rise) + 4px) 10px #00000066;
   transition: transform .16s cubic-bezier(.3, 1.9, .5, 1), box-shadow .16s, filter .12s;
 }
 button { font-weight: 700; text-shadow: 0 1px 0 #0000004d; }
-button:hover:not(:disabled), #maps label:hover:not(:has(:disabled)), #pockets label:hover, #any:hover:not(:has(:disabled)), .head select:hover:not(:disabled), .line select:hover { background: linear-gradient(var(--top), var(--face)); filter: brightness(1.16); }
+button:hover:not(:disabled), #maps label:hover:not(:has(:disabled)), #pockets label:hover, #any:hover:not(:has(:disabled)), #level:hover:not(:disabled), .line select:hover { background: linear-gradient(var(--top), var(--face)); filter: brightness(1.16); }
 button:active:not(:disabled), button.down, button[aria-pressed=true], #maps label:active:not(:has(:disabled)), #pockets label:active, #any:active, #maps label:has(:checked), #pockets label:has(:checked), #any:has(:checked), #pocketNow.down {
   transform: translateY(calc(var(--rise) - 1px)); transition-duration: .04s;
   box-shadow: inset 0 2px 5px #00000040, inset 0 1px 0 #ffffff1f, 0 1px 0 var(--edge), 0 2px 4px #00000066;
@@ -101,7 +101,6 @@ body { --side: 188px; }
 #maps, #pockets { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px 9px; }
 #maps legend, #pockets legend { grid-column: 1 / -1; }
 #maps legend { line-height: 38px; padding: 0; }
-body.solo #maps canvas { aspect-ratio: 1; } /* no chat, so there is room for the whole map */
 #maps label, #pockets label { position: relative; flex-direction: column; text-align: center; }
 #maps label { align-items: stretch; gap: 4px; padding: 5px 5px 6px; }
 #pockets label { gap: 2px; padding: 8px 4px; }
@@ -114,9 +113,6 @@ body.solo #maps canvas { aspect-ratio: 1; } /* no chat, so there is room for the
 #maps label:has(:disabled):not(:has(:checked)) { opacity: .4; }
 .head { display: flex; gap: 12px; align-items: center; min-height: 40px; }
 .head h2 { margin-right: auto; }
-.head label, .head label:has(:checked) { gap: 8px; padding: 0; background: none; border: 0; color: var(--soft); cursor: default; }
-.head select { min-height: 38px; padding: 4px 8px; font: inherit; }
-.head select:disabled { opacity: 1; box-shadow: none; background: none; appearance: none; }
 .head button { flex: none; min-height: 38px; padding: 4px 14px; font-size: .92rem; }
 select option { color: var(--text); background: #14223f; }
 #people { gap: 10px; }
@@ -131,10 +127,18 @@ select option { color: var(--text); background: #14223f; }
 #players li.bot span { color: var(--soft); font-weight: 400; }
 #players small { color: var(--soft); font-size: .78rem; }
 #players small.yes { color: #6fe08c; font-weight: 700; }
-#players li.free { padding: 0; align-content: center; }
-#players li.free button { --top: #2c416d; --face: #223358; min-height: 40px; padding: 4px 12px; font-size: .9rem; color: var(--soft); }
-#players li:not(.free) button { position: absolute; top: 5px; right: 5px; --rise: 3px; width: 26px; min-height: 24px; padding: 0; font-size: 1.1rem; line-height: 1; border-radius: 8px; }
-#players li:not(.free) button::after { content: ''; position: absolute; inset: -8px; }
+#bots { display: flex; gap: 14px; align-items: center; min-height: 44px; }
+#level { min-height: 38px; padding: 4px 8px; font: inherit; }
+#level:disabled { opacity: 1; box-shadow: none; background: none; appearance: none; color: var(--soft); }
+#fillBox, #fillBox:has(:checked) { background: none; border: 0; }
+#fillBox { display: flex; gap: 11px; align-items: center; min-height: 40px; padding: 0 4px; cursor: pointer; }
+#fillBox b { color: var(--text); font-size: .95rem; font-weight: 600; }
+#fill { appearance: none; flex: none; display: grid; place-content: center; width: 28px; height: 28px; margin: 0; font: 800 1.15rem/1 system-ui, sans-serif; color: #06222b; background: var(--well); border-radius: 9px; box-shadow: var(--sunk); cursor: inherit; }
+#fill:checked { background: linear-gradient(#7fe6ff, #35bfee); box-shadow: inset 0 1px 0 #ffffff80, 0 3px 0 #12779b; }
+#fill:checked::before { content: '\2713'; }
+#fill:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+#fillBox:has(:disabled) { cursor: default; }
+#players li.free { align-content: center; font-size: .9rem; color: var(--soft); }
 #name { width: 100%; min-width: 0; padding: 1px 2px; font: inherit; font-size: .9rem; font-weight: 600; text-align: center; color: var(--text); background: var(--well); border: 0; border-radius: 6px; box-shadow: var(--sunk); }
 #link:not([hidden]) { flex: none; }
 #resultList li { display: flex; gap: 8px; align-items: center; min-height: 34px; padding: 4px 12px; background: var(--well); border-left: 5px solid var(--color); border-radius: 9px; box-shadow: var(--sunk); overflow-wrap: anywhere; }
@@ -181,10 +185,9 @@ select option { color: var(--text); background: #14223f; }
 #guide canvas { position: static; flex: none; width: 36px; height: 36px; }
 #guide b { display: block; color: var(--text); }
 #score { display: grid; gap: 16px; align-content: start; }
-body:not(.solo) #results { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); width: min(860px, calc(100vw - 24px)); }
-body:not(.solo) #results > .row, body:not(.solo) #results > p { grid-column: 1 / -1; }
+#results { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); width: min(860px, calc(100vw - 24px)); }
+#results > .row, #results > p { grid-column: 1 / -1; }
 #results .chatSpot { display: flex; }
-body.solo #results .chatSpot { display: none; }
 #resultList { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
 #resultTitle { text-align: center; }
 #podium { display: flex; justify-content: center; align-items: flex-end; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -257,7 +260,7 @@ body.tight #emotes { position: fixed; right: 12px; bottom: 66px; grid-template-c
   #lobby nav button:not(.icon) { padding: 4px 12px; }
   #lobby > footer { position: sticky; bottom: -14px; margin: 0 -14px -14px; padding: 10px 14px 20px; background: #14213d; }
   #howtoBody { grid-template-columns: minmax(0, 1fr) !important; }
-  body:not(.solo) #results { grid-template-columns: minmax(0, 1fr); }
+  #results { grid-template-columns: minmax(0, 1fr); }
   #lines { flex-basis: 180px; }
   #settingGroups { grid-template-columns: minmax(0, 1fr) !important; }
 }

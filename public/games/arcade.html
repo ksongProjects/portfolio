@@ -65,11 +65,14 @@
   <div class="column" id="people">
     <div class="head">
       <h2>Players</h2>
-      <label id="levelBox">Bots <select id="level"></select></label>
-      <button id="copy">Copy link</button>
+      <button id="copy">Copy invite link</button>
     </div>
     <input id="link" readonly hidden aria-label="Invite link">
     <ul id="players" aria-label="Players"></ul>
+    <div id="bots">
+      <label id="fillBox"><input type="checkbox" id="fill"><b>Fill with bots</b></label>
+      <select id="level" aria-label="Bot difficulty"></select>
+    </div>
     <div class="chatSpot"><section id="chat" aria-label="Chat">
       <ol id="lines" role="log" tabindex="0" aria-label="Messages"></ol>
       <button id="newer" type="button" hidden>New messages ↓</button>

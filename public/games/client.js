@@ -91,15 +91,15 @@ function show(screen) {
 const PAGES = ['gladiator', 'arcade', 'kart']; // games with a page of their own
 const mode = () => document.querySelector('input[name=mode]:checked').value;
 function begin(practice) {
-  if (PAGES.includes(mode())) { location.replace(`./${mode()}.html${practice ? '?solo' : ''}`); return; }
+  if (PAGES.includes(mode())) { location.replace(`./${mode()}.html${practice && mode() !== 'arcade' ? '?solo' : ''}`); return; }
   wakeSound();
   connect({ t: 'create', mode: mode(), bot: practice });
 }
 function fitButtons() {
-  const alone = mode() === 'gladiator';
-  $('create').hidden = alone;
-  $('practice').classList.toggle('main', alone);
-  $('practice').textContent = alone ? 'Enter the arena' : 'Practice against bots';
+  const only = { gladiator: 'Enter the arena', arcade: 'Play' }[mode()]; // one way in: friends and bots share the arcade lobby
+  $('create').hidden = !!only;
+  $('practice').classList.toggle('main', !!only);
+  $('practice').textContent = only ?? 'Practice against bots';
 }
 document.querySelectorAll('input[name=mode]').forEach((radio) => { radio.onchange = fitButtons; });
 fitButtons(); // the browser may bring back an earlier choice

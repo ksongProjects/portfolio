@@ -23,12 +23,11 @@ const shortHelp = () => (touch ? 'Drag on the left to walk' : `${walkKeys()}: wa
 /** What each key or touch does, for the help page. */
 const help = () => (touch
   ? [['Walk', 'Drag on the left'], ['Bubble', 'The big button'], ['Your item', 'The round button beside it']]
-  : [['Walk', `${walkKeys()}, two at once for diagonal`], ['Bubble', keysOf('bubble')], ['Your item', keysOf('use')], ...(solo ? [] : [['Chat', keysOf('chat')]]), ['Emotes', EMOTES.map((_, i) => firstKey(`emote${i + 1}`)).join(' ')]])
+  : [['Walk', `${walkKeys()}, two at once for diagonal`], ['Bubble', keysOf('bubble')], ['Your item', keysOf('use')], ['Chat', keysOf('chat')], ['Emotes', EMOTES.map((_, i) => firstKey(`emote${i + 1}`)).join(' ')]])
   .concat([['Throw', 'With gloves: bubble again, on a bubble or against one']]);
 
 let ws = null;
 let seat = -1;
-let solo = false;
 let lobby = null;
 let board = null; // { map, size, grid } from the server
 let game = null; // the newest state, with our own newest steps already added
@@ -125,15 +124,12 @@ async function connect(first) {
     if (msg.t === 'arcadeState') onState(msg);
     else if (msg.t === 'arcadeGrid') board = msg;
     else if (msg.t === 'arcadeRoom') {
-      ({ seat, solo } = msg);
+      seat = msg.seat;
       sent = 0;
       waiting = [];
       store(sessionStorage, `arcade:${msg.code}`, msg.token);
       page.history.replaceState(page.history.state, '', `#arcade-${msg.code}`);
       $('link').value = page.location.href;
-      $('copy').hidden = $('chat').hidden = $('talk').hidden = solo;
-      if (solo) $('people').append($('pocketPick')); // there is no chat to fill that side
-      document.body.classList.toggle('solo', solo);
       window.focus();
     } else if (msg.t === 'arcadeLobby') onLobby(msg);
     else if (msg.t === 'arcadeChat') onChat(msg);
@@ -179,8 +175,9 @@ radios($('pockets'), 'pocket', POCKETS, (key) => icon(key), (pocket) => { store(
 const aboutPocket = () => { $('pocketAbout').textContent = `${POCKETS[myPocket()].about}.`; };
 aboutPocket();
 $('anyMap').onchange = () => send({ t: 'map', map: 'random' });
-$('level').append(...Object.entries(LEVELS).map(([key, { name }]) => new Option(name, key)));
+$('level').append(...Object.entries(LEVELS).map(([key, { name }]) => new Option(name, key)), new Option('Random', 'random'));
 $('level').onchange = () => send({ t: 'level', level: $('level').value });
+$('fill').onchange = () => send({ t: 'fill', on: $('fill').checked });
 $('pockets').querySelector(`[value=${myPocket()}]`).checked = true;
 const nameBox = el('input', { id: 'name', maxLength: 14, autocomplete: 'off', spellcheck: false, title: 'Change your name' });
 nameBox.setAttribute('aria-label', 'Your name');
@@ -202,32 +199,23 @@ function useOptions() {
 onSettings((key) => { useOptions(); if (key === 'lobbyMusic') music(); }, music);
 document.querySelectorAll('.openSettings').forEach((b) => { b.onclick = () => { b.blur(); keys.length = 0; $('yourName').value = lobby?.players[seat]?.name ?? myName(); openSettings(); }; });
 
-/** One card per seat. Your own holds your name to edit, free ones take a bot. */
-const setBots = (bots) => send({ t: 'bots', bots });
-function showPlayers({ players, host: leader }, host, bots) {
+/** One card per seat. Your own holds your name to edit. */
+function showPlayers({ players, host: leader }) {
   const list = $('players');
   while (list.children.length < SEATS) list.append(el('li'));
-  const lastBot = players.findLastIndex((p) => p?.bot);
-  const focus = document.activeElement?.dataset.does; // the cards are new each time, so keep the place
   players.forEach((p, i) => {
     const old = list.children[i];
     if (i === seat && old.contains(nameBox) && document.activeElement === nameBox) return; // do not take the name away while they write it
     const li = el('li', { className: !p ? 'free' : i === seat ? 'me' : p.bot ? 'bot' : '' });
     li.style.setProperty('--color', COLORS[i]);
-    if (!p) {
-      if (host) { const b = el('button', { textContent: '+ Bot' }); b.dataset.does = 'add'; b.onclick = () => setBots(bots + 1); li.append(b); }
-      old.replaceWith(li);
-      return;
-    }
+    if (!p) { li.textContent = 'Free'; old.replaceWith(li); return; }
     li.append(avatar(i, 112), i === seat ? nameBox : el('span', { textContent: p.name, title: p.name }));
     if (i === seat) nameBox.value = p.name;
-    const state = [i === leader && !solo && 'Host', p.ready && 'Ready ✓', p.wins && `${p.wins} ${p.wins === 1 ? 'win' : 'wins'}`].filter(Boolean).join(' · ');
-    if (!p.bot) li.append(el('small', { className: p.ready ? 'yes' : '', textContent: state }));
+    const state = p.bot ? ['Bot', LEVELS[p.level]?.name].filter(Boolean).join(' · ') : [i === leader && 'Host', p.ready && 'Ready ✓', p.wins && `${p.wins} ${p.wins === 1 ? 'win' : 'wins'}`].filter(Boolean).join(' · ');
+    li.append(el('small', { className: p.ready ? 'yes' : '', textContent: state }));
     if (p.pocket && i !== seat) { const c = icon(p.pocket, 56); c.title = `Brings: ${POCKETS[p.pocket].name}`; li.append(c); }
-    if (i === lastBot && host) { const b = el('button', { textContent: '×', title: 'Remove a bot' }); b.setAttribute('aria-label', 'Remove a bot'); b.dataset.does = 'remove'; b.onclick = () => setBots(bots - 1); li.append(b); }
     old.replaceWith(li);
   });
-  if (focus) list.querySelector(`[data-does=${focus}]`)?.focus();
 }
 
 function onLobby(msg) {
@@ -257,16 +245,16 @@ function onLobby(msg) {
   for (const input of document.querySelectorAll('[name=map]')) { input.checked = input.value === msg.map; input.disabled = !host; }
   $('mapAbout').textContent = msg.map === 'random' ? 'A different map each game' : MAPS[msg.map].about;
   $('mapNote').textContent = host ? '' : `${nameOf(msg.host)} picks`;
-  const bots = msg.players.filter((p) => p?.bot).length;
-  $('level').value = msg.level ?? 'normal';
-  $('level').disabled = !host;
-  $('levelBox').hidden = !bots;
-  showPlayers(msg, host, bots);
+  $('fill').checked = msg.fill;
+  $('level').value = msg.level;
+  $('level').hidden = !msg.fill;
+  $('fill').disabled = $('level').disabled = !host;
+  showPlayers(msg);
 
   const enough = msg.players.filter(Boolean).length > 1;
   $('start').hidden = $('rematch').hidden = !host;
   $('start').disabled = $('rematch').disabled = !enough;
-  $('start').textContent = enough ? 'Start game' : solo ? 'Add a bot to start' : 'Add a bot or invite a friend to start';
+  $('start').textContent = enough ? 'Start game' : 'Invite a friend or fill with bots';
   document.querySelectorAll('.ready').forEach((b) => {
     const on = !!msg.players[seat]?.ready;
     b.hidden = host;
@@ -298,12 +286,12 @@ $('again').onclick = () => { show('lobby'); toEnd(); };
 $('start').onclick = () => { wakeSound(); play('start'); send({ t: 'start' }); };
 nameBox.onchange = () => saveName(nameBox.value);
 nameBox.onkeydown = (e) => { if (e.key === 'Enter') nameBox.blur(); };
-$('openHowto').onclick = () => { useOptions(); openSheet($('howto')); }; // a solo game has no chat key to show
+$('openHowto').onclick = () => { useOptions(); openSheet($('howto')); };
 $('tideHelp').textContent = `After ${TIDE.start} seconds the tide comes in from the sides. When time is up, most knockouts wins.`;
 $('yourName').onchange = () => saveName($('yourName').value);
 $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText($('link').value); $('copy').textContent = 'Copied ✓'; } catch { $('link').hidden = false; $('link').select(); $('copy').textContent = 'Copy it below'; }
-  setTimeout(() => { $('copy').textContent = 'Copy link'; }, 2000);
+  setTimeout(() => { $('copy').textContent = 'Copy invite link'; }, 2000);
 };
 
 // ---------- chat ----------
@@ -551,7 +539,7 @@ addEventListener('keydown', (e) => {
   if (e.metaKey || e.altKey || sheetOpen() || e.target.closest?.('input:not([type=radio]), select')) return;
   const action = actionOf(e.code);
   const extra = !e.repeat && !(e.ctrlKey && !e.code.startsWith('Control')); // Ctrl may be held to use an item
-  if (action === 'chat' && extra && !solo && !e.target.closest?.('button, summary, a')) {
+  if (action === 'chat' && extra && !e.target.closest?.('button, summary, a')) {
     if ($('game').hidden) $('text').focus(); else openChat(true);
     e.preventDefault();
     return;
@@ -792,5 +780,5 @@ if (page !== window) {
   requestAnimationFrame(frame);
   const code = codeInLink();
   if (code) connect({ t: 'arcadeJoin', code, token: store(sessionStorage, `arcade:${code}`) });
-  else connect({ t: 'arcade', solo: location.search === '?solo' });
+  else connect({ t: 'arcade' });
 }
