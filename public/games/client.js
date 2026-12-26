@@ -108,6 +108,7 @@ function show(screen) {
 const mode = () => document.querySelector('input[name=mode]:checked').value;
 $('create').onclick = () => { wakeSound(); connect({ t: 'create', mode: mode() }); };
 $('practice').onclick = () => { wakeSound(); connect({ t: 'create', mode: mode(), bot: true }); };
+for (const id of ['create', 'practice']) $(id).disabled = false; // the page starts with them off, as they do nothing before this
 $('again').onclick = () => send({ t: 'again' });
 document.querySelectorAll('.leave').forEach((b) => { b.onclick = () => goHome(); });
 $('copy').onclick = async () => {
