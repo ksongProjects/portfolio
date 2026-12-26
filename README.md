@@ -48,7 +48,8 @@ Open [http://localhost:3000](http://localhost:3000).
 
 - `public/games` holds the game page and `public/games/shared` the game rules.
 - `mini-games-server` runs the matches. It keeps them in memory, so run exactly one copy. It cannot run on Vercel, which closes long connections and may put two friends on different machines.
-- The site finds the server through `MINI_GAMES_SERVICE_URL`, for example `http://localhost:4600`.
+- The live server runs on Railway, project `mini-games`. Deploy a new version from the repo root with `railway up --service mini-games-server`. This ends matches in progress.
+- The site uses that server by default, but it only accepts the live site. For local work, run your own and set `MINI_GAMES_SERVICE_URL=http://localhost:4600`.
 
 ```bash
 cd mini-games-server

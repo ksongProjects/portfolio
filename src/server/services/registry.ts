@@ -6,6 +6,8 @@ type FeatureServiceDefinition = {
   envVar: string
   description: string
   gatewayRoute: string
+  /** Public address used when the variable is not set. */
+  defaultUrl?: string
 }
 
 export type FeatureServiceStatus = FeatureServiceDefinition & {
@@ -34,6 +36,7 @@ const featureServices: Record<FeatureServiceKey, FeatureServiceDefinition> = {
     envVar: 'MINI_GAMES_SERVICE_URL',
     description: 'Live 1v1 matches. Browsers connect to it directly by WebSocket.',
     gatewayRoute: '/api/mini-games',
+    defaultUrl: 'https://mini-games-server-production.up.railway.app',
   },
 }
 
@@ -59,7 +62,7 @@ function sanitizeServiceUrl(value?: string | null) {
 
 export function getFeatureServiceStatus(key: FeatureServiceKey): FeatureServiceStatus {
   const definition = featureServices[key]
-  const baseUrl = sanitizeServiceUrl(process.env[definition.envVar])
+  const baseUrl = sanitizeServiceUrl(process.env[definition.envVar] || definition.defaultUrl)
 
   return {
     ...definition,
