@@ -5,6 +5,7 @@ import { WebSocketServer } from 'ws';
 import { createMiniBot } from '../public/games/shared/bot.js';
 import { createGladiatorBot } from '../public/games/shared/gladiator-bot.js';
 import { Fight } from '../public/games/shared/gladiator.js';
+import { KartRoom } from './kart-room.js';
 import { MODES, Match } from '../public/games/shared/match.js';
 import { DT } from '../public/games/shared/sim.js';
 
@@ -74,7 +75,17 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
   }, pingMs);
 
   function onMessage(ws, msg) {
-    if (msg.t === 'create' && !ws.room) {
+    if (ws.kart) { ws.kart.onMessage(ws, msg); return; }
+    if (msg.t === 'kart' && !ws.room) {
+      if (rooms.size >= MAX_ROOMS) { send(ws, { t: 'error', message: 'The server is full. Try again in a minute.' }); return; }
+      const room = new KartRoom({ code: newCode(), solo: msg.solo === true, send });
+      rooms.set(room.code, room);
+      room.join(ws, msg);
+    } else if (msg.t === 'kartJoin' && !ws.room) {
+      const room = rooms.get(String(msg.code).toUpperCase());
+      if (!(room instanceof KartRoom)) send(ws, { t: 'error', message: 'This race does not exist any more.' });
+      else if (!room.join(ws, msg)) send(ws, { t: 'error', message: 'This race is full.' });
+    } else if (msg.t === 'create' && !ws.room) {
       if (msg.mode !== 'gladiator' && !MODES.includes(msg.mode)) return;
       if (rooms.size >= MAX_ROOMS) { send(ws, { t: 'error', message: 'The server is full. Try again in a minute.' }); return; }
       const room = {
@@ -89,7 +100,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
       sit(ws, room, 0);
     } else if (msg.t === 'join' && !ws.room) {
       const room = rooms.get(String(msg.code).toUpperCase());
-      if (!room) { send(ws, { t: 'error', message: 'This match does not exist any more.' }); return; }
+      if (!room || room instanceof KartRoom) { send(ws, { t: 'error', message: 'This match does not exist any more.' }); return; }
       let seat = room.seats.findIndex((s) => s.token === msg.token);
       if (seat < 0) seat = room.seats.findIndex((s) => !s.bot && !s.taken);
       if (seat < 0) { send(ws, { t: 'error', message: 'This match already has two players.' }); return; }
@@ -125,6 +136,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
   }
 
   function onClose(ws) {
+    if (ws.kart) { ws.kart.leave(ws); return; }
     const seat = ws.room?.seats[ws.seat];
     if (!seat || seat.ws !== ws) return;
     seat.ws = null;
@@ -134,6 +146,10 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
   }
 
   function tickRoom(room, now) {
+    if (room instanceof KartRoom) {
+      if (!room.tick(now)) rooms.delete(room.code);
+      return;
+    }
     const { match, seats } = room;
     const gone = seats.map((s) => s.leftAt !== null && now - s.leftAt >= graceMs);
     if (seats.every((s, i) => s.bot || !s.taken || gone[i])) { rooms.delete(room.code); return; }
@@ -157,7 +173,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
       t: 'state', ...match.snapshot(), hold: room.hold > 0, again: room.again, away,
       awayLeft: away < 0 ? 0 : Math.max(0, Math.ceil((graceMs - (now - seats[away].leftAt)) / 1000)),
     };
-    seats.forEach((s, i) => { if (s.ws && s.ws.bufferedAmount < MAX_WAITING_BYTES) send(s.ws, { ...state, ...match.privateFor?.(i) }); });
+    seats.forEach((s, i) => { if (s.ws) send(s.ws, { ...state, ...match.privateFor?.(i) }, true); });
   }
 
   let last = performance.now();
@@ -196,7 +212,9 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
 
 const newSeat = () => ({ token: randomBytes(16).toString('hex'), ws: null, taken: false, leftAt: null, bot: null });
 
-function send(ws, msg) {
+/** Snapshots can be skipped for a slow connection, because a newer one follows. */
+function send(ws, msg, canSkip = false) {
+  if (canSkip && ws.bufferedAmount >= MAX_WAITING_BYTES) return;
   if (ws.readyState === 1) ws.send(JSON.stringify(msg));
 }
 

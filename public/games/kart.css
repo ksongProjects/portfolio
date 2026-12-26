@@ -1,0 +1,61 @@
+#race > * { position: fixed; margin: 0; }
+#race { text-shadow: 0 2px 4px #000c; font-variant-numeric: tabular-nums; }
+#race { pointer-events: none; }
+#race button { pointer-events: auto; }
+#place { left: 20px; bottom: 16px; display: flex; gap: 8px; align-items: baseline; color: var(--soft); }
+#place strong { font-size: 4.6rem; line-height: 1; font-style: italic; color: var(--text); }
+#place strong small { font-size: 2rem; }
+#order { left: 16px; top: 62px; display: grid; gap: 3px; padding: 0; list-style: none; font-size: .88rem; }
+#order li { display: flex; gap: 8px; min-width: 150px; padding: 2px 10px 2px 8px; background: #08111fb0; border-left: 4px solid var(--kart); }
+#order li.me { background: #24375de0; font-weight: 700; }
+#order li b { width: 1ch; }
+#times { top: 12px; left: 50%; transform: translateX(-50%); display: grid; justify-items: center; line-height: 1.25; }
+#lap { font-size: 1.15rem; }
+#clock { font-size: 1.5rem; font-weight: 700; }
+#left { color: #ffd23f; }
+#map { right: 14px; top: 62px; width: 170px; height: 170px; touch-action: auto; inset: 62px 14px auto auto; }
+#dash { right: 20px; bottom: 16px; display: grid; gap: 7px; justify-items: end; color: var(--soft); }
+#dash strong { font-size: 2.6rem; line-height: 1; color: var(--text); }
+#nitros { display: flex; gap: 8px; }
+#nitros i { width: 30px; height: 38px; border: 2px solid #7fa6d8; background: #08111fb0; clip-path: polygon(30% 0, 100% 0, 70% 100%, 0 100%); }
+#nitros i.on { background: #45a6ff; box-shadow: inset 0 0 12px #d5edff; }
+#tank { width: 210px; height: 13px; background: #08111fc0; border: 1px solid #7fa6d8; }
+#tank i { display: block; width: 100%; height: 100%; transform-origin: left; background: linear-gradient(90deg, #46c8ff, #ffa02e 60%, #d06bff); }
+#big { top: 30%; left: 50%; transform: translate(-50%, -50%); font-size: clamp(3rem, 12vw, 7rem); font-weight: 800; font-style: italic; line-height: 1; text-align: center; }
+#big.small { font-size: clamp(1.8rem, 6vw, 3.4rem); }
+#tip { top: 44%; left: 50%; transform: translateX(-50%); width: min(620px, 92vw); text-align: center; font-size: 1.05rem; padding: 10px 16px; background: #08111fc8; }
+#tip:empty { display: none; }
+#race #quit, #race #mute { top: 10px; min-height: 40px; padding: 4px 14px; font-size: .9rem; background: #0d192ecc; }
+#quit { left: 16px; }
+#mute { right: 14px; }
+
+#lobby label:not(:has(input)) { padding: 0 0 6px; border: 0; cursor: default; }
+#lobby input { flex: 1 1 200px; width: 100%; min-width: 0; padding: 10px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); }
+#lobby .row #copy { flex: 0 0 auto; }
+#players { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0; padding: 0; list-style: none; }
+#players li, #resultList li { display: flex; gap: 10px; padding: 6px 10px; background: var(--bg); border-left: 5px solid var(--kart); overflow-wrap: anywhere; }
+#players li.bot { color: var(--soft); }
+#players small { margin-left: auto; color: var(--soft); }
+#resultList { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+#resultList li.me { background: #24375d; font-weight: 700; }
+#resultList span { margin-left: auto; }
+#lobby, #results { background: #0d192ef2; }
+#notice { width: min(360px, calc(100vw - 24px)); text-align: center; }
+
+#touch button { position: fixed; bottom: 26px; width: 88px; height: 88px; padding: 0; border-radius: 50%; touch-action: none; user-select: none; -webkit-user-select: none; opacity: .88; }
+#touch [data-key=slide] { right: 16px; width: 104px; height: 104px; }
+#touch [data-key=nitro] { right: 134px; }
+#touch [data-key=brake] { right: 26px; bottom: 144px; width: 68px; height: 68px; }
+#stick { position: fixed; width: 130px; height: 6px; margin: -3px 0 0 -65px; background: #ffffff55; }
+#stick i { position: absolute; top: -22px; left: 40px; width: 50px; height: 50px; border-radius: 50%; background: #ffffff66; }
+@media (pointer: coarse) {
+  #dash { bottom: auto; top: 58px; right: 14px; }
+  #dash div:last-child { display: none; }
+  #tank { width: 130px; }
+  #map { inset: 140px 10px auto auto; width: 104px; height: 104px; }
+  #place strong { font-size: 3.2rem; }
+}
+@media (max-width: 700px), (max-height: 480px) {
+  #order li { display: none; }
+  #order li.near { display: flex; min-width: 120px; }
+}
