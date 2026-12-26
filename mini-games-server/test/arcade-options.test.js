@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { access } from 'node:fs/promises';
+import { test } from 'node:test';
+
+const kept = new Map([['arcade:options', '{broken']]);
+globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+globalThis.matchMedia = () => ({ matches: false });
+const { ACTIONS, LOBBY_TRACK, TRACKS, actionOf, bind, clean, keyName, keysOf, options, reset } = await import('../../public/games/arcade-options.js');
+
+test('settings start with sensible keys, and every key does one thing', () => {
+  const codes = Object.values(options.keys).flat().filter(Boolean);
+  assert.equal(new Set(codes).size, codes.length);
+  assert.deepEqual(['ArrowUp', 'KeyW', 'Space', 'ControlLeft', 'Enter', 'KeyQ'].map(actionOf), ['up', 'up', 'bubble', 'use', 'chat', undefined]);
+  assert.equal(keysOf('use'), 'Left Ctrl or E');
+});
+
+test('a key can be changed, is taken from what it did before, and is kept', () => {
+  assert.equal(bind('bubble', 0, 'KeyM'), 'sound');
+  assert.deepEqual([actionOf('KeyM'), actionOf('Space'), keysOf('sound')], ['bubble', undefined, 'no key']);
+  assert.equal(bind('bubble', 1, 'KeyM'), '', 'the same action, other slot');
+  assert.deepEqual(options.keys.bubble, ['', 'KeyM']);
+  for (const code of ['Escape', 'Tab', 'MetaLeft', 'AltLeft', 'F5', '']) assert.equal(bind('up', 0, code), null);
+  assert.deepEqual(JSON.parse(kept.get('arcade:options')).keys.bubble, ['', 'KeyM']);
+  reset();
+  assert.equal(actionOf('Space'), 'bubble');
+  assert.equal(keyName('Numpad4'), 'Num 4');
+});
+
+test('nonsense in storage is ignored', () => {
+  const normal = clean(null);
+  assert.deepEqual(clean({ music: 500, effects: 'loud', track: 'constructor', view: 3, shake: 'yes', keys: { up: 'KeyW', left: [5, {}] }, extra: 1 }), { ...normal, keys: { ...normal.keys, left: ['', ''] } });
+  const twice = clean({ music: 15, keys: { up: ['KeyX', 'KeyX'], down: ['KeyX', 'KeyZ'] } });
+  assert.deepEqual([twice.music, twice.keys.up, twice.keys.down], [15, ['KeyX', ''], ['', 'KeyZ']]);
+  assert.equal(Object.keys(twice.keys).length, Object.keys(ACTIONS).length);
+});
+
+test('every track is there', async () => {
+  assert.ok(TRACKS[LOBBY_TRACK]);
+  for (const name of Object.keys(TRACKS)) await access(new URL(`../../public/games/music/${name}.ogg`, import.meta.url));
+});

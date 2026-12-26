@@ -14,15 +14,21 @@
 <div id="game" hidden>
   <button id="quit">Leave</button>
   <div id="times"><b id="clock"></b><span id="phase"></span></div>
-  <button id="mute" aria-pressed="false">Sound on</button>
+  <div id="corner"><button id="mute" aria-label="Sound off" aria-pressed="false">🔊</button><button class="openSettings" aria-label="Settings">⚙</button></div>
   <ul id="fighters" aria-label="Players"></ul>
   <div id="own">
     <ul id="stats" aria-label="Your items"></ul>
     <div id="pocketNow"><canvas width="96" height="96"></canvas><b></b><kbd>Ctrl</kbd></div>
+    <button id="faces" aria-label="Emotes" aria-expanded="false" aria-controls="emotes">😀</button>
+    <div id="emotes" role="group" aria-label="Emotes"></div>
   </div>
   <p id="big" aria-live="assertive"></p>
   <p id="tip"></p>
-  <ul id="news" aria-live="polite"></ul>
+  <div id="side">
+    <ul id="news" aria-live="polite"></ul>
+    <div class="chatSpot"></div>
+    <button id="talk" aria-label="Write in the chat"><span>💬</span> <em>Chat</em> <kbd>Enter</kbd></button>
+  </div>
 </div>
 
 <div id="touch" hidden>
@@ -32,46 +38,99 @@
 </div>
 
 <section id="lobby" class="panel" hidden>
+  <div class="column">
   <header>
-    <h1>Insane Arcade</h1>
-    <p>Break blocks, collect items and be the last one dry.</p>
+    <div id="crew" aria-hidden="true"></div>
+    <div><h1>Insane Arcade</h1><p>Break blocks, collect items and be the last one dry.</p></div>
   </header>
-  <div id="invite">
-    <label for="link">Send this link to up to seven friends</label>
-    <div class="row"><input id="link" readonly><button id="copy">Copy link</button></div>
-  </div>
   <div id="choices">
-    <fieldset id="maps"><legend>Map <small id="mapNote"></small></legend></fieldset>
-    <fieldset id="pockets"><legend>Bring one item <small>It works once</small></legend></fieldset>
+    <div class="pick">
+      <fieldset id="maps"><legend>Map <small id="mapNote"></small></legend></fieldset>
+      <div class="about"><p id="mapAbout" aria-live="polite"></p><label><input id="anyMap" type="radio" name="map" value="random"><b>Surprise me</b></label></div>
+    </div>
+    <div class="pick">
+      <fieldset id="pockets"><legend>Bring one item</legend></fieldset>
+      <p class="about" id="pocketAbout" aria-live="polite"></p>
+    </div>
   </div>
+  </div>
+  <div class="column">
+  <div id="invite" class="row"><input id="link" readonly aria-label="Link for up to seven friends"><button id="copy">Copy invite link</button></div>
   <div id="people">
     <div class="row fields">
       <div><label for="name">Your name</label><input id="name" maxlength="14" autocomplete="off" spellcheck="false"></div>
       <div><label for="bots">Bots</label><select id="bots"></select></div>
+      <div><label for="level">Bot strength</label><select id="level"></select></div>
     </div>
     <ul id="players" aria-label="Players"></ul>
-    <section id="chat" aria-label="Chat">
+    <div class="chatSpot"><section id="chat" aria-label="Chat">
       <ol id="lines" role="log" tabindex="0" aria-label="Messages"></ol>
-      <form id="say"><input id="text" maxlength="140" autocomplete="off" placeholder="Write a message" aria-label="Message"><button>Send</button></form>
-    </section>
+      <button id="newer" type="button" hidden>New messages ↓</button>
+      <p id="typing"></p>
+      <div id="quick" role="group" aria-label="Quick messages"></div>
+      <form id="say"><input id="text" maxlength="140" autocomplete="off" aria-label="Message"><span id="left" aria-hidden="true"></span><button>Send</button></form>
+    </section></div>
+  </div>
   </div>
   <footer>
-    <div class="row"><button id="start" class="main">Start game</button><button class="leave">Leave</button></div>
+    <div class="row"><button id="start" class="main">Start game</button><button class="ready main" hidden></button><button class="openSettings">⚙ Settings</button><button class="leave">Leave</button></div>
     <p id="waitHost" aria-live="polite"></p>
     <details><summary>Controls and items</summary><p id="keys"></p><ul id="guide"></ul></details>
   </footer>
 </section>
 
 <section id="results" class="panel" hidden>
-  <h2 id="resultTitle"></h2>
-  <ol id="resultList"></ol>
-  <div class="row"><button id="again" class="main">Back to lobby</button><button class="leave">Leave</button></div>
+  <div id="score">
+    <h2 id="resultTitle"></h2>
+    <div id="podium" aria-hidden="true"></div>
+    <ol id="resultList"></ol>
+  </div>
+  <div class="chatSpot"></div>
+  <div class="row"><button id="rematch" class="main">Play again</button><button class="ready main" hidden></button><button id="again">Back to lobby</button><button class="leave">Leave</button></div>
+  <p id="waitAgain" aria-live="polite"></p>
 </section>
 
 <section id="notice" class="panel">
   <p id="noticeText" role="status">Opening the lobby…</p>
   <button id="back" hidden>Back to games</button>
 </section>
+
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <header><h2 id="settingsTitle">Settings</h2><button id="closeSettings" class="main">Done</button></header>
+  <div id="settingGroups">
+    <div>
+      <fieldset><legend>You</legend>
+        <div class="line"><label for="yourName">Name</label><input id="yourName" maxlength="14" autocomplete="off" spellcheck="false"></div>
+      </fieldset>
+      <fieldset><legend>Sound</legend>
+        <label class="line"><span>All sound</span><input type="checkbox" id="allSound" role="switch"></label>
+        <div class="line"><label for="music">Music</label><input type="range" id="music" min="0" max="100" step="5" data-option="music"><output id="musicNow" for="music"></output></div>
+        <div class="line"><label for="effects">Effects</label><input type="range" id="effects" min="0" max="100" step="5" data-option="effects"><output id="effectsNow" for="effects"></output></div>
+        <div class="line"><label for="track">Game track</label><select id="track" data-option="track"></select></div>
+        <label class="line"><span>Music in the lobby</span><input type="checkbox" role="switch" data-option="lobbyMusic"></label>
+        <label class="line"><span>Sound for new messages</span><input type="checkbox" role="switch" data-option="messages"></label>
+        <p id="musicNote" hidden>This browser could not play the music.</p>
+      </fieldset>
+    </div>
+    <div>
+      <fieldset><legend>Picture</legend>
+        <div class="line"><label for="viewOption">View</label><select id="viewOption" data-option="view"><option value="whole">Whole map</option><option value="close">Close to me</option></select></div>
+        <label class="line"><span>Screen shake</span><input type="checkbox" role="switch" data-option="shake"></label>
+        <label class="line"><span>Flying bits and splashes</span><input type="checkbox" role="switch" data-option="bits"></label>
+        <label class="line"><span>Names above players</span><input type="checkbox" role="switch" data-option="names"></label>
+        <label class="line"><span>Chat above players</span><input type="checkbox" role="switch" data-option="speech"></label>
+      </fieldset>
+      <fieldset id="touchSettings"><legend>Buttons</legend>
+        <label class="line"><span>Buttons on the left</span><input type="checkbox" role="switch" data-option="lefty"></label>
+      </fieldset>
+      <button id="resetAll" type="button">Reset all settings</button>
+    </div>
+    <fieldset id="keySettings"><legend>Keys</legend>
+      <p id="keyNote" aria-live="polite"></p>
+      <ul id="keyList"></ul>
+    </fieldset>
+  </div>
+</dialog>
 
 <script type="module" src="./arcade.js"></script>
 </body>

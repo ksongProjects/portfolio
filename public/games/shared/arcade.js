@@ -19,6 +19,10 @@ export const DIRS = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]]; // still, up, ri
 export const LIMITS = { bubbles: 8, range: 9, skates: 5 };
 export const MEGA_RANGE = 12;
 
+/** How good the bots are: the lowest and highest skill, see arcade-bot.js. */
+export const LEVELS = { easy: { name: 'Easy', skill: [0, 0.2] }, normal: { name: 'Normal', skill: [0.35, 0.65] }, hard: { name: 'Hard', skill: [0.85, 1] } };
+export const EMOTES = ['😂', '😱', '😡', '👍'];
+
 /** What can lie on the floor. The keys are also the letters in the grid. */
 export const ITEMS = {
   b: { name: 'Extra bubble', about: 'Place one more bubble at a time', weight: 26 },
@@ -40,11 +44,11 @@ export const POCKETS = {
 
 /**
  * Only the top left quarter of each map is written down; the rest mirrors it.
- * # wall   x block   ? maybe a block   . floor
+ * # wall   x block   ? maybe a block   . floor   % tall corn, which hides you   ^ > v < belts, which carry you
  */
 export const MAPS = {
   town: {
-    name: 'Toy Town', about: 'Straight streets between pillars', fill: 0.7,
+    name: 'Toy Town', tag: 'Classic', about: 'Straight streets between pillars', fill: 0.7,
     quarter: [
       '????????',
       '?#?#?#??',
@@ -57,7 +61,7 @@ export const MAPS = {
     ],
   },
   forest: {
-    name: 'Pine Forest', about: 'Crooked paths and many corners', fill: 0.68,
+    name: 'Pine Forest', tag: 'Crooked', about: 'Crooked paths and many corners', fill: 0.68,
     quarter: [
       '?????????',
       '??#?#?#??',
@@ -71,7 +75,7 @@ export const MAPS = {
     ],
   },
   harbor: {
-    name: 'Old Harbor', about: 'The biggest map, with storehouses', fill: 0.62,
+    name: 'Old Harbor', tag: 'Big', about: 'The biggest map, with storehouses', fill: 0.62,
     quarter: [
       '??????????',
       '??????????',
@@ -86,7 +90,7 @@ export const MAPS = {
     ],
   },
   ice: {
-    name: 'Ice Lake', about: 'Few walls, so long bursts reach far', fill: 0.48,
+    name: 'Ice Lake', tag: 'Open', about: 'Few walls, so long bursts reach far', fill: 0.48,
     quarter: [
       '?????????',
       '?????????',
@@ -99,8 +103,98 @@ export const MAPS = {
       '???????#.',
     ],
   },
+  candy: {
+    name: 'Candy Shop', tag: 'Small', about: 'The smallest map, so rivals meet early', fill: 0.66,
+    quarter: [
+      '???????',
+      '?##????',
+      '?#???#?',
+      '????#??',
+      '???#???',
+      '??#???#',
+      '??????.',
+    ],
+  },
+  corn: {
+    name: 'Corn Field', tag: 'Hiding', about: 'Tall corn hides whoever stands in it', fill: 0.7,
+    tip: 'Corn hides you until a rival is right beside you. It shakes when someone walks through.',
+    quarter: [
+      '?????????',
+      '?#?#??#??',
+      '??%%%????',
+      '?#%%?#?#?',
+      '??%???%%?',
+      '???#?%%#?',
+      '?#??%%%??',
+      '???#%#???',
+      '????????.',
+    ],
+  },
+  factory: {
+    name: 'Robo Factory', tag: 'Belts', about: 'Belts carry along whoever stands on them', fill: 0.7,
+    tip: 'Belts carry you along. Walk with them to go faster.',
+    quarter: [
+      '?????????',
+      '?#?#?#???',
+      '??>>>>v??',
+      '?#?#?#v#?',
+      '??????v??',
+      '?#<<<?v#?',
+      '???#??v??',
+      '?#?#?#??#',
+      '????<<<?.',
+    ],
+  },
+  moon: {
+    name: 'Moon Base', tag: 'Rooms', about: 'Rooms with narrow doors', fill: 0.62,
+    quarter: [
+      '?????????',
+      '?????#???',
+      '??#??#?#?',
+      '?????????',
+      '?????#??#',
+      '?##?##???',
+      '???????#?',
+      '??#???#??',
+      '????#???.',
+    ],
+  },
 };
 export const sizeOf = (map) => MAPS[map].quarter.length * 2 - 1;
+
+const FLIP_X = { '<': '>', '>': '<' };
+const FLIP_Y = { '^': 'v', v: '^' };
+const BELTS = { '^': 1, '>': 2, v: 3, '<': 4 }; // as in DIRS
+const BELT_SPEED = 1.5; // cells a second
+const grounds = {};
+/** What never changes during a game: '%' corn, '^>v<' belts, or '' for each cell. */
+export function groundOf(map) {
+  const { quarter } = MAPS[map];
+  const size = sizeOf(map);
+  const mid = (size - 1) / 2;
+  grounds[map] ??= Array.from({ length: size * size }, (_, i) => {
+    const x = i % size;
+    const y = Math.floor(i / size);
+    let c = quarter[Math.min(y, size - 1 - y)][Math.min(x, size - 1 - x)];
+    if (x > mid) c = FLIP_X[c] ?? c;
+    if (y > mid) c = FLIP_Y[c] ?? c;
+    return c === '%' || BELTS[c] ? c : '';
+  });
+  return grounds[map];
+}
+const groundAt = (w, x, y) => (at(w, x, y) === '#' ? '' : groundOf(w.map)[y * w.size + x] ?? '');
+/** The direction in which a belt in this cell runs, or 0. */
+export const beltAt = (w, x, y) => BELTS[groundAt(w, x, y)] ?? 0;
+/** Corn hides a player from everyone who is not right beside them. Whoever is out sees all. */
+export function canSee(w, me, other) {
+  if (!me?.alive || groundAt(w, ...cellOf(other)) !== '%') return true;
+  return Math.hypot(me.x - other.x, me.y - other.y) < 1.6;
+}
+/** Seconds to walk one cell from here in this direction. */
+export const secondsToCross = (w, p, x, y, dir) => {
+  const belt = beltAt(w, x, y);
+  return 1 / (speedOf(p) + (!belt || belt % 2 !== dir % 2 ? 0 : belt === dir ? BELT_SPEED : -BELT_SPEED));
+};
 
 /** Corners first, opposite ones next to each other, then the middle of each side. */
 export function spawnsOf(size) {
@@ -119,6 +213,7 @@ export function createGrid(map, random = Math.random) {
     const y = Math.floor(i / size);
     const kind = quarter[fold(y)][fold(x)];
     if (kind === '#' || kind === '.') return kind;
+    if (kind === '%' || BELTS[kind]) return '.';
     if (spawns.some(([sx, sy]) => Math.abs(sx - x) + Math.abs(sy - y) <= 2)) return '.'; // room to dodge the first bubble
     return kind === 'x' || random() < fill ? 'x' : '.';
   });
@@ -212,6 +307,8 @@ function roundCorner(w, p, axis, sign, dist) {
 /** Walk one tick. `also` is a second direction held at the same time, for walking diagonally. */
 export function move(w, p, dir, also = 0) {
   p.moving = dir > 0;
+  const belt = beltAt(w, ...cellOf(p));
+  if (belt) slide(w, p, belt % 2 ? 'y' : 'x', DIRS[belt][0] + DIRS[belt][1], BELT_SPEED * DT);
   if (!dir) return;
   p.dir = dir;
   const dist = speedOf(p) * DT;

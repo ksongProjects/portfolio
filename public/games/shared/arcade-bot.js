@@ -1,4 +1,4 @@
-import { BLAST, DIRS, DT, FUSE, ITEMS, MEGA_RANGE, TIDE, at, canPlace, cellOf, reach, ringOf, seconds, speedOf, tideOf } from './arcade.js';
+import { BLAST, DIRS, DT, FUSE, ITEMS, MEGA_RANGE, TIDE, at, canPlace, canSee, cellOf, reach, ringOf, seconds, secondsToCross, tideOf } from './arcade.js';
 
 const MARGIN = 0.12; // seconds kept free before and after a burst
 const TIDE_AHEAD = 5; // seconds before the water comes that a bot starts to leave
@@ -35,21 +35,21 @@ function dangers(w, extra = null) {
 /** Every cell the player can walk to without getting wet on the way, nearest first. */
 function walk(w, p, { from, to }) {
   const [sx, sy] = cellOf(p);
-  const perCell = 1 / speedOf(p);
   const start = sy * w.size + sx;
   const bubbles = new Set(w.bubbles.map((b) => b.y * w.size + b.x));
-  const steps = new Map([[start, { i: start, x: sx, y: sy, n: 0, back: null }]]);
+  const steps = new Map([[start, { i: start, x: sx, y: sy, n: 0, t: 0, back: null }]]);
   for (const here of steps.values()) { // grows while it runs
     if (here.n >= FAR) break;
-    const t = (here.n + 1) * perCell;
     for (let d = 1; d <= 4; d += 1) {
+      const perCell = secondsToCross(w, p, here.x, here.y, d);
+      const t = here.t + perCell;
       const x = here.x + DIRS[d][0];
       const y = here.y + DIRS[d][1];
       const i = y * w.size + x;
       const c = at(w, x, y);
       if (c === '#' || c === 'x' || c === '~' || steps.has(i) || bubbles.has(i)) continue;
       if (t + perCell / 2 + MARGIN > from[i] && t - perCell / 2 - MARGIN < to[i]) continue;
-      steps.set(i, { i, x, y, n: here.n + 1, back: here });
+      steps.set(i, { i, x, y, n: here.n + 1, t, back: here });
     }
   }
   return [...steps.values()];
@@ -61,11 +61,16 @@ function pathTo(goal) {
   return path;
 }
 
-/** `skill` from 0 to 1: a weak bot thinks less often and sometimes forgets to check its way out. */
+/**
+ * `skill` from 0 to 1. A weak bot thinks less often, leaves its rivals alone and sometimes
+ * forgets to check its way out. A strong one goes after its rivals.
+ */
 export function createArcadeBot(skill, random = Math.random) {
   let path = [];
   let wait = Math.floor(random() * 10);
   let presses = { bubble: 0, use: 0 };
+  const hunts = skill < 0.3 ? 0 : 1 + skill * 4;
+  const slips = 0.08 * (1 - skill) ** 2;
 
   function think(w, seat) {
     const p = w.players[seat];
@@ -85,7 +90,7 @@ export function createArcadeBot(skill, random = Math.random) {
       return;
     }
 
-    const foes = w.players.flatMap((f, i) => (f?.alive && i !== seat ? [cellOf(f)] : []));
+    const foes = w.players.flatMap((f, i) => (f?.alive && i !== seat && canSee(w, p, f) ? [cellOf(f)] : []));
     const foeCells = new Set(foes.map(([fx, fy]) => fy * w.size + fx));
     const worth = (cx, cy) => {
       let blocks = 0;
@@ -100,14 +105,14 @@ export function createArcadeBot(skill, random = Math.random) {
           if (foeCells.has((cy + dy * n) * w.size + cx + dx * n)) foe = 1;
         }
       }
-      return Math.max(0, blocks) + foe * (1.5 + skill * 2);
+      return Math.max(0, blocks) + foe * hunts;
     };
     const escapes = (range) => {
       const after = dangers(w, { x, y, range, fuse: FUSE, fly: 0 });
       return walk(w, p, after).some((c) => after.from[c.i] === Infinity);
     };
 
-    if (canPlace(w, seat) && worth(x, y) > 0 && (escapes(p.range) || random() < 0.02 * (1 - skill))) {
+    if (canPlace(w, seat) && worth(x, y) > 0 && (escapes(p.range) || random() < slips)) {
       const near = foes.some(([fx, fy]) => Math.abs(fx - x) + Math.abs(fy - y) < 6);
       if (p.pocket === 'mega' && near && at(w, x, y) === '.' && escapes(MEGA_RANGE)) presses.use = 1;
       else presses.bubble = 1;
@@ -138,7 +143,7 @@ export function createArcadeBot(skill, random = Math.random) {
     const [x, y] = cellOf(p);
     wait -= 1;
     if (wait <= 0) {
-      wait = Math.round(5 + (1 - skill) * 14 + random() * 6);
+      wait = Math.round(4 + (1 - skill) * 20 + random() * 6);
       think(w, seat);
     }
     // Go right to the middle of each cell: at the edge, one small step back is a step into the water.

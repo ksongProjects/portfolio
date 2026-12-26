@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import WebSocket from 'ws';
 import { createArcadeBot } from '../../public/games/shared/arcade-bot.js';
 import {
-  BLAST, COUNTDOWN, FLY, FUSE, LIMITS, MAPS, POCKETS, SEATS, SHIELD, TIDE, at, bubbleAt, createWorld, move, pack, ranking, seconds, sizeOf, spawnsOf, speedOf, step, unpack,
+  BLAST, COUNTDOWN, DT, FLY, FUSE, LIMITS, MAPS, POCKETS, SEATS, SHIELD, TIDE, at, beltAt, bubbleAt, canSee, createWorld, groundOf, move, pack, ranking, seconds, sizeOf, spawnsOf, speedOf, step, unpack,
 } from '../../public/games/shared/arcade.js';
 import { ArcadeRoom, cleanChat, readAct } from '../arcade-room.js';
 import { startServer } from '../server.js';
@@ -25,7 +25,7 @@ const tap = (w, key, dir = 0) => { step(w, [{ ...still, dir, [key]: 1 }]); step(
 test('every map is square, mirrored and joined up, with room at all eight starts', () => {
   for (const map of Object.keys(MAPS)) {
     const size = sizeOf(map);
-    assert.ok(size >= 15 && size <= 19 && size % 2 === 1);
+    assert.ok(size >= 13 && size <= 19 && size % 2 === 1);
     MAPS[map].quarter.forEach((row) => assert.equal(row.length, MAPS[map].quarter.length, `${map}: ${row}`));
     for (let seed = 1; seed < 6; seed += 1) {
       const w = createWorld({ map, pockets: Array(SEATS).fill('shield'), random: seeded(seed) });
@@ -43,6 +43,43 @@ test('every map is square, mirrored and joined up, with room at all eight starts
       }
     }
   }
+});
+
+test('corn hides players from afar, also from bots, and belts carry them', () => {
+  const corn = createWorld({ map: 'corn', pockets: ['shield', 'shield'], random: seeded(1) });
+  const [me, foe] = corn.players;
+  Object.assign(foe, { x: 3, y: 2 });
+  Object.assign(me, { x: 8, y: 2 });
+  assert.equal(canSee(corn, me, foe), false);
+  assert.equal(canSee(corn, me, { x: 8, y: 8 }), true);
+  assert.equal(canSee(corn, { ...me, x: 4 }, foe), true, 'right beside it');
+  assert.equal(canSee(corn, { ...me, alive: false }, foe), true, 'whoever is out sees all');
+
+  for (const map of Object.keys(MAPS)) {
+    const size = sizeOf(map);
+    const ground = groundOf(map);
+    const { grid } = createWorld({ map, pockets: ['shield', 'shield'], random: seeded(2) });
+    ground.forEach((c, i) => {
+      if (c) assert.equal(grid[i], '.', `${map}: something stands on ${c}`);
+      const [x, y] = [i % size, Math.floor(i / size)];
+      assert.equal({ '<': '>', '>': '<' }[c] ?? c, ground[y * size + size - 1 - x], `${map} ${x},${y}: not mirrored`);
+      assert.equal({ '^': 'v', v: '^' }[c] ?? c, ground[(size - 1 - y) * size + x], `${map} ${x},${y}: not mirrored`);
+    });
+  }
+
+  const w = createWorld({ map: 'factory', pockets: ['shield', 'shield'], random: seeded(1) });
+  w.tick = 0;
+  const p = w.players[0];
+  Object.assign(p, { x: 2, y: 2 });
+  assert.equal(beltAt(w, 2, 2), 2);
+  run(w, [still], 60);
+  assert.ok(Math.abs(p.x - 3.5) < 0.05 && p.y === 2, `carried to ${p.x},${p.y}`);
+  const travel = (dir) => { Object.assign(p, { x: 3, y: 2 }); run(w, [{ ...still, dir }], 15); return Math.abs(p.x - 3); };
+  assert.ok(travel(2) > speedOf(p) * 15 * DT + 0.2);
+  assert.ok(travel(4) < speedOf(p) * 15 * DT - 0.2);
+  Object.assign(p, { x: 2, y: 2 });
+  run(w, [], 30);
+  assert.equal(p.x, 2, 'without news from a player nothing moves them, so the browser can predict it');
 });
 
 test('players start in different corners, and two players in opposite ones', () => {
@@ -217,10 +254,10 @@ test('the tide comes in, drowns who stays outside, and the game always ends', ()
 });
 
 test('a packed world plays on like the first', () => {
-  const w = createWorld({ map: 'harbor', pockets: Array(SEATS).fill('mega'), random: seeded(5) });
+  const w = createWorld({ map: 'factory', pockets: Array(SEATS).fill('mega'), random: seeded(5) });
   const bots = w.players.map((_, i) => createArcadeBot(i / 7, seeded(i + 1)));
   while (seconds(w) < 15) step(w, bots.map((b, i) => b(w, i)));
-  const copy = Object.assign(unpack(JSON.parse(JSON.stringify(pack(w)))), { size: w.size, grid: w.grid });
+  const copy = Object.assign(unpack(JSON.parse(JSON.stringify(pack(w)))), { size: w.size, grid: w.grid, map: w.map });
   w.players.forEach((p, i) => {
     for (let n = 0; n < 10; n += 1) { move(w, p, 1 + (i % 4), 1 + ((i + 1) % 4)); move(copy, copy.players[i], 1 + (i % 4), 1 + ((i + 1) % 4)); }
     assert.ok(Math.hypot(p.x - copy.players[i].x, p.y - copy.players[i].y) < 0.01);
@@ -248,6 +285,19 @@ for (const map of Object.keys(MAPS)) {
     assert.ok(early / games >= 6, `bots fall too early: ${early / games}`);
   });
 }
+
+test('once every person is out, the bots finish the game quickly', () => {
+  const sent = [];
+  const room = new ArcadeRoom({ code: 'TEST', solo: true, send: (_, m) => sent.push(m) });
+  room.join({ close() {} }, {});
+  room.start();
+  room.world.tick = 0;
+  Object.assign(room.world.players[0], { alive: false, outAt: 0, by: 0 });
+  let ticks = 0;
+  while (room.world && ticks < 60 * 20) { room.tick(Date.now()); ticks += 1; }
+  assert.ok(ticks <= 60 * 14.5, `took ${ticks / 60} s`);
+  assert.equal(room.result.order.at(-1).seat, 0);
+});
 
 test('moves that arrive late all count once, and nobody walks faster by sending more', () => {
   const room = new ArcadeRoom({ code: 'TEST', solo: true, send: () => {} });
@@ -344,6 +394,50 @@ test('lobby: only the host picks map and bots, everyone picks an item and can ch
   await bob.until((l) => l.arcadeState && l.arcadeGrid && l.arcadeLobby.phase === 'play');
   assert.equal(bob.last.arcadeState.players.filter(Boolean).length, 2);
   assert.equal(bob.last.arcadeGrid.size, sizeOf('forest'));
+  [ann, bob].forEach((p) => p.ws.close());
+});
+
+test('players say they are ready, others see who is typing, and lines carry a time', async () => {
+  const ann = await player({ t: 'arcade', name: 'Ann' });
+  const { code } = (await ann.until((l) => l.arcadeRoom)).arcadeRoom;
+  const bob = await player({ t: 'arcadeJoin', code, name: 'Bob' });
+  await bob.until((l) => l.arcadeLobby);
+  bob.say({ t: 'typing' });
+  bob.say({ t: 'ready', on: true });
+  await ann.until((l) => l.arcadeTyping?.seat === 1 && l.arcadeLobby.players[1]?.ready);
+  assert.equal(bob.last.arcadeTyping, undefined);
+  bob.say({ t: 'ready', on: 'no' });
+  await ann.until((l) => l.arcadeLobby.players[1].ready === false);
+  bob.say({ t: 'ready', on: true });
+  bob.say({ t: 'chat', text: 'go' });
+  await ann.until((_, lines) => lines.some((l) => l.text === 'go'));
+  assert.ok(Math.abs(ann.lines.at(-1).at - Date.now()) < 5000);
+  ann.say({ t: 'start' });
+  await ann.until((l) => l.arcadeLobby.phase === 'play' && l.arcadeLobby.players[1].ready === false);
+  [ann, bob].forEach((p) => p.ws.close());
+});
+
+test('bot strength, a random map and emotes', async () => {
+  const ann = await player({ t: 'arcade', name: 'Ann' });
+  const { code } = (await ann.until((l) => l.arcadeRoom)).arcadeRoom;
+  const bob = await player({ t: 'arcadeJoin', code });
+  await bob.until((l) => l.arcadeLobby);
+  bob.say({ t: 'level', level: 'hard' }); // not the host
+  ann.say({ t: 'emote', i: 0 }); // no game yet
+  ann.say({ t: 'level', level: 'toString' });
+  ann.say({ t: 'level', level: 'easy' });
+  ann.say({ t: 'map', map: 'random' });
+  await bob.until((l) => l.arcadeLobby.map === 'random' && l.arcadeLobby.level === 'easy');
+  ann.say({ t: 'start' });
+  await bob.until((l) => l.arcadeState);
+  assert.ok(Object.hasOwn(MAPS, bob.last.arcadeGrid.map));
+  assert.equal(bob.last.arcadeEmote, undefined);
+  ann.say({ t: 'emote', i: 9 });
+  ann.say({ t: 'emote', i: 2 });
+  ann.say({ t: 'emote', i: 3 }); // too soon after the last one
+  ann.say({ t: 'chat', text: 'done' });
+  await bob.until((_, lines) => lines.some((l) => l.text === 'done'));
+  assert.deepEqual(bob.last.arcadeEmote, { t: 'arcadeEmote', seat: 0, i: 2 });
   [ann, bob].forEach((p) => p.ws.close());
 });
 
