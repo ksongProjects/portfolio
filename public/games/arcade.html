@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Insane Arcade</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./arcade.css">
+</head>
+<body>
+<canvas id="view" aria-label="Game board"></canvas>
+
+<div id="game" hidden>
+  <button id="quit">Leave</button>
+  <div id="times"><b id="clock"></b><span id="phase"></span></div>
+  <button id="mute" aria-pressed="false">Sound on</button>
+  <ul id="fighters" aria-label="Players"></ul>
+  <div id="own">
+    <ul id="stats" aria-label="Your items"></ul>
+    <div id="pocketNow"><canvas width="96" height="96"></canvas><b></b><kbd>E</kbd></div>
+  </div>
+  <p id="big" aria-live="assertive"></p>
+  <p id="tip"></p>
+  <ul id="news" aria-live="polite"></ul>
+</div>
+
+<div id="touch" hidden>
+  <span id="stick" hidden><i></i></span>
+  <button data-key="use" aria-label="Use your item"><canvas id="useIcon" width="96" height="96"></canvas></button>
+  <button data-key="bubble" class="main">Bubble</button>
+</div>
+
+<section id="lobby" class="panel" hidden>
+  <header>
+    <h1>Insane Arcade</h1>
+    <p>Break blocks, collect items and be the last one dry.</p>
+  </header>
+  <div id="invite">
+    <label for="link">Send this link to up to seven friends</label>
+    <div class="row"><input id="link" readonly><button id="copy">Copy link</button></div>
+  </div>
+  <div id="choices">
+    <fieldset id="maps"><legend>Map <small id="mapNote"></small></legend></fieldset>
+    <fieldset id="pockets"><legend>Bring one item <small>It works once</small></legend></fieldset>
+  </div>
+  <div id="people">
+    <div class="row fields">
+      <div><label for="name">Your name</label><input id="name" maxlength="14" autocomplete="off" spellcheck="false"></div>
+      <div><label for="bots">Bots</label><select id="bots"></select></div>
+    </div>
+    <ul id="players" aria-label="Players"></ul>
+    <section id="chat" aria-label="Chat">
+      <ol id="lines" role="log" tabindex="0" aria-label="Messages"></ol>
+      <form id="say"><input id="text" maxlength="140" autocomplete="off" placeholder="Write a message" aria-label="Message"><button>Send</button></form>
+    </section>
+  </div>
+  <footer>
+    <div class="row"><button id="start" class="main">Start game</button><button class="leave">Leave</button></div>
+    <p id="waitHost" aria-live="polite"></p>
+    <details><summary>Controls and items</summary><p id="keys"></p><ul id="guide"></ul></details>
+  </footer>
+</section>
+
+<section id="results" class="panel" hidden>
+  <h2 id="resultTitle"></h2>
+  <ol id="resultList"></ol>
+  <div class="row"><button id="again" class="main">Back to lobby</button><button class="leave">Leave</button></div>
+</section>
+
+<section id="notice" class="panel">
+  <p id="noticeText" role="status">Opening the lobby…</p>
+  <button id="back" hidden>Back to games</button>
+</section>
+
+<script type="module" src="./arcade.js"></script>
+</body>
+</html>

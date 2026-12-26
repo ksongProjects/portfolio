@@ -6,7 +6,7 @@
 <title>Mini Games</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./style.css">
-<script>if (parent.location.hash.startsWith('#kart-')) location.replace('./kart.html');</script>
+<script>for (const game of ['kart', 'arcade']) if (parent.location.hash.startsWith(`#${game}-`)) location.replace(`./${game}.html`);</script>
 </head>
 <body>
 <canvas id="arena" aria-label="Game arena"></canvas>
@@ -22,7 +22,8 @@
   <p>Send a link, find out who is better.</p>
   <fieldset>
     <legend>Pick a match</legend>
-    <label><input type="radio" name="mode" value="kart" checked><span><b>Kart Race</b> Drift and nitro in 3D, up to eight players</span></label>
+    <label><input type="radio" name="mode" value="arcade" checked><span><b>Insane Arcade</b> Trap your friends with bubbles, up to eight players</span></label>
+    <label><input type="radio" name="mode" value="kart"><span><b>Kart Race</b> Drift and nitro in 3D, up to eight players</span></label>
     <label><input type="radio" name="mode" value="gladiator"><span><b>Gladiator</b> Sword, shield and new powers mid-fight</span></label>
     <label><input type="radio" name="mode" value="all"><span><b>Mini game duel</b> Five games in random order, first to win three</span></label>
     <label><input type="radio" name="mode" value="recoil"><span><b>Recoil</b> Every shot throws you backwards</span></label>

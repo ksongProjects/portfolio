@@ -6,7 +6,7 @@ Next.js 16 app for portfolio landing plus route-based demo apps.
 
 - `/` portfolio landing page
 - `/night-sky` interactive night sky explorer
-- `/mini-games` real-time browser games against friends or bots: 1v1 duels and an 8-player kart race
+- `/mini-games` real-time browser games against friends or bots: 1v1 duels, an 8-player kart race and the 8-player bubble game Insane Arcade
 - `/finance` placeholder for future live portfolio viewer
 - `/budget` placeholder for future budget manager
 
@@ -48,6 +48,7 @@ Open [http://localhost:3000](http://localhost:3000).
 
 - `public/games` holds the game page and `public/games/shared` the game rules.
 - The kart race is `kart.html`. Its rules in `shared/kart.js` run on the server and in every browser, which predicts the present from the last server update. `vendor/three.js` holds the used parts of Three.js; rebuild it with `npm run games:three`.
+- Insane Arcade is `arcade.html`. Its rules, items and maps are in `shared/arcade.js`, and `arcade-draw.js` paints everything without image files. The room with its lobby and chat is `mini-games-server/arcade-room.js`. Chat is kept in memory only and goes away with the room.
 - `mini-games-server` runs the matches. It keeps them in memory, so run exactly one copy. It cannot run on Vercel, which closes long connections and may put two friends on different machines.
 - The live server runs on Railway, project `mini-games`. Deploy a new version from the repo root with `railway up --service mini-games-server`. This ends matches in progress.
 - The site uses that server by default, but it only accepts the live site. For local work, run your own and set `MINI_GAMES_SERVICE_URL=http://localhost:4600`.

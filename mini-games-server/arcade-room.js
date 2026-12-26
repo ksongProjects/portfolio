@@ -1,0 +1,209 @@
+import { randomBytes, randomInt } from 'node:crypto';
+import { createArcadeBot } from '../public/games/shared/arcade-bot.js';
+import { DT, MAPS, POCKETS, SEATS, createWorld, pack, ranking, step } from '../public/games/shared/arcade.js';
+import { cleanName } from './kart-room.js';
+
+const EMPTY_MS = 30_000; // how long a room waits for someone to come back
+const MAX_QUEUE = 4; // moves waiting; more means the player runs ahead, so skip some
+const SILENT = 30; // ticks without a message before a player stands still
+const CHAT_LINES = 50; // what a newcomer can read back
+const CHAT_BURST = 5; // lines in CHAT_MS
+const CHAT_MS = 6000;
+const AFTER_END = Math.round(2 / DT);
+const AFTER_PEOPLE = Math.round(5 / DT); // how long bots play on once every person is out
+
+/** Up to eight players on one map. A bot plays for everyone who drops out during a game. */
+export class ArcadeRoom {
+  constructor({ code, solo = false, send }) {
+    Object.assign(this, {
+      code, solo, send, phase: 'lobby', map: 'town', bots: solo ? 7 : 3, world: null, result: null, chat: [], joins: 0, sends: 0, version: 0, peopleOut: 0, emptyAt: Date.now(),
+    });
+    this.seats = Array.from({ length: SEATS }, newSeat);
+  }
+
+  /** Whoever has been here longest. */
+  get host() {
+    let host = -1;
+    this.seats.forEach((s, i) => { if (s.ws && (host < 0 || s.joined < this.seats[host].joined)) host = i; });
+    return host;
+  }
+
+  join(ws, { token, name, pocket }) {
+    let seat = token ? this.seats.findIndex((s) => s.token === token) : -1;
+    const back = seat >= 0;
+    if (!back && this.solo && this.seats.some((s) => s.token)) return false;
+    if (!back) seat = this.seats.findIndex((s) => !s.token);
+    if (seat < 0) seat = this.seats.findIndex((s) => !s.ws); // take the place of someone who left
+    if (seat < 0) return false;
+    if (!back) this.seats[seat] = { ...newSeat(), bot: this.seats[seat].bot, token: randomBytes(16).toString('hex') };
+    const s = this.seats[seat];
+    const old = s.ws;
+    this.joins += 1;
+    Object.assign(s, { ws, joined: this.joins, name: cleanName(name) || `Player ${seat + 1}`, queue: [], ack: 0, silent: 0 });
+    if (isPocket(pocket)) s.pocket = pocket;
+    ws.party = this;
+    ws.seat = seat;
+    this.emptyAt = null;
+    if (old && old !== ws) old.close(4000, 'Opened in another window');
+    this.send(ws, { t: 'arcadeRoom', code: this.code, seat, token: s.token, solo: this.solo });
+    this.send(ws, { t: 'arcadeChat', lines: this.chat, all: true });
+    if (this.world) this.send(ws, this.gridMessage());
+    if (!back) this.say({ text: `${s.name} joined` });
+    this.tellAll();
+    return true;
+  }
+
+  leave(ws) {
+    const s = this.seats[ws.seat];
+    if (s.ws !== ws) return;
+    s.ws = null;
+    s.queue = [];
+    this.say({ text: `${s.name} left` });
+    if (this.phase === 'lobby') this.seats[ws.seat] = newSeat();
+    if (this.host < 0) this.emptyAt = Date.now();
+    this.tellAll();
+  }
+
+  onMessage(ws, msg) {
+    const s = this.seats[ws.seat];
+    if (s.ws !== ws) return;
+    const leads = ws.seat === this.host && this.phase === 'lobby';
+    if (msg.t === 'act') {
+      const input = readAct(msg);
+      if (input && s.queue.length < 60) s.queue.push(input);
+    } else if (msg.t === 'chat') {
+      this.onChat(ws, s, msg.text);
+    } else if (msg.t === 'name') {
+      s.name = cleanName(msg.name) || `Player ${ws.seat + 1}`;
+      this.tellAll();
+    } else if (msg.t === 'pocket' && isPocket(msg.pocket)) {
+      s.pocket = msg.pocket;
+      this.tellAll();
+    } else if (msg.t === 'map' && leads && Object.hasOwn(MAPS, String(msg.map))) {
+      this.map = msg.map;
+      this.tellAll();
+    } else if (msg.t === 'bots' && leads && Number.isInteger(msg.bots)) {
+      this.bots = Math.max(0, Math.min(SEATS - 1, msg.bots));
+      this.tellAll();
+    } else if (msg.t === 'start' && leads && this.entries().filter(Boolean).length > 1) {
+      this.start();
+    }
+  }
+
+  onChat(ws, s, raw) {
+    const text = cleanChat(raw);
+    if (!text) return;
+    const now = Date.now();
+    s.chatted = s.chatted.filter((at) => now - at < CHAT_MS);
+    if (s.chatted.length >= CHAT_BURST) {
+      this.send(ws, { t: 'arcadeChat', lines: [{ text: 'You are writing too fast. Wait a moment.' }] });
+      return;
+    }
+    s.chatted.push(now);
+    this.say({ seat: ws.seat, name: s.name, text });
+  }
+
+  /** A line without a name is news from the room itself. */
+  say(line) {
+    this.chat.push(line);
+    if (this.chat.length > CHAT_LINES) this.chat.shift();
+    this.toAll({ t: 'arcadeChat', lines: [line] });
+  }
+
+  /** Who plays: 'person', 'bot' or null for each seat. Bots only get seats that people leave over. */
+  entries() {
+    let bots = this.bots;
+    return this.seats.map((s) => {
+      if (s.ws) return 'person';
+      if (bots <= 0) return null;
+      bots -= 1;
+      return 'bot';
+    });
+  }
+
+  start() {
+    const pockets = Object.keys(POCKETS);
+    this.world = createWorld({
+      map: this.map,
+      pockets: this.entries().map((who, i) => who && (who === 'person' ? this.seats[i].pocket : pockets[randomInt(pockets.length)])),
+    });
+    Object.assign(this, { phase: 'play', result: null, version: 0, peopleOut: 0 });
+    for (const s of this.seats) Object.assign(s, { bot: createArcadeBot(0.25 + Math.random() * 0.75), queue: [], silent: 0 });
+    this.tellAll();
+  }
+
+  finish() {
+    const order = ranking(this.world);
+    const winner = order[1]?.place === 1 ? -1 : order[0].seat;
+    if (winner >= 0) this.seats[winner].wins += 1;
+    // Names go along, because a seat may be empty or taken by someone else a moment later.
+    this.result = { winner, order: order.map((o) => ({ ...o, name: this.nameOf(o.seat) })) };
+    Object.assign(this, { phase: 'lobby', world: null });
+    this.say({ text: winner < 0 ? 'The game ended in a draw' : `${this.nameOf(winner)} won the game` });
+    this.seats.forEach((s, i) => { if (!s.ws) this.seats[i] = newSeat(); });
+    this.tellAll();
+  }
+
+  nameOf(seat) { return this.seats[seat].ws ? this.seats[seat].name : `Bot ${seat + 1}`; }
+
+  tellAll() {
+    const playing = this.world ? this.world.players.map((p) => !!p) : this.entries().map((e) => !!e);
+    this.toAll({
+      t: 'arcadeLobby', phase: this.phase, host: this.host, map: this.map, bots: this.bots, result: this.result,
+      players: this.seats.map((s, i) => (s.ws || playing[i] ? { name: this.nameOf(i), bot: !s.ws, pocket: s.ws ? s.pocket : '', wins: s.ws ? s.wins : 0 } : null)),
+    });
+  }
+
+  toAll(msg, canSkip = false) { for (const s of this.seats) if (s.ws) this.send(s.ws, msg, canSkip); }
+
+  gridMessage() { return { t: 'arcadeGrid', map: this.world.map, size: this.world.size, grid: this.world.grid.join('') }; }
+
+  inputOf(s, i) {
+    if (!s.ws) return s.bot?.(this.world, i) ?? null;
+    while (s.queue.length > MAX_QUEUE) { // skip, but never lose a press
+      const skipped = s.queue.shift();
+      s.queue[0].input.bubble ||= skipped.input.bubble;
+      s.queue[0].input.use ||= skipped.input.use;
+    }
+    const next = s.queue.shift();
+    if (next) {
+      Object.assign(s, { ack: next.n, last: next.input, silent: 0 });
+      return next.input;
+    }
+    s.silent += 1; // late: keep doing what it did, but not for long
+    return s.silent < SILENT ? s.last : null;
+  }
+
+  /** Returns false when the room can be thrown away. */
+  tick(now) {
+    if (this.emptyAt !== null) return now - this.emptyAt < EMPTY_MS;
+    if (!this.world) return true;
+    const { world } = this;
+    step(world, this.seats.map((s, i) => this.inputOf(s, i)));
+
+    // Grid changes always go out; the rest may be skipped, because newer news follows.
+    if (world.version !== this.version) {
+      this.version = world.version;
+      this.toAll(this.gridMessage());
+    }
+    this.sends += 1;
+    if (this.sends % 2 === 0) this.toAll({ t: 'arcadeState', ...pack(world), acks: this.seats.map((s) => s.ack) }, true); // 30 a second
+
+    const people = this.seats.some((s, i) => s.ws && world.players[i]?.alive);
+    this.peopleOut = people ? 0 : this.peopleOut + 1;
+    if ((world.over !== null && world.tick - world.over >= AFTER_END) || this.peopleOut >= AFTER_PEOPLE) this.finish();
+    return true;
+  }
+}
+
+const newSeat = () => ({ token: null, name: '', ws: null, joined: 0, pocket: 'shield', wins: 0, queue: [], last: null, ack: 0, silent: 0, bot: null, chatted: [] });
+const isPocket = (p) => typeof p === 'string' && Object.hasOwn(POCKETS, p);
+
+/** One line of plain text, at most 140 characters. The page shows it as text, never as HTML. */
+export const cleanChat = (text) => (typeof text === 'string' ? [...text.replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, ' ').trim()].slice(0, 140).join('') : '');
+
+/** Never trust the browser: only a message number, one of five directions and yes/no buttons. */
+export function readAct({ n, d, b }) {
+  if (!Number.isSafeInteger(n) || n < 0 || !Number.isInteger(d) || d < 0 || d > 4 || !Number.isInteger(b)) return null;
+  return { n, input: { dir: d, bubble: b & 1, use: (b >> 1) & 1 } };
+}
