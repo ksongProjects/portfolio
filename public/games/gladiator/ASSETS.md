@@ -63,6 +63,7 @@ edited, and the slots can come in any order.
 | `king` | White toga with purple, laurel crown. Seen from 25 m away, so shapes matter more than detail | 1.8 m, drawn 1.5 times larger |
 | `guard` | Praetorian beside the king: gold helmet and armour, purple cape, spear, round shield | 1.8 m |
 | `merchant` | Bearded trader in linen with a red sash. Seen from close by, behind his stall | 1.8 m |
+| `gambler` | Smiling man in a purple robe with a gold sash, gold rings, a purse and dice. Takes bets on your next fight. Seen from close by | 1.8 m |
 | `lion` | Nubian lion with a dark mane. Shoulder at 0.95 m, about 2 m long without the tail, its middle at the origin | |
 
 Make every fighter at his plain height. The bosses all come back every twenty floors.

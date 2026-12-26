@@ -67,11 +67,13 @@ export function createScene(canvas, { calm, light }) {
   let verdict = null; // 'up' or 'down'
   let verdictAt = 0;
 
-  // The merchant waits out of sight until you visit him.
+  // The merchant and the gambler wait out of sight until you visit them.
   const market = new THREE.Group();
   const merchant = new Actor('merchant', () => new Person('merchant'));
   merchant.root.position.set(0, 0, -0.75);
-  market.add(merchant.root, makeStall());
+  const gambler = new Actor('gambler', () => new Person('gambler'));
+  gambler.root.position.copy(merchant.root.position);
+  market.add(merchant.root, gambler.root, makeStall());
   market.position.set(0, 0, 2);
   market.visible = false;
   scene.add(market);
@@ -117,12 +119,23 @@ export function createScene(canvas, { calm, light }) {
   resize();
   /** If the computer cannot keep up: fewer pixels, then no glow and smooth edges, then fewer pixels again. */
   let slow = 0;
+  let quality = 1; // 0 low, 1 follows the speed of the computer, 2 high
+  const best = ratio;
+  const glow = composer;
+  function setQuality(q) {
+    quality = q;
+    slow = 0;
+    composer = q ? glow : null;
+    ratio = q ? best : Math.min(0.75, best);
+    resize();
+  }
   function adapt(dt) {
+    if (quality !== 1) return;
     if (dt > 0.09) return; // a page in the background, not a slow computer
     slow = dt > 1 / 45 ? slow + 1 : Math.max(0, slow - 0.5);
     if (slow < 50 || (ratio <= 0.6 && !composer)) return;
     slow = 0;
-    if (ratio <= 0.8 && composer) { composer.dispose(); composer = null; } else ratio = Math.max(0.6, ratio * 0.82);
+    if (ratio <= 0.8 && composer) composer = null; else ratio = Math.max(0.6, ratio * 0.82);
     resize();
   }
 
@@ -216,7 +229,7 @@ export function createScene(canvas, { calm, light }) {
     return 4;
   }
 
-  function drawMe(fight, look, alpha, dt, third) {
+  function drawMe(fight, look, alpha, dt, third, steady) {
     const { me: m, stats } = fight;
     const x = mix(m.px, m.x, alpha);
     const z = mix(m.pz, m.z, alpha);
@@ -236,11 +249,11 @@ export function createScene(canvas, { calm, light }) {
     const twoHanded = !stats.weapon.shield;
     const idle = m.guard ? (twoHanded ? 'cross' : 'guard') : { hurt: 'hurt', dodge: 'dodge', skill: 'skill' }[m.act] ?? (speed > 3 ? 'run' : 'idle');
     const side = (m.vx * c - m.vz * s) / HERO.dodge.speed;
-    roll = mix(roll, calm ? 0 : m.act === 'dodge' ? -side * 0.1 : -side * 0.025, 1 - Math.exp(-dt * 14));
-    shake = calm ? 0 : shake * Math.exp(-9 * dt);
-    kick *= Math.exp(-11 * dt);
+    roll = mix(roll, steady ? 0 : m.act === 'dodge' ? -side * 0.1 : -side * 0.025, 1 - Math.exp(-dt * 14));
+    shake = steady ? 0 : shake * Math.exp(-9 * dt);
+    kick = steady ? 0 : kick * Math.exp(-11 * dt);
     const j = () => (Math.random() - 0.5) * shake;
-    const bob = calm ? 0 : Math.abs(Math.sin(time * 7.4)) * 0.035 * Math.min(1, speed / 4) * (m.act === 'dodge' ? 0 : 1);
+    const bob = steady ? 0 : Math.abs(Math.sin(time * 7.4)) * 0.035 * Math.min(1, speed / 4) * (m.act === 'dodge' ? 0 : 1);
     const dead = fight.over === 'dead' ? Math.min(1, m.t / 0.9) ** 2 : 0;
     const eye = HERO.eye - (m.act === 'dodge' ? Math.sin(Math.min(1, t / m.len) * Math.PI) * 0.42 : 0) + bob;
 
@@ -383,16 +396,18 @@ export function createScene(canvas, { calm, light }) {
   }
 
   /**
-   * @param view { fight, alpha, look, third, place } place: 'fight', 'menu', 'shop' or 'title'
+   * @param view { fight, alpha, look, third, steady, place } place: 'fight', 'menu', 'shop', 'bet' or 'title'
    */
-  function draw({ fight, alpha, look, third, place, favour }, dt) {
+  function draw({ fight, alpha, look, third, steady = false, place, favour }, dt) {
     time += dt;
     joy = mix(joy, place === 'fight' && fight ? (fight.over === 'won' ? 1 : fight.over === 'dead' ? 0.75 : fight.favour / 100) : favour, 1 - Math.exp(-dt * 4));
     arena.update(time, dt, joy);
-    market.visible = place === 'shop';
-    if (market.visible) merchant.update({ ...still, idle: 'rest' }, dt);
+    market.visible = place === 'shop' || place === 'bet';
+    merchant.root.visible = place === 'shop';
+    gambler.root.visible = place === 'bet';
+    if (market.visible) (place === 'bet' ? gambler : merchant).update({ ...still, idle: 'rest' }, dt);
     if (place === 'fight' && fight) {
-      drawMe(fight, look, alpha, dt, third);
+      drawMe(fight, look, alpha, dt, third, steady || calm);
       for (const f of foes) drawFoe(f, alpha, dt);
       drawShots(fight, alpha);
     } else {
@@ -401,7 +416,7 @@ export function createScene(canvas, { calm, light }) {
       if (me.actor) me.actor.root.visible = false;
       rings.forEach((r) => { r.visible = false; });
       const wide = camera.aspect > 1.2;
-      if (place === 'shop') {
+      if (market.visible) {
         camera.position.set(wide ? 1 : 0.2, 1.62, 5.1);
         camera.lookAt(wide ? 1.05 : 0.2, wide ? 1.25 : 0.7, 1.4);
       } else if (place === 'title') {
@@ -427,7 +442,7 @@ export function createScene(canvas, { calm, light }) {
 
   const spot = new THREE.Vector3();
   return {
-    draw, event, enterFight, clearFoes, resize,
+    draw, event, enterFight, clearFoes, resize, setQuality,
     setFloor: (floor) => arena.setFloor(floor),
     /** Where a place in the arena is on the screen, or null if it is behind you. */
     screenOf(x, y, z) {

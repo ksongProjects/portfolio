@@ -9,7 +9,7 @@ import { LOOKS, Lion, Person } from './people.js';
 import { ATTACKS, HANDS } from './poses.js';
 
 const $ = (id) => document.getElementById(id);
-const PEOPLE = [...Object.keys(FOES).filter((id) => !FOES[id].beast).map((id) => `foe.${id}`), 'lion', 'player', 'king', 'guard', 'merchant'];
+const PEOPLE = [...Object.keys(FOES).filter((id) => !FOES[id].beast).map((id) => `foe.${id}`), 'lion', 'player', 'king', 'guard', 'merchant', 'gambler'];
 const FIRST = Object.keys(WEAPONS).map((id) => `first person: ${id}`);
 const PIECES = ['hand.right', 'hand.left', 'forearm.right', 'forearm.left', 'shield.round', ...new Set(Object.values(WEAPONS).map((w) => `weapon.${w.kind === 'daggers' ? 'dagger' : w.kind}`))];
 const BEAST = ['pounce', 'swipeR', 'swipeL', 'bite'];

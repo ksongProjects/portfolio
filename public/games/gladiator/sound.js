@@ -1,29 +1,89 @@
-// All sounds are made here: steel, sand, drums and a crowd that follows your favour.
+// Every sound but the music is made here: steel, sand, drums and a crowd that follows your favour.
 let audio = null;
 let out = null;
 let noise = null;
 let crowd = null;
-let volume = 0.7;
+const levels = { all: 0.7, effects: 1, music: 0.5 };
+
+// Where the music comes from and what may be done with it: music/CREDITS.md
+const TRACKS = { stairs: 'temple-of-the-manes', fight: 'clash-defiant', boss: 'five-armies', fall: 'death-of-kings' };
+const decks = new Map();
+let wanted = { track: null, soft: false };
+let playing = null;
 
 export function wake() {
   if (!audio) {
     audio = new AudioContext();
     out = audio.createDynamicsCompressor();
-    const gain = audio.createGain();
-    gain.gain.value = volume;
-    out.connect(gain).connect(audio.destination);
-    out.master = gain;
+    out.master = audio.createGain();
+    out.effects = audio.createGain();
+    out.music = audio.createGain();
+    out.wall = audio.createBiquadFilter(); // between fights the music comes through the wall
+    out.wall.type = 'lowpass';
+    out.wall.frequency.value = 20000;
+    out.connect(out.effects).connect(out.master).connect(audio.destination);
+    out.wall.connect(out.music).connect(out.master);
+    setLevels({});
     noise = audio.createBuffer(1, audio.sampleRate * 3, audio.sampleRate);
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
     startCrowd();
   }
   audio.resume();
+  if (playing) decks.get(playing).el.play().catch(() => {});
 }
-export function setVolume(v) { volume = v; if (out) out.master.gain.value = v; }
-export function sleep() { audio?.suspend(); }
+/** @param change any of { all, effects, music }, each 0 to 1 */
+export function setLevels(change) {
+  Object.assign(levels, change);
+  if (!out) return;
+  out.master.gain.value = levels.all;
+  out.effects.gain.value = levels.effects;
+  music(wanted.track, wanted.soft, true);
+}
+export function sleep() {
+  audio?.suspend();
+  for (const { el } of decks.values()) el.pause();
+}
+/** After a pause for a hidden page. Does nothing before the first click, when browsers allow no sound. */
+export function awake() { if (audio) wake(); }
 
 const ready = () => audio?.state === 'running';
+
+/**
+ * Says what should play. Call it as often as you like: only a change does something.
+ * A track goes on where it stopped, so short fights do not always hear its first bars.
+ * @param soft true between fights: quieter, as if it came from the arena outside
+ */
+export function music(track, soft = false, again = false) {
+  const same = track === wanted.track && soft === wanted.soft;
+  wanted = { track, soft };
+  const next = levels.music > 0 && levels.all > 0 ? track : null; // silent music is not even loaded
+  if (!ready() || (same && !again && next === playing)) return;
+  const t = audio.currentTime;
+  out.music.gain.setTargetAtTime(levels.music * (soft ? 0.55 : 1), t, 0.25);
+  out.wall.frequency.setTargetAtTime(soft ? 900 : 20000, t, 0.2);
+  if (next === playing) return;
+  if (playing) {
+    const { el, g } = decks.get(playing);
+    const old = playing;
+    g.gain.setTargetAtTime(0, t, 0.5);
+    setTimeout(() => { if (playing !== old) el.pause(); }, 2500);
+  }
+  playing = next;
+  if (!next) return;
+  if (!decks.has(next)) {
+    const el = new Audio(new URL(`./music/${TRACKS[next]}.m4a`, import.meta.url));
+    el.loop = true;
+    const g = audio.createGain();
+    g.gain.value = 0;
+    audio.createMediaElementSource(el).connect(g).connect(out.wall);
+    decks.set(next, { el, g });
+  }
+  const { el, g } = decks.get(next);
+  if (next === 'fall') el.currentTime = 0;
+  g.gain.setTargetAtTime(1, t, 0.5);
+  el.play().catch(() => {}); // a missing file leaves only the music out
+}
 
 function fade(gain, peak, length, attack = 0.004) {
   const t = audio.currentTime;
@@ -138,6 +198,8 @@ export function play(e) {
     case 'noFocus': tone(170, 140, 0.12, 'square', 0.05); break;
     case 'drum': tone(95, 45, 0.4, 'sine', 0.8); hiss(300, 120, 0.12, 0.3, 0.6, 'lowpass'); break;
     case 'click': tone(700, 500, 0.05, 'triangle', 0.09); break;
+    case 'betWon': [0, 0.07, 0.14, 0.21, 0.28].forEach((d) => tone(1700 + d * 2200, 1900 + d * 2200, 0.14, 'sine', 0.09, d)); roar(1.1); break;
+    case 'betLost': tone(260, 120, 0.5, 'triangle', 0.16); break;
     case 'coin': tone(1900, 2100, 0.09, 'sine', 0.09); tone(2600, 2700, 0.16, 'sine', 0.08, 0.06); break;
     default:
   }

@@ -82,9 +82,13 @@ const ROOM = 0.55;
 
 export class Fight {
   /** @param specs [{ id, name, hp, dmg, tempo, poise, traits, combos, weak }] */
-  constructor({ hero, specs, luck }) {
+  constructor({ hero, specs, luck, event = null }) {
     this.hero = hero;
     this.stats = statsOf(hero);
+    this.event = event; // see EVENTS
+    if (event === 'blood') this.stats.dmg *= 1.5;
+    this.deeds = { parries: 0, dodges: 0, skills: 0, executed: false, time: 0, favour: 0 }; // what the gambler looks at
+    this.coins = 0; // thrown by the crowd
     this.luck = luck;
     this.tick = 0;
     this.time = 0;
@@ -117,6 +121,13 @@ export class Fight {
   }
 
   say(k, more) { this.events.push({ k, ...more }); }
+
+  /** @param n how much the crowd liked that */
+  shower(n) {
+    if (this.event !== 'coins') return;
+    this.coins += n;
+    this.say('coins', { n });
+  }
 
   cheer(n) { this.favour = clamp(this.favour + n, 0, 100); }
 
@@ -193,6 +204,7 @@ export class Fight {
     if (free && me.wantDodge > 0 && me.stamina > 4 && me.rooted <= 0) {
       me.wantDodge = 0;
       this.spend(stats.dodgeCost);
+      this.deeds.dodges += 1;
       const still = right === 0 && forward === 0;
       me.dx = still ? -fx : wx / dist(wx, wz);
       me.dz = still ? -fz : wz / dist(wx, wz);
@@ -303,6 +315,7 @@ export class Fight {
     if (blow.status) this.afflict(e, ...blow.status);
     if (blow.blade && stats.bleedChance > 0 && luck.next() < stats.bleedChance) this.afflict(e, 'bleed', 1);
     if (blow.blade && blow.heavy && stats.venom) this.afflict(e, 'poison', stats.venom);
+    if (weak && !execute) this.shower(2);
     this.wound(e, dmg, { ...where, part, weak, heavy: blow.heavy, execute });
     this.gainFocus(weak ? 8 : 3);
     this.cheer(execute ? 16 : weak ? 4 : 1);
@@ -346,6 +359,7 @@ export class Fight {
     }
     e.hp = 0;
     e.alive = false;
+    Object.assign(this.deeds, { executed: info.execute === true, time: this.time, favour: this.favour });
     e.guarding = false;
     this.setFoe(e, 'dead', 1);
     this.cheer(14);
@@ -393,7 +407,9 @@ export class Fight {
   useSkill() {
     const { hero, me } = this;
     const skill = SKILLS[hero.skill];
+    if (this.event === 'decree') { this.say('noSkill'); return; }
     if (!skill || hero.focus < skill.cost) { this.say('noFocus'); return; }
+    this.deeds.skills += 1;
     hero.focus -= skill.cost;
     this.say('skill', { id: hero.skill });
     this.cheer(3);
@@ -446,6 +462,8 @@ export class Fight {
         me.riposte = 1.8;
         me.rhythm = 0.7; // no rest needed before the next parry, so a fast combo can be parried blow by blow
         this.gainFocus(20);
+        this.deeds.parries += 1;
+        this.shower(4);
         this.cheer(6);
         this.say('parry', { x, z, id: e?.i });
         if (stats.pitch && e) this.afflict(e, 'burn', stats.pitch);
