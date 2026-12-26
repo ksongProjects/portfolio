@@ -277,11 +277,13 @@ function bubble(c, b, t) {
 }
 
 /** p: x, y, dir, moving, ride, shield, safe */
-function person(c, p, seat, { t, mine, gone = 0 }) {
+const GROWN = 1.22; // on the board: a player is about as wide as a cell
+function person(c, p, seat, { t, mine, gone = 0, size = 1 }) {
   const color = COLORS[seat];
   const stepping = p.moving ? Math.sin(t * 16) : 0;
   c.save();
-  c.translate(p.x + 0.5, p.y + 0.5);
+  c.translate(p.x + 0.5, p.y + 0.5 + 0.41 * (1 - size)); // grows from the feet
+  c.scale(size, size);
   c.globalAlpha = 1 - gone;
   disc(c, 0, 0.36, 0.33, 0.12); fill(c, '#12305a50');
   if (mine) { disc(c, 0, 0.36, 0.42, 0.17); line(c, '#ffffff', 0.05); }
@@ -292,7 +294,7 @@ function person(c, p, seat, { t, mine, gone = 0 }) {
     c.save();
     c.translate(0, 0.16 + Math.abs(stepping) * 0.03);
     if (dx < 0) c.scale(-1, 1);
-    c.scale(1.12, 1.12);
+    c.scale(0.94, 0.94);
     ICONS[p.ride](c);
     c.restore();
     c.translate(0, -0.3);
@@ -326,7 +328,7 @@ function label(c, p, text, mine, size) {
   c.save();
   c.font = `700 0.32px ${FONT}`;
   const half = c.measureText(text).width / 2;
-  c.translate(Math.max(half, Math.min(size - half, p.x + 0.5)), Math.max(-0.3, p.y - (p.ride ? 0.62 : 0.32))); // never outside the frame
+  c.translate(Math.max(half, Math.min(size - half, p.x + 0.5)), Math.max(-0.3, p.y - (p.ride ? 0.85 : 0.5))); // never outside the frame
   c.textAlign = 'center';
   c.lineJoin = 'round';
   c.lineWidth = 0.1;
@@ -340,7 +342,7 @@ function label(c, p, text, mine, size) {
 /** Points out your own player at the start. */
 function pointer(c, p, seat, t, size) {
   c.save();
-  c.translate(p.x + 0.5, p.y - 0.75 + Math.sin(t * 7) * 0.12);
+  c.translate(p.x + 0.5, p.y - 0.95 + Math.sin(t * 7) * 0.12);
   if (p.y < 2) { c.translate(0, 2.2); c.scale(1, -1); } // no room above: point up from below
   c.beginPath(); c.moveTo(0, 0.1); c.lineTo(-0.38, -0.36); c.lineTo(0.38, -0.36); c.closePath();
   line(c, '#0b1d3a', 0.22); fill(c, COLORS[seat]);
@@ -363,7 +365,7 @@ function words(c, text, x, y, size, color) {
 
 function emote(c, p, { text, age }) {
   c.save();
-  c.translate(p.x + 0.5 + (p.x < 1 ? 0.75 : -0.75), p.y - 0.1 - (p.ride ? 0.3 : 0));
+  c.translate(p.x + 0.5 + (p.x < 1 ? 0.85 : -0.85), p.y - 0.25 - (p.ride ? 0.3 : 0));
   const grow = Math.min(1, age * 8) * Math.min(1, (EMOTE_SECONDS - age) * 6);
   c.scale(grow, grow);
   disc(c, 0, 0, 0.5); fill(c, '#ffffff'); line(c, INK, 0.05);
@@ -383,7 +385,7 @@ function speech(c, p, { text, age }, size) {
   const w = c.measureText(text).width + 0.4;
   const left = Math.max(0, Math.min(size - w, p.x + 0.5 - w / 2));
   const below = p.y < 1; // no room above in the first row
-  const y = below ? p.y + 1.25 : p.y - (p.ride ? 1.6 : 1.3);
+  const y = below ? p.y + 1.25 : p.y - (p.ride ? 1.8 : 1.5);
   const [tip, edge] = below ? [y - 0.2, y + 0.06] : [y + 0.74, y + 0.5];
   c.globalAlpha = Math.min(1, age * 8, (TALK_SECONDS - age) * 3);
   c.beginPath(); c.moveTo(p.x + 0.36, edge); c.lineTo(p.x + 0.5, tip); c.lineTo(p.x + 0.64, edge); c.closePath(); fill(c, '#ffffff'); line(c, INK, 0.05);
@@ -521,7 +523,7 @@ export function drawBoard(c, scene, px) {
   const rows = Array.from({ length: size }, () => []);
   for (const b of bubbles) rows[b.fly ? Math.max(b.y, b.fy) : b.y].push(() => bubble(c, b, t));
   players.forEach((p, i) => {
-    if (p && seen[i] && (p.alive || gone[i] < 1)) rows[Math.max(0, Math.min(size - 1, Math.round(p.y)))].push(() => person(c, p, i, { t, mine: i === seat, gone: p.alive ? 0 : gone[i] }));
+    if (p && seen[i] && (p.alive || gone[i] < 1)) rows[Math.max(0, Math.min(size - 1, Math.round(p.y)))].push(() => person(c, p, i, { t, mine: i === seat, gone: p.alive ? 0 : gone[i], size: GROWN }));
   });
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
