@@ -1,6 +1,7 @@
 import { LOBBY_TRACK, TRACKS, actionOf, calm, firstKey, keyName, keysOf, options, store } from './arcade-options.js';
+import { createFlow } from './arcade-flow.js';
 import { onSettings, openSettings, openSheet, sheetOpen } from './arcade-settings.js';
-import { hurryMusic, isMuted, play, playMusic, setMuted, wakeSound } from './arcade-sound.js';
+import { hurryMusic, isMuted, nextMusic, play, playMusic, setMuted, wakeSound } from './arcade-sound.js';
 import { EMOTE_SECONDS, PIT, TALK_SECONDS, debris, drawAvatar, drawBoard, drawIcon } from './arcade-draw.js';
 import { findServer } from './server-url.js';
 import { COLORS, DT, EMOTES, FUSE, ITEMS, LEVELS, LIMITS, MAPS, POCKETS, SEATS, TIDE, canPlace, cellOf, createGrid, move, seconds, sizeOf, tideOf, unpack } from './shared/arcade.js';
@@ -31,7 +32,7 @@ let solo = false;
 let lobby = null;
 let board = null; // { map, size, grid } from the server
 let game = null; // the newest state, with our own newest steps already added
-let snaps = []; // [{ at, players }] to move the others smoothly
+const flow = createFlow(); // moves the others smoothly
 let sent = 0;
 let waiting = []; // our inputs that the server has not used yet
 let stride = { x: 0, y: 0 }; // our newest step, so drawing can go smoothly between two ticks
@@ -46,15 +47,16 @@ let shake = 0;
 
 let gameTrack = null;
 function music() {
+  const ours = options.track === 'random' ? gameTrack : options.track;
   if (!$('notice').hidden) playMusic(null);
-  else if ($('game').hidden) playMusic(options.lobbyMusic ? LOBBY_TRACK : null);
-  else playMusic(options.track === 'random' ? gameTrack : options.track);
+  else if ($('game').hidden) { playMusic(options.lobbyMusic ? LOBBY_TRACK : null); nextMusic(ours); }
+  else playMusic(ours);
 }
 function newTrack() {
   const others = Object.keys(TRACKS).filter((t) => t !== LOBBY_TRACK && t !== gameTrack);
   gameTrack = others[Math.floor(Math.random() * others.length)];
-  hurryMusic(false);
 }
+newTrack();
 
 function show(id) {
   for (const s of ['lobby', 'results', 'notice']) $(s).hidden = s !== id;
@@ -152,7 +154,7 @@ async function connect(first) {
 
 // ---------- lobby ----------
 
-const nth = (n) => `${n}${['th', 'st', 'nd', 'rd'][n] ?? 'th'}`; // eight at most
+const nth = (n) => `${n}${['th', 'st', 'nd', 'rd'][n] ?? 'th'}`; // six at most
 const nameOf = (i) => lobby.players[i]?.name ?? `Player ${i + 1}`;
 
 function radios(box, group, entries, picture, onPick) {
@@ -236,14 +238,14 @@ function onLobby(msg) {
     if (before?.phase !== 'play') {
       Object.assign(slip, { x: 0, y: 0 });
       game = null;
-      snaps = [];
+      flow.clear();
       waiting = [];
       guess = null;
       outSince = [];
       effects = [];
       emotes = [];
       talks = [];
-      newTrack();
+      hurryMusic(false);
       tips = null;
       $('news').replaceChildren();
       document.activeElement?.blur(); // so Space places bubbles instead of pressing a button
@@ -275,6 +277,8 @@ function onLobby(msg) {
   });
 
   if (before?.phase === 'play' && msg.result) {
+    newTrack();
+    hurryMusic(false);
     const { winner, order } = msg.result;
     const mine = order.find((o) => o.seat === seat);
     const steps = order.filter((o) => o.place === 1).length > 3 ? [] : order.slice(0, 3); // too many winners for three steps
@@ -411,8 +415,7 @@ function onState(msg) {
     if (drawn) Object.assign(slip, { x: drawn.x - me.x, y: drawn.y - me.y });
     if (Math.hypot(slip.x, slip.y) > 1.5) Object.assign(slip, { x: 0, y: 0 });
   }
-  snaps.push({ at: fresh.at, players: fresh.players });
-  if (snaps.length > 8) snaps.shift();
+  flow.push(fresh, fresh.at);
   if (before) notices(before, fresh);
 }
 
@@ -703,21 +706,6 @@ function updateText() {
 
 const canvas = $('view');
 const ctx = canvas.getContext('2d');
-const DELAY = 70; // ms behind the server for everyone else
-
-function others(now) {
-  const at = now - DELAY;
-  let i = snaps.length - 1;
-  while (i > 0 && snaps[i].at > at) i -= 1;
-  const a = snaps[i];
-  const b = snaps[i + 1] ?? a;
-  const k = Math.max(0, Math.min(1, (at - a.at) / (b.at - a.at || 1)));
-  return b.players.map((q, n) => {
-    const p = a.players[n];
-    return q && p ? { ...q, x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k } : q;
-  });
-}
-
 const PANEL = 188; // the width of each side of the frame
 let framed = '';
 /** Puts the frame and what is on it around the board. */
@@ -767,7 +755,7 @@ function frame(now) {
   frameAround(hole, dpr, roomy);
   const place = (start, room, whole, before1, middle) => start + before1 * px + Math.min(0, Math.max(room - whole * px, room / 2 - (middle + 0.5 + before1) * px));
 
-  const players = others(now);
+  const players = flow.players(now, dt);
   const rest = 1 - spare / DT; // the part of our newest step that is still to come
   if (me?.alive) players[seat] = { ...me, x: me.x + slip.x - stride.x * rest, y: me.y + slip.y - stride.y * rest };
   if (me) Object.assign(eye, { x: players[seat].x, y: players[seat].y });

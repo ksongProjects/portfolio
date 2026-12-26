@@ -22,7 +22,7 @@ function field(pocket = 'shield') {
 }
 const tap = (w, key, dir = 0) => { step(w, [{ ...still, dir, [key]: 1 }]); step(w, [still]); };
 
-test('every map is square, mirrored and joined up, with room at all eight starts', () => {
+test('every map is square, mirrored and joined up, with room at every start', () => {
   for (const map of Object.keys(MAPS)) {
     const size = sizeOf(map);
     assert.ok(size >= 13 && size <= 19 && size % 2 === 1);
@@ -84,7 +84,7 @@ test('corn hides players from afar, also from bots, and belts carry them', () =>
 
 test('players start in different corners, and two players in opposite ones', () => {
   const places = (n) => createWorld({ map: 'ice', pockets: Array.from({ length: SEATS }, (_, i) => (i < n ? 'dart' : null)) }).players.filter(Boolean).map((p) => `${p.x},${p.y}`);
-  assert.equal(new Set(places(8)).size, 8);
+  assert.equal(new Set(places(SEATS)).size, SEATS);
   assert.ok(places(4).every((p) => ['0,0', '16,16', '16,0', '0,16'].includes(p)));
   assert.ok(['0,0,16,16', '16,16,0,0'].includes(places(2).join()));
 });
@@ -255,7 +255,7 @@ test('the tide comes in, drowns who stays outside, and the game always ends', ()
 
 test('a packed world plays on like the first', () => {
   const w = createWorld({ map: 'factory', pockets: Array(SEATS).fill('mega'), random: seeded(5) });
-  const bots = w.players.map((_, i) => createArcadeBot(i / 7, seeded(i + 1)));
+  const bots = w.players.map((_, i) => createArcadeBot(i / (SEATS - 1), seeded(i + 1)));
   while (seconds(w) < 15) step(w, bots.map((b, i) => b(w, i)));
   const copy = Object.assign(unpack(JSON.parse(JSON.stringify(pack(w)))), { size: w.size, grid: w.grid, map: w.map });
   w.players.forEach((p, i) => {
@@ -265,7 +265,7 @@ test('a packed world plays on like the first', () => {
 });
 
 for (const map of Object.keys(MAPS)) {
-  test(`eight bots play whole games on ${map}`, () => {
+  test(`six bots play whole games on ${map}`, () => {
     const pockets = Object.keys(POCKETS);
     const games = 5;
     let early = 0; // how many are still in after 30 seconds
@@ -282,7 +282,7 @@ for (const map of Object.keys(MAPS)) {
       assert.ok(seconds(w) > 30 && seconds(w) < 200, `${seconds(w)}`);
       assert.ok(w.grid.filter((c) => c === 'x').length < blocks / 2);
     }
-    assert.ok(early / games >= 6, `bots fall too early: ${early / games}`);
+    assert.ok(early / games >= SEATS * 0.75, `bots fall too early: ${early / games}`);
   });
 }
 
@@ -441,13 +441,13 @@ test('bot strength, a random map and emotes', async () => {
   [ann, bob].forEach((p) => p.ws.close());
 });
 
-test('eight people play; a ninth is refused; a lost player comes back; the host seat moves on', async () => {
+test('six people play; a seventh is refused; a lost player comes back; the host seat moves on', async () => {
   const host = await player({ t: 'arcade' });
   const { code } = (await host.until((l) => l.arcadeRoom)).arcadeRoom;
   const others = await Promise.all(Array.from({ length: SEATS - 1 }, () => player({ t: 'arcadeJoin', code })));
   await host.until((l) => l.arcadeLobby?.players.every((p) => p && !p.bot));
-  const ninth = await player({ t: 'arcadeJoin', code });
-  assert.match((await ninth.until((l) => l.error)).error.message, /full/);
+  const seventh = await player({ t: 'arcadeJoin', code });
+  assert.match((await seventh.until((l) => l.error)).error.message, /full/);
   host.say({ t: 'start' });
   await Promise.all(others.map((p) => p.until((l) => l.arcadeState)));
 
@@ -462,7 +462,7 @@ test('eight people play; a ninth is refused; a lost player comes back; the host 
   const first = host.last.arcadeLobby.host;
   host.ws.close();
   await back.until((l) => l.arcadeLobby.host !== first);
-  [ninth, back, ...others].forEach((p) => p.ws.close());
+  [seventh, back, ...others].forEach((p) => p.ws.close());
 });
 
 test('after a game everyone is back in the lobby with a result and can start again', async () => {

@@ -11,7 +11,7 @@ export function wakeSound() {
     const c = new AudioContext();
     const out = c.createGain();
     const music = c.createGain();
-    const limit = c.createDynamicsCompressor(); // eight bubbles at once must not crackle
+    const limit = c.createDynamicsCompressor(); // many bubbles at once must not crackle
     out.connect(limit).connect(c.destination);
     const room = c.createConvolver(); // a little echo, so everything sounds as if it is in one place
     const echo = c.createBuffer(2, c.sampleRate * 0.5, c.sampleRate);
@@ -52,8 +52,11 @@ const loaded = new Map(); // the two newest tracks, because unpacked music takes
 export let musicWorks = true;
 
 async function load(name) {
-  if (!loaded.has(name)) {
-    loaded.set(name, fetch(`./music/${name}.ogg`).then((r) => { if (!r.ok) throw new Error(`${r.status}`); return r.arrayBuffer(); }).then((b) => audio.c.decodeAudioData(b)));
+  const ready = loaded.get(name);
+  loaded.delete(name); // so the newest is always last
+  if (ready) loaded.set(name, ready);
+  else {
+    loaded.set(name, fetch(`./music/${TRACKS[name].file}`).then((r) => { if (!r.ok) throw new Error(`${r.status}`); return r.arrayBuffer(); }).then((b) => audio.c.decodeAudioData(b)));
     if (loaded.size > 2) loaded.delete(loaded.keys().next().value);
   }
   return loaded.get(name);
@@ -71,6 +74,7 @@ async function start() {
   if (!audio || playing?.name === wanted) return;
   stop();
   const name = wanted;
+  if (!name) prepare();
   if (!name || muted || !options.music) return; // nothing to hear, so nothing to download
   let buffer;
   try { buffer = await load(name); } catch { loaded.delete(name); musicWorks = false; return; }
@@ -84,16 +88,24 @@ async function start() {
   src.connect(gain).connect(audio.music);
   src.start();
   playing = { name, src, gain };
+  prepare();
 }
+
+let next = null;
+/** Loads the track of the next game while there is time, so the download does not get in the way of the game. */
+function prepare() {
+  if (next && next !== playing?.name && audio && !muted && options.music) load(next).catch(() => loaded.delete(next));
+}
+export function nextMusic(name) { next = name; prepare(); }
 
 /** Plays a track again and again; null for silence. */
 export function playMusic(name) { wanted = name; start(); }
 export const musicNow = () => playing?.name ?? null;
 /** A little faster when it gets tight. */
 export function hurryMusic(on) {
-  const next = on ? 1.12 : 1;
-  if (next === rate) return;
-  rate = next;
+  const wish = on ? 1.12 : 1;
+  if (wish === rate) return;
+  rate = wish;
   playing?.src.playbackRate.setTargetAtTime(rate, audio.c.currentTime, 0.4);
 }
 

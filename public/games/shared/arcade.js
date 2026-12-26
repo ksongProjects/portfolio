@@ -2,7 +2,7 @@
 // Places are measured in cells. A player is in the cell that holds the middle of their body.
 
 export const DT = 1 / 60;
-export const SEATS = 8;
+export const SEATS = 6;
 const ticks = (seconds) => Math.round(seconds / DT);
 export const FUSE = ticks(3);
 export const BLAST = ticks(0.45);
@@ -14,7 +14,7 @@ const BODY = 0.35; // from the middle of a player to each side, in cells
 const EDGE = 1e-3; // so touching a wall does not count as being in it
 export const TIDE = { start: 90, every: 6, warn: 3, island: 1, end: 20 }; // seconds; the island is 3 by 3 cells
 
-export const COLORS = ['#ff5a5f', '#3fa7ff', '#ffd23f', '#4ccf6b', '#b57bff', '#ff9440', '#ff8fc7', '#e8edf5'];
+export const COLORS = ['#ff5a5f', '#3fa7ff', '#ffd23f', '#4ccf6b', '#b57bff', '#ff9440'];
 export const DIRS = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]]; // still, up, right, down, left
 export const LIMITS = { bubbles: 8, range: 9, skates: 5 };
 export const MEGA_RANGE = 12;
@@ -196,11 +196,11 @@ export const secondsToCross = (w, p, x, y, dir) => {
   return 1 / (speedOf(p) + (!belt || belt % 2 !== dir % 2 ? 0 : belt === dir ? BELT_SPEED : -BELT_SPEED));
 };
 
-/** Corners first, opposite ones next to each other, then the middle of each side. */
+/** Corners first, opposite ones next to each other, then the middle of the top and the bottom. */
 export function spawnsOf(size) {
   const end = size - 1;
   const mid = end / 2;
-  return [[0, 0], [end, end], [end, 0], [0, end], [mid, 0], [mid, end], [0, mid], [end, mid]];
+  return [[0, 0], [end, end], [end, 0], [0, end], [mid, 0], [mid, end]];
 }
 
 export function createGrid(map, random = Math.random) {

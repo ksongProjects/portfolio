@@ -22,14 +22,17 @@ export const ACTIONS = {
 
 /** `gain` makes them equally loud. All are CC0, see music/CREDITS.md. */
 export const TRACKS = {
-  'pixel-sprinter': { name: 'Pixel Sprinter', by: 'Zane Little Music', gain: 0.74 },
-  'flowerbed-fields': { name: 'Flowerbed Fields', by: 'Zane Little Music', gain: 1.22 },
-  invincible: { name: 'Invincibility', by: 'Zane Little Music', gain: 0.79 },
-  'lasso-lady': { name: 'Lasso Lady', by: 'congusbongus', gain: 0.85 },
-  'battle-loop': { name: '8-Bit Battle', by: 'Wolfgang_', gain: 0.95 },
-  'cunning-plan': { name: 'Cunning Plan', by: 'congusbongus', gain: 0.96 },
+  'run-against-the-universe': { file: 'run-against-the-universe.mp3', name: 'Run Against the Universe', by: 'Komiku', gain: 0.62 },
+  'cat-race': { file: 'cat-race.mp3', name: 'Cat Race Challenge', by: 'Komiku', gain: 0.74 },
+  'super-poupi': { file: 'super-poupi.mp3', name: 'Super Poupi', by: 'Komiku', gain: 0.63 },
+  'time-attack': { file: 'time-attack.mp3', name: 'Time Attack', by: 'Komiku', gain: 0.45 },
+  'dance-contest': { file: 'dance-contest.mp3', name: 'Dance Contest', by: 'Komiku', gain: 0.86 },
+  'collapsing-universe': { file: 'collapsing-universe.mp3', name: 'Escaping the Collapsing Universe', by: 'Komiku', gain: 0.6 },
+  'funky-disco': { file: 'funky-disco.ogg', name: 'Funky Disco', by: 'Fupi', gain: 0.63 },
+  'jazzy-battle': { file: 'jazzy-battle.ogg', name: 'Jazzy Battle', by: 'MintoDog', gain: 0.41 },
+  'poupi-on-a-scooter': { file: 'poupi-on-a-scooter.mp3', name: 'Poupi on a Scooter', by: 'Komiku', gain: 1.09 },
 };
-export const LOBBY_TRACK = 'cunning-plan';
+export const LOBBY_TRACK = 'poupi-on-a-scooter';
 
 const defaults = () => ({
   music: 40, effects: 100, track: 'random', lobbyMusic: true, messages: true,

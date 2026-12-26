@@ -122,7 +122,7 @@ select option { color: var(--text); background: #14223f; }
 #people { gap: 10px; }
 #lobby > footer { grid-column: 1 / -1; display: grid; }
 #lobby > footer button { --rise: 7px; min-height: 54px; font-size: 1.25rem; border-radius: 16px; }
-#players { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+#players { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
 #players li { position: relative; display: grid; justify-items: center; align-content: start; min-height: 88px; padding: 6px 4px 4px; line-height: 1.25; text-align: center; background: var(--well); border-radius: 12px; box-shadow: var(--sunk); }
 #players li.me { background: #1d3a5f; }
 #players .avatar { width: 42px; height: 42px; }
