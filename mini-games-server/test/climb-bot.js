@@ -65,6 +65,7 @@ export function createClimbBot(seed, skill) {
       const i = climb.cards.findIndex((c) => !c.sold && c.price <= climb.hero.gold && (c.type !== 'bread' || climb.hero.hp < climb.stats.maxHp * 0.7) && c.type !== 'weapon' && c.type !== 'skill');
       return i < 0 ? ['leave'] : ['pick', i];
     }
+    if (climb.phase === 'bet' && random() < 0.4) return ['leave'];
     if (climb.phase === 'gates' && climb.hero.hp < climb.stats.maxHp * 0.5) {
       const i = climb.cards.findIndex((g) => g.reward === 'healer');
       if (i >= 0) return ['pick', i];

@@ -121,6 +121,7 @@ export const LOOKS = {
   king: { helmet: 'laurel', robe: 'white', sash: 'purple', bulk: 1.1 },
   praetorian: { right: 'spear', shield: 'round', helmet: 'murmillo', plume: 'purple', metal: 'gold', cloth: 'purple', chest: 'gold', cape: 'purple', greaves: 'lr' },
   merchant: { helmet: 'none', beard: true, robe: 'linen', sash: 'red', skin: 'skin' },
+  gambler: { helmet: 'none', robe: 'purple', sash: 'gold', skin: 'skin' },
   player: { cloth: 'red', manica: true, greaves: 'lr', helmet: 'murmillo', plume: 'red', metal: 'oldBronze', chest: 'leather' },
 };
 

@@ -23,6 +23,7 @@ export const SLOTS = {
   king: person(['idle', 'sit', 'judge']),
   guard: person(['idle']),
   merchant: person(['idle']),
+  gambler: person(['idle']),
   ...Object.fromEntries([...WEAPONS.map((id) => `weapon.${id}`), ...SHIELDS.map((id) => `shield.${id}`), 'hand.right', 'hand.left', 'forearm.right', 'forearm.left'].map((id) => [id, thing])),
   arena: { clips: [], triangles: 400_000, megabytes: 25 },
 }

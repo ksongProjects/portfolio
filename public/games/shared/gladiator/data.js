@@ -2,7 +2,7 @@
 // Lengths are in metres and times in seconds.
 
 /** Climbs from different versions cannot be compared or replayed. Raise this after any change to the rules. */
-export const VERSION = 2;
+export const VERSION = 3;
 
 export const HERO = {
   radius: 0.35, eye: 1.66, speed: 4.4, guardSpeed: 2.2, attackSpeed: 2.3,
@@ -218,6 +218,29 @@ export const NAMES = [
   'Batiatus', 'Crixus', 'Oenomaus', 'Gannicus', 'Marcus', 'Severus', 'Rufus', 'Quintus', 'Nerva', 'Otho', 'Lucan', 'Corvus',
 ];
 export const BEAST_NAMES = ['Nero', 'Umbra', 'Sekhmet', 'Aurum', 'Fames', 'Ignis', 'Ravager', 'Old Scar'];
+
+// ---------- games of the king, and the gambler ----------
+
+/** A fight with a twist. It pays double gold, and the gambler is always there. */
+export const EVENTS = {
+  coins: { name: 'Rain of coins', text: 'The crowd throws gold for every parry and every blow to a weak spot.', from: 3 },
+  blood: { name: 'Blood games', text: 'Every blow hits 50% harder, yours and his.', from: 4 },
+  mars: { name: 'Festival of Mars', text: 'He attacks almost without a pause, but has less health.', from: 4 },
+  decree: { name: "The king's decree", text: 'No skills today, only steel.', from: 6 },
+};
+
+/** What you can bet on: always yourself. `pays` is what you get on top of
+ * each coin you stake. `n` and `pays` are for a normal fight and for a boss. Set so that an average player about breaks
+ * even. An `easy` one only asks you to do without something: it pays little and is never offered for blood. */
+export const BETS = {
+  untouched: { name: 'Not a scratch', text: () => 'Win without losing any health to a blow', pays: [1, 4] },
+  swift: { name: 'Quick work', text: (n) => `Win within ${n} seconds`, n: [9, 20], pays: [1, 1.5] },
+  parries: { name: 'Steel on steel', text: (n) => `Parry ${n} blows`, n: [2, 4], pays: [1.5, 1.5] },
+  execution: { name: 'A clean end', text: () => 'End the fight with an execution', pays: [0.5, 2] },
+  bare: { name: 'No tricks', text: () => 'Win without using your skill', pays: [0.25, 0.5], easy: true },
+  steady: { name: 'Stand your ground', text: () => 'Win without a single dodge', pays: [0.25, 0.5], easy: true },
+  roar: { name: 'Loved by the crowd', text: () => 'Have the crowd at three quarters when he falls', pays: [2] },
+};
 
 /** What waits behind the fight if you take that stair. */
 export const REWARDS = {

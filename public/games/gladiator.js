@@ -2,9 +2,10 @@ import { KIND_COLOR } from './gladiator/effects.js';
 import { loadModel, readManifest } from './gladiator/models.js';
 import { Online } from './gladiator/online.js';
 import { createScene } from './gladiator/scene.js';
-import { mood, play, setVolume, sleep, wake } from './gladiator/sound.js';
-import { Climb } from './shared/gladiator/climb.js';
-import { BOONS, FOES, HERO, RARITY, REWARDS, SKILLS, STATUS, TRAITS, WEAPONS } from './shared/gladiator/data.js';
+import { ACTIONS, actionOf, keyOf, setting, settings, settingsPage, store, walkKeys } from './gladiator/settings.js';
+import { awake, mood, music, play, setLevels, sleep, wake } from './gladiator/sound.js';
+import { Climb, judge } from './shared/gladiator/climb.js';
+import { BETS, BOONS, EVENTS, FOES, HERO, RARITY, REWARDS, SKILLS, STATUS, TRAITS, WEAPONS } from './shared/gladiator/data.js';
 import { BUTTON, DT, partsOf } from './shared/gladiator/fight.js';
 import { makeFrame } from './shared/gladiator/log.js';
 
@@ -17,19 +18,17 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const touch = matchMedia('(pointer: coarse)').matches;
 const view = $('view');
 const over = $('over').getContext('2d');
-const store = (key, value) => { try { if (value === undefined) return localStorage.getItem(key); localStorage.setItem(key, value); } catch { /* storage may be off */ } return null; };
-const setting = (key, usual) => { const v = Number(store(`gladiator:${key}`) ?? NaN); return Number.isFinite(v) ? v : usual; };
-const settings = { sense: setting('sense', 1), volume: setting('volume', 0.7), third: setting('third', 0) === 1 };
 const make = (tag, text = '', className = '') => { const el = document.createElement(tag); el.textContent = text; el.className = className; return el; };
 const clock = (ticks) => { const s = Math.floor(ticks * DT); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
-const KEYS = touch
+const controls = () => (touch
   ? [['Left side', 'Drag to walk'], ['Right side', 'Drag to aim at a part of his body'], ['Attack', 'Tap for a light blow, hold for a heavy one'], ['Guard', 'Tap just before a blow lands to parry, hold to block'], ['Dodge', 'Roll through any blow'], ['Skill', 'Costs focus, which parries and weak spots give']]
-  : [['Mouse', 'Aim at a part of his body'], ['W A S D', 'Walk'], ['Left button', 'Light blow. Hold and let go for a heavy one'], ['Right button', 'Press just before a blow lands to parry. Hold to block'], ['Space', 'Dodge through any blow'], ['E', 'Skill. It costs focus, which parries and weak spots give'], ['Q', 'Lock on to your opponent, or look freely'], ['V', 'First or third person'], ['Esc', 'Pause']];
-for (const id of ['keys', 'pauseKeys']) $(id).replaceChildren(...KEYS.flatMap(([k, text]) => [make('dt', k), make('dd', text)]));
+  : [['Mouse', 'Aim at a part of his body'], [walkKeys(), 'Walk'], ...Object.entries(ACTIONS).filter(([, a]) => a.help).map(([id, a]) => [keyOf(id) || 'No key', `${a.name}. ${a.help}`]), ['Esc', 'Pause']]);
+const showKeys = () => { for (const id of ['keys', 'pauseKeys']) $(id).replaceChildren(...controls().flatMap(([k, text]) => [make('dt', k), make('dd', text)])); };
+showKeys();
 
 let climb = null;
-let place = 'title'; // title, fight, menu or shop
+let place = 'title'; // title, fight, menu, shop or bet
 let paused = false;
 let busy = false; // waiting for the server
 let ranked = false;
@@ -42,8 +41,9 @@ let floats = [];
 
 // ---------- screens ----------
 
+const SCREENS = ['title', 'choice', 'pause', 'settings', 'end', 'notice'];
 function show(id) {
-  for (const s of ['title', 'choice', 'pause', 'end', 'notice']) $(s).hidden = s !== id;
+  for (const s of SCREENS) $(s).hidden = s !== id;
   $('hud').hidden = id !== null;
   $('touch').hidden = !touch || id !== null;
   if (id && document.pointerLockElement) document.exitPointerLock();
@@ -53,6 +53,7 @@ let scene;
 await readManifest();
 try {
   scene = createScene(view, { calm, light: touch });
+  if (settings.quality !== 1) scene.setQuality(settings.quality);
 } catch (error) {
   console.error(error);
   $('noticeText').textContent = 'This browser cannot show 3D graphics.';
@@ -100,7 +101,6 @@ async function begin() {
   if (busy) return;
   busy = true;
   wake();
-  setVolume(settings.volume);
   const name = $('name').value.trim();
   store('gladiator:name', name);
   $('titleNote').textContent = 'Opening the gates…';
@@ -124,7 +124,7 @@ const speedWord = (w) => { const s = w.light.wind + w.light.recover; return s < 
 const TITLES = {
   arm: ['Choose your weapon', 'You will find better ones on the way up.'], boon: ['The gods look down', 'Choose one boon. It lasts for this climb.'],
   armoury: ['The armoury', 'Take a weapon or sharpen yours. Sharpening carries over to a new weapon.'], trainer: ['An old master', 'He can teach you one skill. You can only know one at a time.'],
-  shop: ['The merchant', 'Everything has a price.'], gates: ['Choose a stair', 'You can see who waits, and what they guard.'],
+  shop: ['The merchant', 'Everything has a price.'], bet: ['The gambler', 'He bets against you in the next fight. Prove him wrong, or walk past.'], gates: ['Choose a stair', 'You can see who waits, and what they guard.'],
 };
 
 const armed = (w) => `${WEAPONS[w.id].name}${w.level ? ` +${w.level}` : ''}`;
@@ -141,6 +141,10 @@ function describe(card) {
   if (card.type === 'keep') return [`Keep ${SKILLS[hero.skill].name}`, '', SKILLS[hero.skill].text, 'No change'];
   if (card.type === 'bread') return ['Bread and wine', '', 'Heals 35% of your health.', `You have ${Math.ceil(hero.hp)} of ${climb.stats.maxHp}`];
   if (card.type === 'mercy') return ["The king's mercy", 'legendary', 'Once, when you would fall, you rise with 40% of your health.', 'Used up when it saves you'];
+  if (card.type === 'bet') {
+    const { name, text: what } = BETS[card.id];
+    return [name, card.blood ? 'danger' : '', `${what(card.n)}.`, card.blood ? 'Stake your blood: lose a fifth of your health, or choose a rare or legendary boon' : `Stake ${card.stake} gold${card.stake === hero.gold ? ', all you have' : ''}. Get back ${card.win}`];
+  }
   const owned = hero.boons[card.id];
   return [BOONS[card.id].name, ['', 'rare', 'legendary'][card.rarity], BOONS[card.id].text(RARITY[card.rarity].n), `${RARITY[card.rarity].name}${owned ? `. You have ${BOONS[card.id].text(owned).toLowerCase()}` : ''}`];
 }
@@ -150,6 +154,8 @@ function gateCard(gate) {
   el.append(make('b', REWARDS[gate.reward].name), make('span', REWARDS[gate.reward].text));
   if (gate.boss) el.append(make('em', 'A master of the tower. Beat him for a strong boon and double gold.', 'warn'));
   if (gate.elite) el.append(make('em', 'Hard fight. Adds a boon and more gold.', 'warn'));
+  if (gate.event) el.append(make('em', `${EVENTS[gate.event].name}: ${EVENTS[gate.event].text} Double gold.`));
+  if (gate.gambler) el.append(make('em', 'The gambler takes bets on this fight.'));
   const list = make('ul');
   for (const e of gate.foes) {
     const li = make('li');
@@ -165,7 +171,8 @@ function news() {
   const n = climb.news;
   if (!n) return '';
   climb.news = null;
-  return [`+${n.gold} gold`, n.healed ? `+${n.healed} health` : '', n.untouched ? 'Not a scratch: bonus gold' : ''].filter(Boolean).join('. ');
+  const bet = n.bet && (n.bet.won ? (n.bet.bet.blood ? 'Bet won: the gods look twice' : `Bet won: +${n.bet.bet.win} gold`) : `Bet lost: ${n.bet.bet.blood ? 'you pay in blood' : `${n.bet.bet.stake} gold gone`}`);
+  return [bet, `+${n.gold} gold`, n.healed ? `+${n.healed} health` : '', n.untouched ? 'Not a scratch: bonus gold' : ''].filter(Boolean).join('. ');
 }
 
 let lastNews = '';
@@ -173,7 +180,7 @@ function menu(note = '') {
   const { phase } = climb;
   if (phase === 'fight') { startFight(); return; }
   if (phase === 'dead') { finish(); return; }
-  place = phase === 'shop' ? 'shop' : 'menu';
+  place = phase === 'shop' || phase === 'bet' ? phase : 'menu';
   scene.clearFoes();
   scene.setFloor(climb.floor);
   const [title, text] = TITLES[phase];
@@ -181,8 +188,9 @@ function menu(note = '') {
   $('choiceTitle').textContent = phase === 'gates' ? `${title} to floor ${climb.floor}` : title;
   $('choiceText').textContent = [note, lastNews, text].filter(Boolean).join('\n');
   $('purse').textContent = phase === 'arm' ? '' : `${climb.hero.gold} gold, ${Math.ceil(climb.hero.hp)} of ${climb.stats.maxHp} health`;
-  $('leaveShop').hidden = phase !== 'shop';
-  $('choice').className = phase === 'shop' ? 'shop' : '';
+  $('leaveShop').hidden = place === 'menu';
+  $('leaveShop').textContent = phase === 'bet' ? 'No bet' : 'Back to the stairs';
+  $('choice').className = place === 'menu' ? '' : 'shop';
   $('cards').replaceChildren(...climb.cards.map((card, i) => {
     let el;
     if (card.type === 'gate') el = gateCard(card);
@@ -208,7 +216,7 @@ function choose(kind, index) {
   const { sum, phase } = climb;
   if (!climb.choose(kind, index)) { play({ k: 'noFocus' }); return; }
   online.choice(kind === 'leave' ? ['leave'] : [kind, index], sum);
-  play({ k: phase === 'shop' && kind === 'pick' ? 'coin' : 'click' });
+  play({ k: (phase === 'shop' || phase === 'bet') && kind === 'pick' ? 'coin' : 'click' });
   if (phase !== 'shop' || kind === 'leave') lastNews = '';
   menu();
 }
@@ -227,7 +235,8 @@ function startFight() {
   scene.enterFight(fight);
   $('introFloor').textContent = `Floor ${floor}`;
   const [foe] = gate.foes;
-  $('introFoes').textContent = `${[foeLine(foe), ...foe.traits.map((t) => TRAITS[t].name)].join(', ')}\n${FOES[foe.id].style}`;
+  $('introFoes').textContent = `${[foeLine(foe), ...foe.traits.map((t) => TRAITS[t].name)].join(', ')}\n${gate.event ? `${EVENTS[gate.event].name}: ${EVENTS[gate.event].text}` : FOES[foe.id].style}`;
+  betStood = null;
   $('intro').hidden = true;
   void $('intro').offsetWidth; // starts the animation again
   $('intro').hidden = false;
@@ -246,7 +255,7 @@ function finish() {
   $('endText').textContent = cleared ? 'The king turns his thumb down. The tower goes on above you, and still nobody has seen its top.' : 'The king turns his thumb down before you have climbed a single stair.';
   const facts = [
     ['Floors cleared', cleared], ['Beaten by', foeLine(gate.foes[0])], ['Time fighting', clock(ticks)],
-    ['Weapon', armed(hero.weapon)], ['Boons', Object.keys(hero.boons).map((id) => BOONS[id].name).join(', ') || 'None'],
+    ['Weapon', armed(hero.weapon)], ...(climb.bets.won + climb.bets.lost ? [['Bets', `${climb.bets.won} won, ${climb.bets.lost} lost`]] : []), ['Boons', Object.keys(hero.boons).map((id) => BOONS[id].name).join(', ') || 'None'],
   ];
   $('endFacts').replaceChildren(...facts.flatMap(([k, v]) => [make('dt', k), make('dd', String(v))]));
   $('endNote').textContent = !ranked ? 'This climb was not ranked.' : result === null ? 'The server is checking your climb…' : cleared ? 'Checked by the server and saved.' : '';
@@ -264,7 +273,6 @@ function pause() {
   if (place !== 'fight' || paused || !climb || climb.phase !== 'fight') return;
   paused = true;
   clearInput();
-  sleep();
   const { hero, stats } = climb;
   const lines = [
     [armed(hero.weapon), WEAPONS[hero.weapon.id].text], [SKILLS[hero.skill].name, SKILLS[hero.skill].text],
@@ -282,18 +290,31 @@ function resume() {
 }
 $('resume').onclick = resume;
 $('giveUp').onclick = () => { online.stop(); paused = false; wake(); toTitle(); };
-$('sense').value = settings.sense;
-$('sense').oninput = (e) => { settings.sense = Number(e.target.value); store('gladiator:sense', settings.sense); };
-$('volume').value = settings.volume;
-$('volume').oninput = (e) => { settings.volume = Number(e.target.value); store('gladiator:volume', settings.volume); setVolume(settings.volume); };
-function turnView() {
-  settings.third = !settings.third;
-  store('gladiator:third', settings.third ? 1 : 0);
-  nameView();
+
+const applyLevels = () => setLevels({ all: settings.volume, effects: settings.effects, music: settings.music });
+applyLevels();
+const pageOfSettings = settingsPage((key) => {
+  if (key === 'keys') showKeys();
+  if (['volume', 'effects', 'music'].includes(key)) applyLevels();
+  if (key === 'effects' || key === 'volume') play({ k: 'block' }); // to hear how loud it is
+  if (key === 'quality') scene.setQuality(settings.quality);
+});
+$('keySettings').hidden = touch;
+let from = 'title';
+document.querySelectorAll('.toSettings').forEach((b) => {
+  b.onclick = () => { wake(); from = SCREENS.find((s) => !$(s).hidden); pageOfSettings.open(); show('settings'); $('settingsBack').focus(); };
+});
+function closeSettings() {
+  pageOfSettings.close();
+  show(from);
+  shownAt = performance.now();
 }
-const nameView = () => { $('viewButton').textContent = settings.third ? 'Switch to first person' : 'Switch to third person'; };
-$('viewButton').onclick = turnView;
-nameView();
+$('settingsBack').onclick = closeSettings;
+
+function flip(key) { // changes a setting during a fight
+  settings[key] = settings[key] ? 0 : 1;
+  store(`gladiator:${key}`, settings[key]);
+}
 
 for (const b of document.querySelectorAll('.full')) {
   b.hidden = !document.fullscreenEnabled;
@@ -303,24 +324,26 @@ addEventListener('fullscreenchange', () => document.querySelectorAll('.full').fo
 
 // ---------- input ----------
 
-const keys = new Set();
-const held = { attack: false, guard: false, dodge: false, skill: false };
+const down = new Map(); // every input that is held, and its action
 const tapped = new Set(); // pressed since the last tick, so a very quick click still counts
-const MOVES = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
-const ACTS = { Space: 'dodge', KeyE: 'skill', ShiftLeft: 'dodge', KeyF: 'guard' };
 let stick = null;
 let finger = null;
 let loose = false; // no mouse capture
+let clicked = false; // this press was already seen as a pointer event
 const fighting = () => place === 'fight' && !paused;
 
-function press(name, down) {
-  if (down && !held[name]) tapped.add(name);
-  held[name] = down;
+const holding = (action) => [...down.values()].includes(action);
+function press(code, action) {
+  if (action === 'lock') toggleLock();
+  else if (action === 'view') flip('third');
+  else {
+    if (!holding(action)) tapped.add(action);
+    down.set(code, action);
+  }
 }
 function clearInput() {
-  keys.clear();
+  down.clear();
   tapped.clear();
-  for (const k of Object.keys(held)) held[k] = false;
   stick = finger = null;
 }
 
@@ -334,39 +357,44 @@ const aiming = () => fighting() && (loose || !!document.pointerLockElement);
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && fighting() && climb?.fight.over === null) pause(); });
 
 addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' && !$('settings').hidden) { closeSettings(); return; }
   if (e.code === 'Escape' && fighting()) { pause(); return; }
   if (!$('choice').hidden) {
     const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
     if (n && !e.repeat) $('cards').children[n[1] - 1]?.click();
     return;
   }
-  if (!fighting() || e.repeat) { if (fighting() && (MOVES[e.code] || ACTS[e.code])) e.preventDefault(); return; }
-  if (MOVES[e.code]) keys.add(e.code);
-  else if (ACTS[e.code]) press(ACTS[e.code], true);
-  else if (e.code === 'KeyV') turnView();
-  else if (e.code === 'KeyQ') toggleLock();
-  else return;
+  const action = fighting() && actionOf(e.code);
+  if (!action) return;
   e.preventDefault();
+  if (!e.repeat) press(e.code, action);
 });
-addEventListener('keyup', (e) => { keys.delete(e.code); if (ACTS[e.code]) press(ACTS[e.code], false); });
-addEventListener('blur', () => { clearInput(); if (!touch) pause(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+addEventListener('keyup', (e) => down.delete(e.code));
+addEventListener('blur', () => { clearInput(); if (!touch) pause(); sleep(); });
+addEventListener('focus', awake);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); sleep(); } else awake(); });
 
 addEventListener('contextmenu', (e) => e.preventDefault());
-const BUTTONS = ['attack', null, 'guard'];
+const mouse = (e) => { const code = `Mouse${e.button}`; const action = actionOf(code); if (action && !down.has(code)) press(code, action); };
 view.addEventListener('pointerdown', (e) => {
   if (!fighting()) return;
   wake();
   if (e.pointerType === 'mouse') {
+    clicked = true;
     if (!document.pointerLockElement) grab();
-    if (BUTTONS[e.button]) press(BUTTONS[e.button], true);
+    mouse(e);
   } else if (e.clientX < innerWidth * 0.42 && !stick) {
     stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
   } else finger ??= { id: e.pointerId, x: e.clientX, y: e.clientY };
 });
 // With one mouse button down, a second one only shows up as a mouse event.
-addEventListener('mousedown', (e) => { if (aiming() && BUTTONS[e.button]) press(BUTTONS[e.button], true); });
-addEventListener('mouseup', (e) => { if (BUTTONS[e.button]) press(BUTTONS[e.button], false); });
+addEventListener('mousedown', (e) => {
+  if (!aiming()) return;
+  if (e.button) e.preventDefault(); // no scrolling with the middle button
+  if (!clicked) mouse(e);
+  clicked = false;
+});
+addEventListener('mouseup', (e) => { if (e.button > 2 && place === 'fight') e.preventDefault(); clicked = false; down.delete(`Mouse${e.button}`); });
 addEventListener('mousemove', (e) => { if (aiming()) turn(e.movementX * 0.0021 * settings.sense, e.movementY * 0.0021 * settings.sense); });
 addEventListener('pointermove', (e) => {
   if (stick?.id === e.pointerId) { stick.dx = (e.clientX - stick.x) / 48; stick.dy = (e.clientY - stick.y) / 48; }
@@ -375,7 +403,8 @@ addEventListener('pointermove', (e) => {
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => { if (stick?.id === e.pointerId) stick = null; if (finger?.id === e.pointerId) finger = null; });
 function turn(dx, dy) {
   if (Math.abs(dx) > 1.2 || Math.abs(dy) > 1.2) return; // some browsers report wild jumps
-  const e = lock.on && target();
+  if (settings.invert) dy = -dy;
+  const e = settings.lock && target();
   if (e) { // the same turn, as metres on his body
     const far = Math.max(1.5, awayFrom(e));
     lock.x = Math.max(-0.85, Math.min(0.85, lock.x + dx * far));
@@ -385,32 +414,31 @@ function turn(dx, dy) {
   look.pitch = Math.max(-1.25, Math.min(1.1, look.pitch - dy));
 }
 for (const b of document.querySelectorAll('#touch [data-key]')) {
-  b.addEventListener('pointerdown', (e) => { e.preventDefault(); wake(); press(b.dataset.key, true); });
-  for (const type of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(type, () => press(b.dataset.key, false));
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); wake(); press(`touch ${b.dataset.key}`, b.dataset.key); });
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(type, () => down.delete(`touch ${b.dataset.key}`));
 }
 $('touchPause').onclick = pause;
 
 function readInput() {
   let right = 0;
   let forward = 0;
-  for (const code of keys) { right += MOVES[code][0]; forward += MOVES[code][1]; }
+  for (const action of new Set(down.values())) if (ACTIONS[action].walk) { right += ACTIONS[action].walk[0]; forward += ACTIONS[action].walk[1]; }
   if (stick) { right = stick.dx; forward = -stick.dy; }
   let buttons = 0;
-  for (const [name, bit] of Object.entries(BUTTON)) if (held[name] || tapped.has(name)) buttons |= bit;
+  for (const [name, bit] of Object.entries(BUTTON)) if (holding(name) || tapped.has(name)) buttons |= bit;
   tapped.clear();
   return makeFrame({ ...look, right, forward, buttons });
 }
 
 // Locked on, the view follows your opponent. The aim stays on the part of his body where you put it,
 // however he moves, and the mouse moves it over his body.
-const lock = { on: setting('lock', 1) === 1, x: 0, y: 1.3 };
+const lock = { x: 0, y: 1.3 };
 const target = () => climb?.fight?.foes.find((e) => e.alive);
 const awayFrom = (e) => Math.hypot(e.x - climb.fight.me.x, e.z - climb.fight.me.z);
 
 function toggleLock() {
-  lock.on = !lock.on;
-  store('gladiator:lock', lock.on ? 1 : 0);
-  call(lock.on ? 'Locked on' : 'Free look', '#fff2d8', 0.8);
+  flip('lock');
+  call(settings.lock ? 'Locked on' : 'Free look', '#fff2d8', 0.8);
 }
 
 function follow(dt) {
@@ -433,7 +461,7 @@ const TIPS = [
   ['Aim at the golden diamond. It marks the weak spot.', (e) => e.k === 'hit' && e.weak],
   ['Parries, weak spots and heavy blows fill the yellow stagger bar. Fill it to bring him to his knees.', (e) => e.k === 'broken'],
   ['He is open! Hold attack for a heavy blow to execute him.', (e) => e.execute, (f) => f.foes.some((e) => e.act === 'broken')],
-  [`Your skill is ready. ${touch ? 'Tap Skill' : 'Press E'} to use it.`, (e) => e.k === 'skill', (f) => f.hero.focus >= SKILLS[f.hero.skill].cost],
+  [() => `Your skill is ready. ${touch ? 'Tap Skill' : `Press ${keyOf('skill')}`} to use it.`, (e) => e.k === 'skill', (f) => f.hero.focus >= SKILLS[f.hero.skill].cost],
   ['A golden square breaks a block, but you can parry it.', (e) => e.k === 'evade' || e.k === 'parry', (f) => f.foes.some((e) => e.act === 'wind' && e.move.kind === 'gold')],
   ['A red cross can only be dodged.', (e) => e.k === 'evade', (f) => f.foes.some((e) => e.act === 'wind' && e.move.kind === 'red')],
 ];
@@ -456,7 +484,7 @@ function onEvent(e, fight) {
   play(e);
   const foe = fight.foes[e.id];
   if (e.k === 'hit') {
-    floats.push({ x: e.x, y: e.y + 0.25, z: e.z, text: String(e.n), size: e.execute ? 44 : e.weak ? 32 : e.status ? 17 : e.heavy ? 28 : 22, color: { bleed: '#ff7466', poison: '#a7e36c', burn: '#ffab52' }[e.status] ?? (e.weak ? '#ffd27a' : '#ffffff'), at: performance.now(), side: Math.random() - 0.5 });
+    if (settings.numbers) floats.push({ x: e.x, y: e.y + 0.25, z: e.z, text: String(e.n), size: e.execute ? 44 : e.weak ? 32 : e.status ? 17 : e.heavy ? 28 : 22, color: { bleed: '#ff7466', poison: '#a7e36c', burn: '#ffab52' }[e.status] ?? (e.weak ? '#ffd27a' : '#ffffff'), at: performance.now(), side: Math.random() - 0.5 });
     if (e.execute) { freeze = 0.13; call('Executed', '#ff9c86'); } else if (!e.status) freeze = Math.max(freeze, e.heavy ? 0.06 : e.weak ? 0.04 : 0.02);
   }
   if (e.k === 'parry') { freeze = 0.075; call('Parry', '#ffe2a0', 0.7); }
@@ -467,12 +495,31 @@ function onEvent(e, fight) {
   if (e.k === 'mercy') call('The king shows mercy. Rise!', '#ffe2a0', 2.4);
   if (e.k === 'won') call('Victory', '#ffe2a0', 2.4);
   if (e.k === 'dead') call('You fall', '#ff9c86', 2.2);
+  if (e.k === 'coins') play({ k: 'coin' });
+  if (e.k === 'noSkill') call('No skills today', '#ff9c86', 0.8);
   if (e.k === 'noFocus') call('Not enough focus', '#9cc8f2', 0.7);
   if (e.k === 'hurt') {
     if (e.broke) call('Guard broken', '#ff9c86', 0.8);
     $('wound').animate([{ opacity: Math.min(0.95, 0.35 + e.n / 45) }, { opacity: 0 }], { duration: 480 });
   }
   TIPS.forEach((t, i) => { if (!(learned & (1 << i)) && t[1](e)) { learned |= 1 << i; store('gladiator:tips', learned); } });
+}
+
+let betStood = null;
+/** The bet on the screen, and a word the moment it is decided. */
+function showBet(fight) {
+  const { bet } = climb;
+  $('bet').hidden = !bet;
+  if (!bet) return;
+  const now = judge(bet, fight);
+  const count = { parries: `${Math.min(bet.n, fight.deeds.parries)} of ${bet.n}`, swift: `${Math.max(0, bet.n - (fight.over ? fight.deeds.time : fight.time)).toFixed(0)} s left` }[bet.id];
+  text('bet', `Bet: ${BETS[bet.id].text(bet.n)}. ${now ? 'Won' : now === false ? 'Lost' : count ?? ''}`);
+  $('bet').className = now ? 'won' : now === false ? 'lost' : '';
+  if (now === betStood) return;
+  betStood = now;
+  if (now === null || fight.over === 'dead') return;
+  call(now ? 'You win your bet' : 'The gambler smiles', now ? '#ffe2a0' : '#ff9c86', 1.6);
+  play({ k: now ? 'betWon' : 'betLost' });
 }
 
 const width = (id, k) => { $(id).style.transform = `scaleX(${Math.max(0, Math.min(1, k)).toFixed(3)})`; };
@@ -487,7 +534,7 @@ function hud() {
   width('stamina', me.stamina / HERO.stamina);
   width('focus', hero.focus / HERO.focus);
   const ready = hero.focus >= skill.cost;
-  text('skillText', ready ? `${skill.name} ready${touch ? '' : ' (E)'}` : skill.name);
+  text('skillText', ready ? `${skill.name} ready${touch || !keyOf('skill') ? '' : ` (${keyOf('skill')})`}` : skill.name);
   $('skillBox').className = ready ? 'ready' : '';
   width('favour', fight.favour / 100);
   text('floor', `Floor ${floor}`);
@@ -499,9 +546,10 @@ function hud() {
     if (tip < 0) tip = TIPS.findIndex((t, i) => !(learned & (1 << i)) && !t[2]);
     tipAt = fight.time;
   }
-  text('tip', tip >= 0 && !fight.over && fight.time > 1.5 ? TIPS[tip][0] : '');
+  text('tip', tip >= 0 && !fight.over && fight.time > 1.5 ? (TIPS[tip][0].call ? TIPS[tip][0]() : TIPS[tip][0]) : '');
 
   const f = foes.find((e) => e.alive);
+  showBet(fight);
   $('foe').hidden = !f;
   if (f) {
     $('foe').className = f.act === 'broken' ? 'broken' : '';
@@ -569,7 +617,7 @@ function frame(now) {
   const dt = Math.min(0.1, Math.max(0, now - previous) / 1000);
   previous = now;
   if (place === 'fight' && !paused && climb.phase === 'fight') {
-    if (lock.on) follow(dt);
+    if (settings.lock) follow(dt);
     if (freeze > 0) freeze -= dt;
     else spare += dt;
     while (spare >= DT && climb.phase === 'fight') {
@@ -586,8 +634,9 @@ function frame(now) {
   }
   online.pump();
   const fight = place === 'fight' ? climb.fight : null;
-  scene.draw({ fight, alpha: paused ? 1 : Math.min(1, spare / DT), look, third: settings.third, place, favour: 0.35 }, paused ? 0.0001 : dt);
+  scene.draw({ fight, alpha: paused ? 1 : Math.min(1, spare / DT), look, third: settings.third === 1, steady: settings.steady === 1, place, favour: 0.35 }, paused ? 0.0001 : dt);
   overlay(now);
+  music(place === 'fight' || place === 'menu' ? (climb?.phase === 'dead' && place === 'menu' ? 'fall' : climb?.gate?.boss ? 'boss' : 'fight') : 'stairs', place !== 'fight' || paused);
   mood(paused ? 0 : fight ? (fight.over ? 0.9 : fight.favour / 100) : 0.3);
   if (stick) { $('stick').hidden = false; $('stick').style.left = `${stick.x}px`; $('stick').style.top = `${stick.y}px`; $('stick').firstElementChild.style.transform = `translate(${Math.max(-1, Math.min(1, stick.dx)) * 40}px, ${Math.max(-1, Math.min(1, stick.dy)) * 40}px)`; } else $('stick').hidden = true;
   requestAnimationFrame(frame);

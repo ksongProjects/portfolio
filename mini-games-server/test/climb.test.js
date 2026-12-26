@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Climb } from '../../public/games/shared/gladiator/climb.js';
-import { BOONS, BOSSES, FOES, MOVES, WEAPONS } from '../../public/games/shared/gladiator/data.js';
+import { BETS, BOONS, BOSSES, FOES, MOVES, WEAPONS } from '../../public/games/shared/gladiator/data.js';
 import { ARENA, BUTTON, DT, Fight, partsOf } from '../../public/games/shared/gladiator/fight.js';
 import { FRAMES_PER_MESSAGE, Replay, makeFrame, packFrames, unpackFrames } from '../../public/games/shared/gladiator/log.js';
 import { Luck, atan2, cos, sin } from '../../public/games/shared/gladiator/math.js';
@@ -303,4 +303,73 @@ test('the shop takes gold once, and never more than you have', () => {
   assert.equal(climb.choose('leave'), true);
   assert.equal(climb.phase, 'gates');
 });
+
+test('the gambler: takes the stake, pays a won bet and keeps a lost one', () => {
+  const meet = (id, stake = 40) => {
+    const climb = new Climb(3);
+    climb.hero.gold = 60;
+    const gate = climb.makeGate('purse', false, 'coins');
+    assert.equal(gate.gambler, true);
+    climb.phase = 'gates';
+    climb.cards = [gate];
+    climb.choose('pick', 0);
+    assert.equal(climb.phase, 'bet');
+    assert.equal(climb.cards.length, 3);
+    climb.cards[0] = { type: 'bet', id, n: 2, stake, win: 100, blood: !stake };
+    assert.equal(climb.choose('pick', 0), true);
+    assert.equal(climb.phase, 'fight');
+    assert.equal(climb.hero.gold, 60 - stake);
+    return climb;
+  };
+  const win = (climb, deeds) => {
+    const { fight } = climb;
+    Object.assign(fight.deeds, deeds);
+    const before = climb.hero.gold;
+    fight.wound(fight.foes[0], 1e9, { execute: deeds.executed });
+    while (climb.phase === 'fight') climb.step(NOTHING);
+    return climb.hero.gold - before - climb.news.gold;
+  };
+  assert.equal(win(meet('execution'), { executed: true }), 100);
+  assert.equal(win(meet('execution'), {}), 0);
+  assert.equal(win(meet('steady'), { dodges: 1 }), 0);
+  assert.equal(win(meet('swift'), {}), 100);
+
+  const lost = meet('parries', 0);
+  win(lost, { parries: 1 });
+  assert.equal(lost.hero.hp, 80, 'blood is paid in health');
+  const won = meet('parries', 0);
+  win(won, { parries: 2 });
+  assert.equal(won.phase, 'boon');
+  assert.ok(won.cards.every((c) => c.rarity > 0), 'blood wins nothing common');
+});
+
+test('no bet: the fight starts all the same, and before a boss the gambler always waits', () => {
+  const climb = new Climb(3);
+  climb.floor = 5;
+  climb.cards = climb.makeGates();
+  climb.phase = 'gates';
+  climb.choose('pick', 0);
+  assert.equal(climb.phase, 'bet');
+  assert.equal(climb.cards.length, 1, 'without gold only blood');
+  assert.equal(climb.cards[0].blood, true);
+  assert.ok(!BETS[climb.cards[0].id].easy, 'blood is never free');
+  assert.equal(climb.choose('pick', 1), false);
+  assert.equal(climb.choose('leave'), true);
+  assert.equal(climb.phase, 'fight');
+});
+
+test('games of the king change the fight', () => {
+  const climb = new Climb(3);
+  const fight = (event) => { climb.hero.focus = 100; climb.enter(climb.makeGate('boon', false, event)); return climb.fight; };
+  assert.equal(fight('blood').stats.dmg, 1.5 * fight(null).stats.dmg);
+  const quiet = fight('decree');
+  quiet.useSkill();
+  assert.equal(climb.hero.focus, 100);
+  const rain = fight('coins');
+  rain.shower(4);
+  assert.equal(rain.coins, 4);
+  fight(null).shower(4);
+  assert.equal(climb.fight.coins, 0);
+});
+
 export { record };

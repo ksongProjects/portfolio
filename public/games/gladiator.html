@@ -20,7 +20,7 @@
     <div class="meter stagger"><i id="foeStagger"></i></div>
     <p id="foeWeak"></p>
   </div>
-  <div id="tower"><strong id="floor"></strong><span id="gold"></span></div>
+  <div id="tower"><strong id="floor"></strong><span id="gold"></span><span id="bet" hidden></span></div>
   <div id="favourBox"><span>Crowd</span><div class="meter favour"><i id="favour"></i></div></div>
   <div id="aim" aria-hidden="true"><i></i></div>
   <p id="call" aria-live="polite"></p>
@@ -47,7 +47,7 @@
     <p class="lead">Every floor of the tower is an arena, and every fighter in it has a style of his own. Nobody knows how high it goes.</p>
     <label for="name">Your name on the leaderboard</label>
     <input id="name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Gladiator">
-    <div class="row"><button id="start" class="main">Enter the tower</button><button class="full" hidden>Full screen</button><button class="leave">Other games</button></div>
+    <div class="row"><button id="start" class="main">Enter the tower</button><button class="toSettings">Settings</button><button class="full" hidden>Full screen</button><button class="leave">Other games</button></div>
     <p id="titleNote" role="status"></p>
     <dl id="keys"></dl>
   </div>
@@ -60,19 +60,51 @@
 <section id="choice" hidden aria-labelledby="choiceTitle">
   <header><h2 id="choiceTitle"></h2><p id="choiceText"></p></header>
   <div id="cards"></div>
-  <footer id="choiceFoot"><p id="purse"></p><button id="leaveShop" class="main" hidden>Back to the stairs</button></footer>
+  <footer id="choiceFoot"><p id="purse"></p><button id="leaveShop" class="main" hidden>Back to the stairs</button><button class="toSettings">Settings</button></footer>
 </section>
 
 <section id="pause" class="slab narrow" hidden aria-labelledby="pauseTitle">
   <div>
     <h2 id="pauseTitle">Paused</h2>
-    <div class="row"><button id="resume" class="main">Fight on</button><button id="giveUp">End this climb</button></div>
-    <label for="sense">Mouse speed</label><input id="sense" type="range" min="0.3" max="2.5" step="0.05">
-    <label for="volume">Volume</label><input id="volume" type="range" min="0" max="1" step="0.05">
-    <div class="row"><button id="viewButton"></button><button class="full" hidden>Full screen</button></div>
+    <div class="row"><button id="resume" class="main">Fight on</button><button class="toSettings">Settings</button><button id="giveUp">End this climb</button></div>
     <h3>Your build</h3>
     <ul id="build"></ul>
     <dl id="pauseKeys"></dl>
+  </div>
+</section>
+
+<section id="settings" class="slab" hidden aria-labelledby="settingsTitle">
+  <div>
+    <header class="top-row"><h2 id="settingsTitle">Settings</h2><button id="settingsBack" class="main">Done</button></header>
+    <h3>Sound</h3>
+    <div class="options">
+      <label for="volume">All sound</label><input id="volume" type="range" min="0" max="1" step="0.05"><output id="volumeNow" for="volume"></output>
+      <label for="music">Music</label><input id="music" type="range" min="0" max="1" step="0.05"><output id="musicNow" for="music"></output>
+      <label for="effects">Fight and crowd</label><input id="effects" type="range" min="0" max="1" step="0.05"><output id="effectsNow" for="effects"></output>
+    </div>
+    <h3>Aiming</h3>
+    <div class="options">
+      <label for="sense">Aiming speed</label><input id="sense" type="range" min="0.3" max="2.5" step="0.05"><output id="senseNow" for="sense"></output>
+    </div>
+    <label class="tick"><input id="lock" type="checkbox">Lock on to the opponent</label>
+    <label class="tick"><input id="invert" type="checkbox">Turn up and down around</label>
+    <h3>Picture</h3>
+    <div class="options">
+      <label for="third">View</label><select id="third"><option value="0">First person</option><option value="1">Third person</option></select>
+      <label for="quality">Quality</label><select id="quality"><option value="1">Automatic</option><option value="2">High</option><option value="0">Low, for slow computers</option></select>
+    </div>
+    <label class="tick"><input id="steady" type="checkbox">Hold the camera still when blows land</label>
+    <label class="tick"><input id="numbers" type="checkbox">Show damage numbers</label>
+    <div class="row"><button class="full" hidden>Full screen</button></div>
+  </div>
+  <div>
+    <div id="keySettings">
+      <header class="top-row"><h3>Keys</h3><button id="resetKeys">Usual keys</button></header>
+      <p id="bindNote" role="status"></p>
+      <div id="binds"></div>
+    </div>
+    <h3>Music</h3>
+    <p class="credit">“Temple of the Manes”, “Clash Defiant”, “Five Armies” and “Death of Kings” by Kevin MacLeod (<a href="https://incompetech.com" target="_blank" rel="noopener">incompetech.com</a>), shortened and levelled. Licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons: By Attribution 4.0</a>.</p>
   </div>
 </section>
 
