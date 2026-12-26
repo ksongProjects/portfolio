@@ -1,5 +1,5 @@
 // Paints Insane Arcade. Everything is drawn with code; one unit is one cell.
-import { BLAST, COLORS, DIRS, FLY, FUSE, ITEMS, beltAt, canSee, groundOf, ringOf } from './shared/arcade.js';
+import { BLAST, DIRS, FLY, FUSE, ITEMS, beltAt, canSee, colorOf, groundOf, mates, ringOf } from './shared/arcade.js';
 
 const FONT = '"Sometype Mono", system-ui, sans-serif';
 
@@ -259,7 +259,7 @@ function water(c, x, y, sides, left, t, [part, color]) {
   c.translate(-x - 0.5, -y - 0.5);
 }
 
-function bubble(c, b, t) {
+function bubble(c, b, t, teams) {
   const high = b.fly ? Math.sin((1 - b.fly / FLY) * Math.PI) : 0;
   const k = b.fly ? 1 - b.fly / FLY : 1;
   const x = b.fx + (b.x - b.fx) * k + 0.5;
@@ -272,14 +272,15 @@ function bubble(c, b, t) {
   const grow = 0.86 + 0.14 * Math.min(1, (FUSE - b.fuse) / 8) + hurry;
   c.scale(grow * (1 + wobble), grow * (1 - wobble));
   ball(c, 0.42, b.fuse < 45 && Math.sin(t * 38) > 0 ? '#ff4d5e' : undefined); // red flashes: about to burst
-  disc(c, 0, 0.05, 0.12); fill(c, COLORS[b.owner]); // whose it is
+  disc(c, 0, 0.05, 0.12); fill(c, colorOf(b.owner, teams)); // whose it is
   c.restore();
 }
 
 /** p: x, y, dir, moving, ride, shield, safe */
 const GROWN = 1.22; // on the board: a player is about as wide as a cell
-function person(c, p, seat, { t, mine, gone = 0, size = 1 }) {
-  const color = COLORS[seat];
+const TUFTS = ['#ffffff', '#ffd23f', INK]; // tells team mates apart
+function person(c, p, seat, { t, mine, teams, gone = 0, size = 1 }) {
+  const color = colorOf(seat, teams);
   const stepping = p.moving ? Math.sin(t * 16) : 0;
   c.save();
   c.translate(p.x + 0.5, p.y + 0.5 + 0.41 * (1 - size)); // grows from the feet
@@ -307,7 +308,7 @@ function person(c, p, seat, { t, mine, gone = 0, size = 1 }) {
   for (const s of [-1, 1]) { disc(c, s * 0.23, 0.13 + bob + s * stepping * 0.05, 0.07); fill(c, '#ffffff'); line(c, INK, 0.035); }
   // hood and face
   disc(c, 0, -0.22 + bob, 0.36, 0.33); fill(c, color); line(c, INK, 0.045);
-  disc(c, 0, -0.55 + bob, 0.075); fill(c, '#ffffff'); line(c, INK, 0.035);
+  disc(c, 0, -0.55 + bob, 0.075); fill(c, TUFTS[teams ? seat % 3 : 0]); line(c, INK, 0.035);
   if (dy >= 0) {
     disc(c, dx * 0.1, -0.17 + bob, 0.25, 0.21); fill(c, '#ffe6cc');
     for (const s of [-1, 1]) {
@@ -340,12 +341,12 @@ function label(c, p, text, mine, size) {
 }
 
 /** Points out your own player at the start. */
-function pointer(c, p, seat, t, size) {
+function pointer(c, p, color, t, size) {
   c.save();
   c.translate(p.x + 0.5, p.y - 0.95 + Math.sin(t * 7) * 0.12);
   if (p.y < 2) { c.translate(0, 2.2); c.scale(1, -1); } // no room above: point up from below
   c.beginPath(); c.moveTo(0, 0.1); c.lineTo(-0.38, -0.36); c.lineTo(0.38, -0.36); c.closePath();
-  line(c, '#0b1d3a', 0.22); fill(c, COLORS[seat]);
+  line(c, '#0b1d3a', 0.22); fill(c, color);
   if (p.y < 2) c.scale(1, -1);
   const inwards = Math.max(0, 0.3 - p.x) - Math.max(0, p.x - (size - 1.3)); // not cut off at the edge
   words(c, 'YOU', inwards, p.y < 2 ? 1.05 : -0.55, 0.62, '#ffffff');
@@ -430,12 +431,12 @@ function effect(c, e) {
 export const debris = (map) => THEMES[map].block;
 
 /** One player for lists and results, on a canvas of its own. */
-export function drawAvatar(canvas, seat, dir = 3) {
+export function drawAvatar(canvas, seat, teams = false) {
   const c = canvas.getContext('2d');
   const k = canvas.width / 1.12;
   c.setTransform(k, 0, 0, k, 0, 0);
   c.clearRect(0, 0, 2, 2);
-  person(c, { x: 0.06, y: 0.14, dir, moving: false }, seat, { t: 0, mine: false });
+  person(c, { x: 0.06, y: 0.14, dir: 3, moving: false }, seat, { t: 0, mine: false, teams });
 }
 
 let cached = { key: '' };
@@ -490,14 +491,14 @@ function pitShade(c, size) {
 
 /**
  * Paints the whole board with its top left corner at 0,0. `px` is how many real pixels one cell takes.
- * scene: map, size, grid, t, and in a game also bubbles, blasts, players, names, seat, gone, rings, warn,
+ * scene: map, size, grid, t, and in a game also teams, bubbles, blasts, players, names, seat, gone, rings, warn,
  * effects, emotes, talks, whether to point out your own player,
  * `calm` for less movement, and `sunken` to show the pit around it
  */
 export function drawBoard(c, scene, px) {
-  const { map, size, grid, t = 0, bubbles = [], blasts = [], players = [], names = [], seat = -1, gone = [], rings = 0, warn = false, effects = [], emotes = [], talks = [], point = false, calm = false, sunken = false } = scene;
+  const { map, size, grid, teams = false, t = 0, bubbles = [], blasts = [], players = [], names = [], seat = -1, gone = [], rings = 0, warn = false, effects = [], emotes = [], talks = [], point = false, calm = false, sunken = false } = scene;
   const ground = groundOf(map);
-  const seen = players.map((p) => !!p && canSee(scene, players[seat], p));
+  const seen = players.map((p, i) => !!p && (mates(scene, i, seat) || canSee(scene, players[seat], p)));
   const art = look(map, size, px);
   if (sunken) pit(c, map, size);
   c.drawImage(art.floor, 0, 0, size, size);
@@ -521,9 +522,9 @@ export function drawBoard(c, scene, px) {
   for (const layer of WATER) for (const b of blasts) water(c, b.i % size, Math.floor(b.i / size), b.sides, b.left, t, layer);
 
   const rows = Array.from({ length: size }, () => []);
-  for (const b of bubbles) rows[b.fly ? Math.max(b.y, b.fy) : b.y].push(() => bubble(c, b, t));
+  for (const b of bubbles) rows[b.fly ? Math.max(b.y, b.fy) : b.y].push(() => bubble(c, b, t, teams));
   players.forEach((p, i) => {
-    if (p && seen[i] && (p.alive || gone[i] < 1)) rows[Math.max(0, Math.min(size - 1, Math.round(p.y)))].push(() => person(c, p, i, { t, mine: i === seat, gone: p.alive ? 0 : gone[i], size: GROWN }));
+    if (p && seen[i] && (p.alive || gone[i] < 1)) rows[Math.max(0, Math.min(size - 1, Math.round(p.y)))].push(() => person(c, p, i, { t, teams, mine: i === seat, gone: p.alive ? 0 : gone[i], size: GROWN }));
   });
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
@@ -548,5 +549,5 @@ export function drawBoard(c, scene, px) {
   players.forEach((p, i) => { if (p?.alive && seen[i] && names[i] && !talks[i] && !(point && i === seat)) label(c, p, names[i], i === seat, size); });
   players.forEach((p, i) => { if (p?.alive && seen[i] && emotes[i]) emote(c, p, emotes[i]); });
   players.forEach((p, i) => { if (p?.alive && seen[i] && talks[i]) speech(c, p, talks[i], size); });
-  if (point && players[seat]?.alive) pointer(c, players[seat], seat, t, size);
+  if (point && players[seat]?.alive) pointer(c, players[seat], colorOf(seat, teams), t, size);
 }

@@ -4,7 +4,7 @@ import { onSettings, openSettings, openSheet, sheetOpen } from './arcade-setting
 import { hurryMusic, isMuted, nextMusic, play, playMusic, setMuted, wakeSound } from './arcade-sound.js';
 import { EMOTE_SECONDS, PIT, TALK_SECONDS, debris, drawAvatar, drawBoard, drawIcon } from './arcade-draw.js';
 import { findServer } from './server-url.js';
-import { COLORS, DT, EMOTES, FUSE, ITEMS, LEVELS, LIMITS, MAPS, POCKETS, SEATS, TIDE, canPlace, cellOf, createGrid, move, seconds, sizeOf, tideOf, unpack } from './shared/arcade.js';
+import { DT, EMOTES, FUSE, ITEMS, LEVELS, LIMITS, MAPS, MODES, POCKETS, SEATS, TEAMS, TIDE, canPlace, cellOf, colorOf, createGrid, move, seconds, sidesLeft, sizeOf, teamOf, tideOf, unpack } from './shared/arcade.js';
 
 // The site shows this page in a frame at /mini-games. Game links point there, not here.
 const page = window.parent;
@@ -15,7 +15,9 @@ const touch = matchMedia('(pointer: coarse)').matches;
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 const icon = (name, size = 96) => { const c = el('canvas', { width: size, height: size }); c.setAttribute('aria-hidden', 'true'); drawIcon(c, name); return c; };
 
-const avatar = (i, size = 64) => { const c = el('canvas', { width: size, height: size, className: 'avatar' }); c.setAttribute('aria-hidden', 'true'); drawAvatar(c, i); return c; };
+const inTeams = () => lobby?.mode === 'teams';
+const paint = (i) => colorOf(i, inTeams());
+const avatar = (i, size = 64, teams = inTeams()) => { const c = el('canvas', { width: size, height: size, className: 'avatar' }); c.setAttribute('aria-hidden', 'true'); drawAvatar(c, i, teams); return c; };
 
 const WALK = ['up', 'left', 'down', 'right'];
 const walkKeys = () => [0, 1].map((n) => WALK.map((a) => options.keys[a][n])).filter((set) => set.every(Boolean)).map((set) => set.map(keyName).join(' ')).join(' or ') || WALK.map(firstKey).join(' ');
@@ -58,7 +60,7 @@ function newTrack() {
 newTrack();
 
 function show(id) {
-  for (const s of ['lobby', 'results', 'notice']) $(s).hidden = s !== id;
+  for (const s of ['front', 'lobby', 'results', 'notice']) $(s).hidden = s !== id;
   $('game').hidden = id !== 'game';
   $('touch').hidden = !touch || id !== 'game';
   $('cabinet').hidden = id !== 'game';
@@ -71,6 +73,7 @@ function show(id) {
     toEnd();
   }
   music();
+  askLive();
 }
 
 function notice(text, back = true) {
@@ -79,13 +82,19 @@ function notice(text, back = true) {
   show('notice');
 }
 
-function leave() {
+/** Out of the room we are in, if any, without choosing what to show next. */
+function quit() {
   const old = ws;
   ws = null;
   old?.close();
+  seat = -1;
+  lobby = board = game = null;
+  keys.length = 0;
+  hurryMusic(false);
   page.history.replaceState(page.history.state, '', page.location.pathname);
-  location.replace('./index.html');
 }
+function leave() { quit(); show('front'); }
+$('toGames').onclick = () => location.replace('./index.html');
 $('back').onclick = leave;
 $('quit').onclick = leave;
 document.querySelectorAll('.leave').forEach((b) => { b.onclick = leave; });
@@ -111,13 +120,25 @@ const codeInLink = () => (page.location.hash.startsWith('#arcade-') ? page.locat
 const myName = () => store(localStorage, 'arcade:name') ?? store(localStorage, 'kart:name') ?? '';
 const myPocket = () => { const p = store(localStorage, 'arcade:pocket'); return Object.hasOwn(POCKETS, p) ? p : 'shield'; };
 
+/** Into another room: { t: 'arcade' } makes one, 'arcadeJoin' takes one by its code and 'arcadeQueue' finds one. */
+function enter(first) {
+  wakeSound();
+  quit();
+  connect(first);
+}
+
+let attempt = 0;
 async function connect(first) {
+  attempt += 1;
+  const mine = attempt;
   let url = null;
   try { url = await findServer(); } catch { /* handled below */ }
+  if (mine !== attempt) return; // a newer click took over
   if (!url) { notice('The game server is not available right now.'); return; }
   const socket = new WebSocket(url);
   ws = socket;
   let refused = false;
+  setTimeout(() => { if (ws === socket && !lobby && !refused) notice('Connecting…'); }, 600);
   socket.onopen = () => socket.send(JSON.stringify({ name: myName(), pocket: myPocket(), ...first }));
   socket.onmessage = (e) => {
     const msg = JSON.parse(e.data);
@@ -147,6 +168,65 @@ async function connect(first) {
     setTimeout(() => { if (ws === socket) connect({ t: 'arcadeJoin', code, token: store(sessionStorage, `arcade:${code}`) }); }, 800);
   };
 }
+
+// ---------- the front page: a quick match or a room ----------
+
+const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+$('queues').append(...Object.entries(MODES).map(([mode, { name, about }]) => {
+  const teams = mode === 'teams';
+  const b = el('button', {}, el('span', { className: 'faces' }, ...(teams ? [0, 1, 3, 4] : [2]).map((i) => avatar(i, 112, teams))), el('b', { textContent: name }), el('span', { textContent: about }), el('small'));
+  b.dataset.mode = mode;
+  b.onclick = () => enter({ t: 'arcadeQueue', mode });
+  return b;
+}));
+$('create').onclick = () => enter({ t: 'arcade', open: true });
+
+const LIVE_MS = 4000;
+let liveTimer = null;
+const wantsLive = () => !$('front').hidden || (!$('lobby').hidden && !!lobby?.queue);
+/** Asks how busy it is, now and then, but only while that shows. */
+async function askLive() {
+  clearTimeout(liveTimer);
+  if (!wantsLive()) return;
+  liveTimer = setTimeout(askLive, LIVE_MS);
+  if (document.hidden) return;
+  let live = null;
+  try {
+    const url = await findServer();
+    const res = await fetch(url.replace(/^ws/, 'http').replace(/ws$/, 'arcade'), { signal: AbortSignal.timeout(LIVE_MS) });
+    if (res.ok) live = await res.json();
+  } catch { /* shown below */ }
+  showLive(live);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) askLive(); });
+
+function showLive(live) {
+  for (const p of document.querySelectorAll('.live')) {
+    p.classList.toggle('off', !live);
+    p.replaceChildren(...(live ? [el('span', { textContent: `${count(live.players, 'player')} online` }), el('span', { textContent: count(live.rooms, 'active room') })] : [el('span', { textContent: 'The game server does not answer. Trying again…' })]));
+  }
+  for (const b of $('queues').children) {
+    const n = live?.waiting[b.dataset.mode] ?? 0;
+    b.lastChild.textContent = n ? `${n} waiting now` : '';
+  }
+  const open = live?.open ?? [];
+  when('rooms', JSON.stringify(open), (list) => list.replaceChildren(...(open.length ? open.map((r) => {
+    const join = el('button', { textContent: 'Join', onclick: () => enter({ t: 'arcadeJoin', code: r.code }) });
+    join.setAttribute('aria-label', `Join the room of ${r.host}`);
+    const facts = [MODES[r.mode]?.name, MAPS[r.map]?.name ?? 'Surprise map', r.playing && 'Game is on'].filter(Boolean).join(' · ');
+    return el('li', {}, el('div', {}, el('b', { textContent: `${r.host}’s room` }), el('small', { textContent: facts })), el('span', { textContent: `${r.people}/${SEATS}`, title: `${r.people} of ${SEATS} players` }), join);
+  }) : [el('li', { className: 'none', textContent: 'No open rooms right now. Create one and invite friends.' })])));
+}
+
+let startsAt = 0; // when the queue starts, on our clock
+function showQueue() {
+  if ($('lobby').hidden || !lobby?.queue) return;
+  const left = Math.max(0, startsAt - performance.now());
+  setText($('queueClock').firstChild, String(Math.ceil(left / 1000)));
+  $('queueClock').style.setProperty('--k', String(Math.min(1, left / 20_000)));
+}
+const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+setInterval(showQueue, 200);
 
 // ---------- lobby ----------
 
@@ -179,7 +259,10 @@ $('pockets').querySelector(`[value=${myPocket()}]`).checked = true;
 const nameBox = el('input', { id: 'name', maxLength: 14, autocomplete: 'off', spellcheck: false, title: 'Change your name' });
 nameBox.setAttribute('aria-label', 'Your name');
 $('guide').append(...Object.entries(ITEMS).map(([key, { name, about }]) => el('li', {}, icon(key), el('span', {}, el('b', { textContent: name }), about))));
-$('crew').append(...[1, 0, 2].map((i) => avatar(i, 128)));
+document.querySelectorAll('.crew').forEach((crew) => crew.append(...[1, 0, 2].map((i) => avatar(i, 128))));
+$('modes').append(...Object.entries(MODES).map(([mode, { name, about }]) => el('label', { title: about }, el('input', { type: 'radio', name: 'mode', value: mode, onchange: () => send({ t: 'mode', mode }) }), el('span', { textContent: name }))));
+$('swap').onclick = () => send({ t: 'team' });
+$('openRoom').firstChild.onchange = (e) => send({ t: 'open', on: e.target.checked });
 
 const saveName = (name) => { // the server cleans it and sends it back
   store(localStorage, 'arcade:name', name); nameBox.value = $('yourName').value = name; send({ t: 'name', name }); };
@@ -213,8 +296,8 @@ function showPlayers({ players, host: leader }, host) {
       return;
     }
     const li = el('li', { className: !p ? 'free' : i === seat ? 'me' : p.bot ? 'bot' : '' });
-    li.style.setProperty('--color', COLORS[i]);
-    if (!p) { li.textContent = 'Free'; old.replaceWith(li); return; }
+    li.style.setProperty('--color', paint(i));
+    if (!p) { li.textContent = lobby.queue ? 'Searching…' : 'Free'; old.replaceWith(li); return; }
     li.append(avatar(i, 112), i === seat ? nameBox : el('span', { textContent: p.name, title: p.name }));
     if (i === seat) nameBox.value = p.name;
     const state = p.bot ? `Bot · ${levelName(p.level)}` : [i === leader && 'Host', p.ready && 'Ready ✓', p.wins && `${p.wins} ${p.wins === 1 ? 'win' : 'wins'}`].filter(Boolean).join(' · ');
@@ -227,7 +310,7 @@ function showPlayers({ players, host: leader }, host) {
 function onLobby(msg) {
   const before = lobby;
   lobby = msg;
-  const host = msg.host === seat;
+  const host = !msg.queue && msg.host === seat;
   if (msg.phase === 'play') {
     if (before?.phase !== 'play') {
       Object.assign(slip, { x: 0, y: 0 });
@@ -250,46 +333,63 @@ function onLobby(msg) {
 
   for (const input of document.querySelectorAll('[name=map]')) { input.checked = input.value === msg.map; input.disabled = !host; }
   $('mapAbout').textContent = msg.map === 'random' ? 'A different map each game' : MAPS[msg.map].about;
+  $('lobby').classList.toggle('queue', !!msg.queue);
   $('mapNote').textContent = host ? '' : `${nameOf(msg.host)} picks`;
   $('slotHelp').hidden = !host;
-  showPlayers(msg, host);
+  $('players').classList.toggle('teams', inTeams());
+  for (const input of document.querySelectorAll('[name=mode]')) { input.checked = input.value === msg.mode; input.disabled = !host; }
+  $('openRoom').hidden = !host;
+  $('openRoom').firstChild.checked = !!msg.open;
+  $('swap').hidden = !inTeams();
+  $('roomTools').hidden = !host && !inTeams();
+  showPlayers(msg.queue ? { ...msg, host: -1 } : msg, host);
 
-  const enough = msg.players.filter(Boolean).length > 1;
-  $('start').hidden = $('rematch').hidden = !host;
-  $('start').disabled = $('rematch').disabled = !enough;
-  $('start').textContent = enough ? 'Start game' : 'Add a bot or invite a friend';
+  const here = msg.players.flatMap((p, i) => (p ? [i] : []));
+  if (msg.queue) {
+    startsAt = performance.now() + (msg.left ?? 0);
+    $('queueTitle').textContent = inTeams() ? 'Finding teams' : 'Finding players';
+    $('queueText').textContent = here.length === SEATS ? 'Everyone is here. Get ready!' : `${here.length} of ${SEATS} here. Bots take the empty places.`;
+  }
+  const enough = new Set(here.map((i) => (inTeams() ? teamOf(i) : i))).size > 1;
+  $('start').hidden = !host;
+  $('rematch').hidden = !host && !msg.queue;
+  $('again').hidden = !!msg.queue;
+  $('start').disabled = !enough;
+  $('rematch').disabled = !enough && !msg.queue;
+  $('start').textContent = enough ? 'Start game' : here.length > 1 ? 'Each team needs a player or bot' : 'Add a bot or invite a friend';
   document.querySelectorAll('.ready').forEach((b) => {
     const on = !!msg.players[seat]?.ready;
-    b.hidden = host;
+    b.hidden = host || (msg.queue && b.closest('#results') !== null);
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', String(on));
-    b.textContent = on ? `Ready ✓ Waiting for ${nameOf(msg.host)}` : 'I am ready';
+    b.textContent = on ? `Ready ✓ Waiting for ${msg.queue ? 'the others' : nameOf(msg.host)}` : msg.queue && here.length === 1 ? 'Start now with bots' : 'I am ready';
     b.onclick = () => send({ t: 'ready', on: !on });
   });
 
   if (before?.phase === 'play' && msg.result) {
     newTrack();
     hurryMusic(false);
-    const { winner, order } = msg.result;
+    const { winner, order, team = -1, teams } = msg.result;
     const mine = order.find((o) => o.seat === seat);
+    const mySide = mine ? teamOf(seat) : -1;
     const steps = order.filter((o) => o.place === 1).length > 3 ? [] : order.slice(0, 3); // too many winners for three steps
     const kos = (o) => (o.kos ? `${o.kos} ${o.kos === 1 ? 'knockout' : 'knockouts'}` : '');
-    const entry = (o, className, ...children) => { const li = el('li', { className }, ...children); li.style.setProperty('--color', COLORS[o.seat]); return li; };
+    const entry = (o, className, ...children) => { const li = el('li', { className }, ...children); li.style.setProperty('--color', paint(o.seat)); return li; };
     $('podium').replaceChildren(...steps.map((o) => entry(o, `place${o.place}${o.seat === seat ? ' me' : ''}`, avatar(o.seat, 160), el('b', { textContent: o.name, title: o.name }), el('div', {}, el('strong', { textContent: o.place }), el('small', { textContent: kos(o) })))));
     $('resultList').replaceChildren(...order.slice(steps.length).map((o) => entry(o, o.seat === seat ? 'me' : '', `${o.place}. ${o.name}`, el('span', { textContent: kos(o) }))));
-    $('resultTitle').textContent = winner === seat ? 'You win!' : mine?.place > 1 ? `You came ${nth(mine.place)}` : winner < 0 ? 'It is a draw' : `${order[0].name} wins`;
+    $('resultTitle').textContent = teams ? (team < 0 ? 'It is a draw' : team === mySide ? 'Your team wins!' : `${TEAMS[team].name} wins`) : winner === seat ? 'You win!' : mine?.place > 1 ? `You came ${nth(mine.place)}` : winner < 0 ? 'It is a draw' : `${order[0].name} wins`;
     keys.length = 0;
     openFaces(false);
-    play(winner === seat ? 'win' : 'lose');
+    play((teams ? team >= 0 && team === mySide : winner === seat) ? 'win' : 'lose');
     show('results');
-  } else if ($('results').hidden) show('lobby');
+  } else if (!before || $('results').hidden) show('lobby');
 }
-$('rematch').onclick = () => { play('start'); send({ t: 'start' }); };
+$('rematch').onclick = () => { play('start'); if (lobby?.queue) enter({ t: 'arcadeQueue', mode: lobby.mode }); else send({ t: 'start' }); };
 $('again').onclick = () => { show('lobby'); toEnd(); };
 $('start').onclick = () => { wakeSound(); play('start'); send({ t: 'start' }); };
 nameBox.onchange = () => saveName(nameBox.value);
 nameBox.onkeydown = (e) => { if (e.key === 'Enter') nameBox.blur(); };
-$('openHowto').onclick = () => { useOptions(); openSheet($('howto')); };
+document.querySelectorAll('.openHowto').forEach((b) => { b.onclick = () => { useOptions(); openSheet($('howto')); }; });
 $('tideHelp').textContent = `After ${TIDE.start} seconds the tide comes in from the sides. When time is up, most knockouts wins.`;
 $('yourName').onchange = () => saveName($('yourName').value);
 $('copy').onclick = async () => {
@@ -320,7 +420,7 @@ function lineOf(l) {
     avatar(l.seat),
     el('b', {}, l.name, el('time', { textContent: clock(l.at) })),
     el('span', { textContent: l.text }));
-  li.style.setProperty('--color', COLORS[l.seat]);
+  li.style.setProperty('--color', paint(l.seat));
   return li;
 }
 
@@ -393,7 +493,7 @@ $('quick').append(...QUICK.map((text) => { const b = el('button', { type: 'butto
  */
 function onState(msg) {
   if (!board) return;
-  const fresh = Object.assign(unpack(msg), { size: board.size, map: board.map, grid: board.grid, at: performance.now() });
+  const fresh = Object.assign(unpack(msg), { size: board.size, map: board.map, grid: board.grid, teams: inTeams(), at: performance.now() });
   const before = game;
   const drawn = before?.players[seat] && { x: before.players[seat].x + slip.x, y: before.players[seat].y + slip.y };
   game = fresh;
@@ -453,7 +553,7 @@ function notices(a, b) {
     const old = a.players[i];
     if (!p || !old?.alive || p.alive) return;
     outSince[i] = b.at;
-    scatter(old.x, old.y, [COLORS[i], '#ffffff'], 22, 4.5, 0.8);
+    scatter(old.x, old.y, [paint(i), '#ffffff'], 22, 4.5, 0.8);
     if (p.by === seat && i !== seat) add({ x: old.x + 0.5, y: old.y, text: 'Knockout!', color: '#ffd23f', life: 1.4 });
     if (i === seat) shake = options.shake ? 9 : 0;
     const text = p.by < 0 ? `The tide took ${nameOf(i)}` : p.by === i ? `${nameOf(i)} burst their own bubble` : `${nameOf(p.by)} got ${nameOf(i)}`;
@@ -634,7 +734,6 @@ let lastLeft = null;
 function updateText() {
   const t = seconds(game);
   const me = game.players[seat];
-  const alive = game.players.filter((p) => p?.alive);
   const tide = tideOf(t, game.size);
   const total = TIDE.start + tide.last * TIDE.every + TIDE.end;
   const target = t < TIDE.start ? TIDE.start : total;
@@ -651,7 +750,7 @@ function updateText() {
     list.replaceChildren(...game.players.flatMap((p, i) => {
       if (!p) return [];
       const li = el('li', { className: `${i === seat ? 'me' : ''} ${p.alive ? '' : 'out'}` }, avatar(i), el('span', { textContent: nameOf(i) }), el('b', { textContent: faces[i] || (p.kos ? `${p.kos} KO` : '') }));
-      li.style.setProperty('--color', COLORS[i]);
+      li.style.setProperty('--color', paint(i));
       return [li];
     }));
   });
@@ -682,7 +781,9 @@ function updateText() {
     big('GO!');
     if (lastCount !== 0) play('go');
   } else if (game.over !== null) {
-    big(alive.length === 1 ? (me?.alive ? 'You win!' : `${nameOf(game.players.indexOf(alive[0]))} wins`) : alive.length ? 'Time is up' : 'Draw', true);
+    const sides = [...sidesLeft(game)];
+    const winner = () => (game.teams ? (me && teamOf(seat) === sides[0] ? 'Your team wins!' : `${TEAMS[sides[0]].name} wins`) : me?.alive ? 'You win!' : `${nameOf(sides[0])} wins`);
+    big(sides.length === 1 ? winner() : sides.length ? 'Time is up' : 'Draw', true);
   } else if (me && !me.alive && performance.now() - (outSince[seat] ?? 0) > 2500 && !game.players.some((p, i) => p?.alive && !lobby.players[i]?.bot)) {
     big('Fast forward ▸▸', true);
   } else if (t > TIDE.start && t < TIDE.start + 2.5) big('The tide is coming in!', true);
@@ -767,7 +868,7 @@ function frame(now) {
   drawBoard(ctx, {
     calm,
     sunken: true,
-    map: game.map, size, grid: board.grid, t: now / 1000, bubbles, blasts: game.blasts, players, seat, rings, warn,
+    map: game.map, size, teams: game.teams, grid: board.grid, t: now / 1000, bubbles, blasts: game.blasts, players, seat, rings, warn,
     effects,
     emotes: recent(emotes, EMOTE_SECONDS),
     talks: options.speech ? recent(talks, TALK_SECONDS) : [],
@@ -783,5 +884,5 @@ if (page !== window) {
   requestAnimationFrame(frame);
   const code = codeInLink();
   if (code) connect({ t: 'arcadeJoin', code, token: store(sessionStorage, `arcade:${code}`) });
-  else connect({ t: 'arcade' });
+  else show('front');
 }
