@@ -1,6 +1,7 @@
 #race > * { position: fixed; margin: 0; }
 #race { text-shadow: 0 2px 4px #000c; font-variant-numeric: tabular-nums; }
-#race, #race > *:not(button) { pointer-events: none; }
+#race { pointer-events: none; }
+#race button { pointer-events: auto; }
 #place { left: 20px; bottom: 16px; display: flex; gap: 8px; align-items: baseline; color: var(--soft); }
 #place strong { font-size: 4.6rem; line-height: 1; font-style: italic; color: var(--text); }
 #place strong small { font-size: 2rem; }
