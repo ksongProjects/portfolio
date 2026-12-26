@@ -257,6 +257,7 @@ test('moves that arrive late all count once, and nobody walks faster by sending 
   Object.assign(room.world, { tick: 0, size: 21, grid: Array(21 * 21).fill('.') });
   const p = room.world.players[0];
   Object.assign(p, { x: 0, y: 0, shield: 1e6 });
+  for (const bot of room.world.players.slice(1)) Object.assign(bot, { x: 20, y: 20 }); // or one may put a bubble in the way
   let n = 0;
   const say = (count) => { for (let i = 0; i < count; i += 1) { n += 1; room.onMessage(ws, { t: 'act', n, d: 2, b: 0 }); } };
   const tick = (count) => { for (let i = 0; i < count; i += 1) room.tick(Date.now()); };

@@ -34,7 +34,7 @@ const featureServices: Record<FeatureServiceKey, FeatureServiceDefinition> = {
     key: 'mini-games',
     label: 'Mini games server',
     envVar: 'MINI_GAMES_SERVICE_URL',
-    description: 'Live 1v1 matches. Browsers connect to it directly by WebSocket.',
+    description: 'Live matches and the Gladiator leaderboard. Browsers connect to it directly by WebSocket.',
     gatewayRoute: '/api/mini-games',
     defaultUrl: 'https://mini-games-server-production.up.railway.app',
   },

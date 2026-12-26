@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gladiator</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./gladiator.css">
+</head>
+<body>
+<canvas id="view" aria-label="The arena"></canvas>
+<canvas id="over" aria-hidden="true"></canvas>
+<div id="wound" aria-hidden="true"></div>
+
+<div id="hud" hidden>
+  <div id="foe" hidden>
+    <div class="line"><b id="foeName"></b><span id="foeTraits"></span></div>
+    <div class="meter hp"><i id="foeHp"></i></div>
+    <div class="meter stagger"><i id="foeStagger"></i></div>
+    <p id="foeWeak"></p>
+  </div>
+  <div id="tower"><strong id="floor"></strong><span id="gold"></span></div>
+  <div id="favourBox"><span>Crowd</span><div class="meter favour"><i id="favour"></i></div></div>
+  <div id="aim" aria-hidden="true"><i></i></div>
+  <p id="call" aria-live="polite"></p>
+  <p id="tip"></p>
+  <div id="me">
+    <div class="meter hp"><i id="hp"></i><b id="hpText"></b></div>
+    <div class="meter stamina"><i id="stamina"></i></div>
+    <div id="skillBox"><div class="meter focus"><i id="focus"></i><b id="skillText"></b></div></div>
+    <p id="status"></p>
+  </div>
+</div>
+<div id="intro" hidden><strong id="introFloor"></strong><p id="introFoes"></p></div>
+
+<div id="touch" hidden>
+  <span id="stick" hidden><i></i></span>
+  <button data-key="skill">Skill</button><button data-key="dodge">Dodge</button>
+  <button data-key="guard">Guard</button><button data-key="attack" class="main">Attack</button>
+  <button id="touchPause">Pause</button>
+</div>
+
+<main id="title" class="slab" hidden>
+  <div>
+    <h1>Gladiator</h1>
+    <p class="lead">Every floor of the tower is an arena, and every fighter in it has a style of his own. Nobody knows how high it goes.</p>
+    <label for="name">Your name on the leaderboard</label>
+    <input id="name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Gladiator">
+    <div class="row"><button id="start" class="main">Enter the tower</button><button class="full" hidden>Full screen</button><button class="leave">Other games</button></div>
+    <p id="titleNote" role="status"></p>
+    <dl id="keys"></dl>
+  </div>
+  <section aria-labelledby="topTitle">
+    <h2 id="topTitle">Highest climbs</h2>
+    <ol class="top" id="topList"></ol>
+  </section>
+</main>
+
+<section id="choice" hidden aria-labelledby="choiceTitle">
+  <header><h2 id="choiceTitle"></h2><p id="choiceText"></p></header>
+  <div id="cards"></div>
+  <footer id="choiceFoot"><p id="purse"></p><button id="leaveShop" class="main" hidden>Back to the stairs</button></footer>
+</section>
+
+<section id="pause" class="slab narrow" hidden aria-labelledby="pauseTitle">
+  <div>
+    <h2 id="pauseTitle">Paused</h2>
+    <div class="row"><button id="resume" class="main">Fight on</button><button id="giveUp">End this climb</button></div>
+    <label for="sense">Mouse speed</label><input id="sense" type="range" min="0.3" max="2.5" step="0.05">
+    <label for="volume">Volume</label><input id="volume" type="range" min="0" max="1" step="0.05">
+    <div class="row"><button id="viewButton"></button><button class="full" hidden>Full screen</button></div>
+    <h3>Your build</h3>
+    <ul id="build"></ul>
+    <dl id="pauseKeys"></dl>
+  </div>
+</section>
+
+<section id="end" class="slab" hidden aria-labelledby="endTitle">
+  <div>
+    <h2 id="endTitle"></h2>
+    <p id="endText" class="lead"></p>
+    <dl id="endFacts"></dl>
+    <div class="row"><button id="again" class="main">Climb again</button><button class="leave">Other games</button></div>
+    <p id="endNote" role="status"></p>
+  </div>
+  <section aria-labelledby="endTop"><h2 id="endTop">Highest climbs</h2><ol class="top" id="endList"></ol></section>
+</section>
+
+<section id="notice" class="panel"><p id="noticeText" role="status">Opening the gates…</p><button id="back" class="leave" hidden>Back to games</button></section>
+
+<script type="module" src="./gladiator.js"></script>
+</body>
+</html>

@@ -3,7 +3,7 @@ import { MiniGamesPage } from '@/features/mini-games/components/mini-games-page'
 
 export const metadata: Metadata = {
   title: 'Mini Games',
-  description: 'Real-time 1v1 browser games. Send a friend a link and play.',
+  description: 'Climb the tower in Gladiator, or send friends a link and race, trap or duel them.',
 }
 
 export default function MiniGamesRoute() {

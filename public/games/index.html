@@ -19,47 +19,20 @@
 
 <main id="home" class="panel">
   <h1>Mini Games</h1>
-  <p>Send a link, find out who is better.</p>
+  <p>Climb the tower alone, or send a link and find out who is better.</p>
   <fieldset>
-    <legend>Pick a match</legend>
-    <label><input type="radio" name="mode" value="arcade" checked><span><b>Insane Arcade</b> Trap your friends with bubbles, up to eight players</span></label>
+    <legend>Pick a game</legend>
+    <label><input type="radio" name="mode" value="gladiator" checked><span><b>Gladiator</b> Fight up an endless tower in 3D, with a global leaderboard</span></label>
+    <label><input type="radio" name="mode" value="arcade"><span><b>Insane Arcade</b> Trap your friends with bubbles, up to eight players</span></label>
     <label><input type="radio" name="mode" value="kart"><span><b>Kart Race</b> Drift and nitro in 3D, up to eight players</span></label>
-    <label><input type="radio" name="mode" value="gladiator"><span><b>Gladiator</b> Sword, shield and new powers mid-fight</span></label>
-    <label><input type="radio" name="mode" value="all"><span><b>Mini game duel</b> Five games in random order, first to win three</span></label>
-    <label><input type="radio" name="mode" value="recoil"><span><b>Recoil</b> Every shot throws you backwards</span></label>
-    <label><input type="radio" name="mode" value="sumo"><span><b>Sumo Dash</b> Knock your rival off the platform</span></label>
-    <label><input type="radio" name="mode" value="echo"><span><b>Echo</b> Past rounds return as ghosts</span></label>
-    <label><input type="radio" name="mode" value="deflect"><span><b>Deflect</b> Hit back a ball that keeps getting faster</span></label>
-    <label><input type="radio" name="mode" value="trails"><span><b>Light Trails</b> Make your rival crash into a wall of light</span></label>
+    <label><input type="radio" name="mode" value="recoil"><span><b>Recoil</b> One on one, and every shot throws you backwards</span></label>
   </fieldset>
   <div class="row">
-    <button id="create" class="main" disabled>Play with friends</button>
-    <button id="practice" disabled>Practice against bots</button>
+    <button id="create" class="main" disabled hidden>Play with friends</button>
+    <button id="practice" class="main" disabled>Enter the arena</button>
   </div>
   <p id="error" role="alert"></p>
 </main>
-
-<section id="bars" hidden>
-  <div class="bar hp you"><i id="youHp"></i><b id="youHpText"></b></div>
-  <div class="bar hp foe"><i id="foeHp"></i><b id="foeHpText"></b></div>
-  <ul id="youPowers" aria-label="Your powers"></ul>
-  <ul id="foePowers" aria-label="Rival's powers"></ul>
-</section>
-<section id="gauges" hidden>
-  <div class="bar"><i id="stamina"></i><b>Stamina</b></div>
-  <div class="bar"><i id="skill"></i><b id="skillText">Skill</b></div>
-  <div class="bar" id="powerBar" hidden><i id="power"></i><b id="powerText"></b></div>
-</section>
-<section id="cards" hidden>
-  <h2 id="pickTitle" aria-live="polite"></h2>
-  <div class="bar"><i id="pickTime"></i></div>
-  <div id="cardList"></div>
-  <button id="reroll">New cards (R)</button>
-</section>
-<section id="pads" hidden>
-  <button data-pad="guard">Shield</button><button data-pad="roll">Roll</button>
-  <button data-pad="power">Power</button><button data-pad="held" class="main">Strike</button>
-</section>
 
 <section id="wait" class="panel" hidden>
   <h2>Waiting for your rival</h2>

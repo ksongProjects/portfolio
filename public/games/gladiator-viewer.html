@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Gladiator model viewer</title>
+<style>
+  body { margin: 0; overflow: hidden; background: #100c09; color: #f3e8d2; font: 15px/1.45 system-ui, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  form { position: fixed; top: 0; left: 0; bottom: 0; width: 290px; overflow: auto; padding: 18px; box-sizing: border-box; display: grid; gap: 12px; align-content: start; background: #100c09e6; }
+  h1 { margin: 0; font-size: 1.2rem; }
+  label { display: grid; gap: 4px; }
+  label.line { grid-template-columns: auto 1fr; align-items: center; gap: 8px; }
+  select, input[type=number], button { font: inherit; padding: 6px 8px; color: inherit; background: #2b2018; border: 1px solid #5a432a; }
+  p { margin: 0; color: #c0ae90; }
+  #report { white-space: pre-line; color: #f0c25a; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<form onsubmit="return false">
+  <h1>Gladiator models</h1>
+  <p>Left the built-in shape, right the model. Drag to turn, wheel to zoom. Drop a .glb file anywhere to try it in this slot.</p>
+  <label>Slot <select id="slot"></select></label>
+  <label>Pose or attack <select id="act"></select></label>
+  <label>Moment <input id="phase" type="range" min="0" max="4" step="0.01" value="0"></label>
+  <p>0 to 1 is the wind-up. The blow lands at 2. After that he recovers until 4.</p>
+  <label class="line"><input id="play" type="checkbox" checked> Play</label>
+  <label class="line"><input id="hits" type="checkbox"> Show where blows land. Gold is the weak spot</label>
+  <label>Scale <input id="scale" type="number" step="any" value="1"></label>
+  <label>Floor, for the light <input id="floor" type="number" min="1" value="1"></label>
+  <p id="report" role="status"></p>
+</form>
+<script type="module" src="./gladiator/viewer.js"></script>
+</body>
+</html>

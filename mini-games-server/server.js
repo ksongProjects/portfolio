@@ -2,13 +2,13 @@ import { randomBytes, randomInt } from 'node:crypto';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { createMiniBot } from '../public/games/shared/bot.js';
-import { createGladiatorBot } from '../public/games/shared/gladiator-bot.js';
-import { Fight } from '../public/games/shared/gladiator.js';
-import { ArcadeRoom } from './arcade-room.js';
-import { KartRoom } from './kart-room.js';
-import { MODES, Match } from '../public/games/shared/match.js';
+import { createBot } from '../public/games/shared/bot.js';
+import { Match } from '../public/games/shared/match.js';
 import { DT } from '../public/games/shared/sim.js';
+import { ArcadeRoom } from './arcade-room.js';
+import { Climbs } from './climbs.js';
+import { KartRoom } from './kart-room.js';
+import { createBoard } from './leaderboard.js';
 
 const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no look-alikes
 const MAX_ROOMS = 100;
@@ -19,10 +19,10 @@ const MAX_WAITING_BYTES = 64 * 1024; // a slow connection skips snapshots instea
 // Rooms for up to eight. `kart` opens one and `kartJoin` enters it.
 const PARTIES = { kart: { Room: KartRoom, word: 'race' }, arcade: { Room: ArcadeRoom, word: 'game' } };
 const isParty = (room) => Object.values(PARTIES).some(({ Room }) => room instanceof Room);
-const newMatch = (mode) => (mode === 'gladiator' ? new Fight() : new Match(mode));
 
-export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000, allowedOrigins = [], pingMs = 10_000 } = {}) {
+export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000, allowedOrigins = [], pingMs = 10_000, board = createBoard(), climbKeepMs } = {}) {
   const rooms = new Map();
+  const climbs = new Climbs({ board, send, keepMs: climbKeepMs });
 
   const perIp = new Map();
 
@@ -80,6 +80,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
 
   function onMessage(ws, msg) {
     if (ws.party) { ws.party.onMessage(ws, msg); return; }
+    if (climbs.onMessage(ws, msg)) return;
     const name = String(msg.t).replace(/Join$/, '');
     if (Object.hasOwn(PARTIES, name) && !ws.room) {
       const { Room, word } = PARTIES[name];
@@ -94,16 +95,16 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
       rooms.set(room.code, room);
       room.join(ws, msg);
     } else if (msg.t === 'create' && !ws.room) {
-      if (msg.mode !== 'gladiator' && !MODES.includes(msg.mode)) return;
+      if (msg.mode !== 'recoil') return;
       if (rooms.size >= MAX_ROOMS) { send(ws, { t: 'error', message: 'The server is full. Try again in a minute.' }); return; }
       const room = {
-        code: newCode(), mode: msg.mode, seats: [newSeat(), newSeat()], match: null,
+        code: newCode(), seats: [newSeat(), newSeat()], match: null,
         again: [false, false], hold: 0, ticks: 0,
       };
       rooms.set(room.code, room);
       if (msg.bot === true) {
-        room.seats[1].bot = room.mode === 'gladiator' ? createGladiatorBot() : createMiniBot();
-        room.match = newMatch(room.mode);
+        room.seats[1].bot = createBot();
+        room.match = new Match();
       }
       sit(ws, room, 0);
     } else if (msg.t === 'join' && !ws.room) {
@@ -113,19 +114,15 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
       if (seat < 0) seat = room.seats.findIndex((s) => !s.bot && !s.taken);
       if (seat < 0) { send(ws, { t: 'error', message: 'This match already has two players.' }); return; }
       sit(ws, room, seat);
-      if (!room.match && room.seats.every((s) => s.taken)) room.match = newMatch(room.mode);
+      if (!room.match && room.seats.every((s) => s.taken)) room.match = new Match();
     } else if (msg.t === 'input' && ws.room?.match) {
       const input = readInput(msg);
       if (input) ws.room.match.setInput(ws.seat, input);
-    } else if (msg.t === 'pick' && Number.isInteger(msg.index)) {
-      ws.room?.match?.pick?.(ws.seat, msg.index);
-    } else if (msg.t === 'reroll') {
-      ws.room?.match?.reroll?.(ws.seat);
     } else if (msg.t === 'again' && ws.room?.match?.phase === 'matchEnd') {
       const { room } = ws;
       room.again[ws.seat] = true;
       if (room.seats.every((s, i) => s.bot || (s.ws && room.again[i]))) {
-        room.match = newMatch(room.mode);
+        room.match = new Match();
         room.again = [false, false];
       }
     }
@@ -140,17 +137,18 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
     ws.seat = index;
     if (old && old !== ws) old.close(4000, 'Opened in another window');
     if (returning && room.match) room.hold = Math.round(1.5 / DT); // time to get ready again
-    send(ws, { t: 'room', code: room.code, seat: index, token: seat.token, mode: room.mode, bot: !!room.seats[1].bot });
+    send(ws, { t: 'room', code: room.code, seat: index, token: seat.token, bot: !!room.seats[1].bot });
   }
 
   function onClose(ws) {
+    climbs.leave(ws);
     if (ws.party) { ws.party.leave(ws); return; }
     const seat = ws.room?.seats[ws.seat];
     if (!seat || seat.ws !== ws) return;
     seat.ws = null;
     seat.leftAt = Date.now();
     ws.room.again[ws.seat] = false;
-    ws.room.match?.setInput(ws.seat, { aim: 0, held: false, mx: 0, my: 0 });
+    ws.room.match?.setInput(ws.seat, { aim: 0, held: false });
   }
 
   function tickRoom(room, now) {
@@ -169,7 +167,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
       if (room.hold > 0) room.hold -= 1;
       else {
         seats.forEach((s, i) => {
-          s.bot?.(match, i);
+          if (s.bot && match.phase === 'play') match.setInput(i, s.bot(match.world, i));
         });
         match.tick();
       }
@@ -181,7 +179,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
       t: 'state', ...match.snapshot(), hold: room.hold > 0, again: room.again, away,
       awayLeft: away < 0 ? 0 : Math.max(0, Math.ceil((graceMs - (now - seats[away].leftAt)) / 1000)),
     };
-    seats.forEach((s, i) => { if (s.ws) send(s.ws, { ...state, ...match.privateFor?.(i) }, true); });
+    seats.forEach((s) => { if (s.ws) send(s.ws, state, true); });
   }
 
   let last = performance.now();
@@ -195,6 +193,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
       for (const room of rooms.values()) tickRoom(room, Date.now());
     }
   }, 5);
+  const sweep = setInterval(() => climbs.sweep(), 5000);
 
   function newCode() {
     let code;
@@ -208,8 +207,9 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
     server.listen(port, host, () => resolve({
       port: server.address().port,
       rooms,
+      climbs,
       close: () => new Promise((done) => {
-        for (const timer of [loop, resetCounts, pings]) clearInterval(timer);
+        for (const timer of [loop, sweep, resetCounts, pings]) clearInterval(timer);
         for (const ws of wss.clients) ws.terminate();
         wss.close();
         server.close(done);
@@ -227,16 +227,15 @@ function send(ws, msg, canSkip = false) {
 }
 
 /** Never trust the browser: keep only sane numbers. */
-export function readInput({ aim, held, mx, my, guard, roll, power }) {
-  if (![aim, mx, my].every(Number.isFinite)) return null;
-  const clamp = (n) => Math.max(-1, Math.min(1, n));
-  return { aim: aim % (2 * Math.PI), held: held === true, mx: clamp(mx), my: clamp(my), guard: guard === true, roll: roll === true, power: power === true };
+export function readInput({ aim, held }) {
+  return Number.isFinite(aim) ? { aim: aim % (2 * Math.PI), held: held === true } : null;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { port } = await startServer({
     port: Number(process.env.PORT ?? 4600),
     host: process.env.HOST ?? '127.0.0.1',
+    board: createBoard(process.env.DATABASE_URL),
     allowedOrigins: (process.env.ALLOWED_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean),
   });
   console.log(`Mini games server is running on port ${port}`);

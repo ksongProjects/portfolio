@@ -39,7 +39,7 @@ const isRoom = (m) => m.t === 'room';
 const isState = (m) => m.t === 'state';
 
 test('two players join by code, a third is refused', async () => {
-  const a = await client({ t: 'create', mode: 'all' });
+  const a = await client({ t: 'create', mode: 'recoil' });
   const { code } = await a.until(isRoom);
   const b = await client({ t: 'join', code });
   assert.equal((await b.until(isRoom)).seat, 1);
@@ -51,7 +51,7 @@ test('two players join by code, a third is refused', async () => {
 });
 
 test('a player who returns in time keeps the seat; one who does not loses', async () => {
-  const a = await client({ t: 'create', mode: 'sumo' });
+  const a = await client({ t: 'create', mode: 'recoil' });
   const { code } = await a.until(isRoom);
   const b = await client({ t: 'join', code });
   const { token } = await b.until(isRoom);
@@ -74,32 +74,14 @@ test('bad messages do not hurt the server', async () => {
   for (const text of ['nope', 'null', '[]', '{"t":"input","aim":"x"}', '{"t":"create","mode":"zzz"}']) a.ws.send(text);
   await a.until(isState);
   a.ws.close();
-  assert.equal(readInput({ aim: NaN, mx: 0, my: 0 }), null);
-  assert.equal(readInput({ aim: 0, held: true, mx: 99, my: 0 }).mx, 1);
+  assert.equal(readInput({ aim: NaN, held: true }), null);
+  assert.deepEqual(readInput({ aim: 0, held: 'yes', extra: 1 }), { aim: 0, held: false });
 });
 
 test('only the health check is served', async () => {
   const get = async (path) => (await fetch(`http://127.0.0.1:${server.port}${path}`)).status;
   assert.equal(await get('/health'), 200);
   assert.equal(await get('/server.js'), 404);
-});
-
-test('gladiator: each player sees only their own cards', async () => {
-  const a = await client({ t: 'create', mode: 'gladiator' });
-  const { code } = await a.until(isRoom);
-  const b = await client({ t: 'join', code });
-  await b.until(isState);
-  const fight = server.rooms.get(code).match;
-  fight.startPick();
-  const seen = await a.until((m) => m.phase === 'pick');
-  assert.deepEqual(seen.cards, fight.offers[0]);
-  assert.equal(seen.offers, undefined);
-  a.ws.send('{"t":"pick","index":1}');
-  assert.equal((await a.until((m) => m.choice)).choice, fight.offers[0][1].id);
-  assert.equal((await b.until((m) => m.picked?.[0])).choice, null);
-  b.ws.send('{"t":"pick","index":0}');
-  assert.equal((await b.until((m) => m.phase === 'reveal')).reveal.length, 2);
-  [a, b].forEach((x) => x.ws.close());
 });
 
 const refusal = (port, options) => new Promise((ok) => {
@@ -134,7 +116,7 @@ test('one address cannot take every connection', async () => {
 });
 
 test('a flood of messages ends the connection', async () => {
-  const x = await client({ t: 'create', mode: 'sumo' });
+  const x = await client({ t: 'create', mode: 'recoil' });
   const closed = new Promise((ok) => { x.ws.on('close', ok); });
   for (let i = 0; i < 700; i += 1) x.ws.send('{}');
   await closed;

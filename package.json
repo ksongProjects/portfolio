@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "games:three": "node scripts/bundle-three.mjs",
+    "games:assets": "node scripts/check-gladiator-assets.mjs",
     "db:push": "supabase db push",
     "sky:sync": "node --env-file=.env --import tsx src/server/sky/sync-cli.ts",
     "sky:sync-images": "node --env-file=.env --import tsx src/server/sky/sync-images-cli.ts",

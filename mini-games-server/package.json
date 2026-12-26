@@ -11,6 +11,7 @@
     "node": ">=22"
   },
   "dependencies": {
+    "postgres": "^3.4.11",
     "ws": "^8.23.4"
   }
 }

@@ -20,6 +20,7 @@ export function MiniGamesFrame() {
       className="mini-games__frame"
       src="/games/index.html"
       title="Mini games"
+      allowFullScreen
     />
   )
 }

@@ -1,0 +1,588 @@
+import { KIND_COLOR } from './gladiator/effects.js';
+import { loadModel, readManifest } from './gladiator/models.js';
+import { Online } from './gladiator/online.js';
+import { createScene } from './gladiator/scene.js';
+import { mood, play, setVolume, sleep, wake } from './gladiator/sound.js';
+import { Climb } from './shared/gladiator/climb.js';
+import { BOONS, FOES, HERO, RARITY, REWARDS, SKILLS, STATUS, TRAITS, WEAPONS } from './shared/gladiator/data.js';
+import { BUTTON, DT } from './shared/gladiator/fight.js';
+import { makeFrame } from './shared/gladiator/log.js';
+
+// The site shows this page in a frame at /mini-games.
+const page = window.parent;
+if (page === window) location.replace('/mini-games');
+
+const $ = (id) => document.getElementById(id);
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const touch = matchMedia('(pointer: coarse)').matches;
+const view = $('view');
+const over = $('over').getContext('2d');
+const store = (key, value) => { try { if (value === undefined) return localStorage.getItem(key); localStorage.setItem(key, value); } catch { /* storage may be off */ } return null; };
+const setting = (key, usual) => { const v = Number(store(`gladiator:${key}`) ?? NaN); return Number.isFinite(v) ? v : usual; };
+const settings = { sense: setting('sense', 1), volume: setting('volume', 0.7), third: setting('third', 0) === 1 };
+const make = (tag, text = '', className = '') => { const el = document.createElement(tag); el.textContent = text; el.className = className; return el; };
+const clock = (ticks) => { const s = Math.floor(ticks * DT); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+const KEYS = touch
+  ? [['Left side', 'Drag to walk'], ['Right side', 'Drag to look'], ['Attack', 'Tap for a light blow, hold for a heavy one'], ['Guard', 'Tap just before a blow lands to parry, hold to block'], ['Dodge', 'Roll through any blow'], ['Skill', 'Costs focus, which parries and weak spots give']]
+  : [['Mouse', 'Look and aim'], ['W A S D', 'Walk'], ['Left button', 'Light blow. Hold and let go for a heavy one'], ['Right button', 'Press just before a blow lands to parry. Hold to block'], ['Space', 'Dodge through any blow'], ['E', 'Skill. It costs focus, which parries and weak spots give'], ['V', 'First or third person'], ['Esc', 'Pause']];
+for (const id of ['keys', 'pauseKeys']) $(id).replaceChildren(...KEYS.flatMap(([k, text]) => [make('dt', k), make('dd', text)]));
+
+let climb = null;
+let place = 'title'; // title, fight, menu or shop
+let paused = false;
+let busy = false; // waiting for the server
+let ranked = false;
+let look = { yaw: 0, pitch: 0 };
+let spare = 0; // time not yet played
+let freeze = 0; // a short stop when steel meets steel
+let result = null;
+let shownAt = 0;
+let floats = [];
+
+// ---------- screens ----------
+
+function show(id) {
+  for (const s of ['title', 'choice', 'pause', 'end', 'notice']) $(s).hidden = s !== id;
+  $('hud').hidden = id !== null;
+  $('touch').hidden = !touch || id !== null;
+  if (id && document.pointerLockElement) document.exitPointerLock();
+}
+
+let scene;
+await readManifest();
+try {
+  scene = createScene(view, { calm, light: touch });
+} catch (error) {
+  console.error(error);
+  $('noticeText').textContent = 'This browser cannot show 3D graphics.';
+  $('back').hidden = false;
+}
+document.querySelectorAll('.leave').forEach((b) => { b.onclick = () => { online?.stop(); location.replace('./index.html'); }; });
+
+const online = new Online({
+  lost(why) {
+    ranked = false;
+    result = null;
+    call(why === 'gone' ? 'The server lost this climb. It no longer counts' : 'This climb no longer counts', '#ff9c86', 3);
+    if (climb?.phase === 'dead') $('endNote').textContent = 'This climb could not be checked, so it is not on the leaderboard.';
+  },
+  top: fillTop,
+  ended(cleared) { result = cleared; if (climb?.phase === 'dead') { $('endNote').textContent = cleared ? 'Checked by the server and saved.' : ''; online.askTop(); } },
+});
+
+function fillTop(list) {
+  const rows = !list ? [make('li', 'The leaderboard cannot be reached right now.', 'empty')]
+    : !list.length ? [make('li', 'Nobody has cleared a floor yet.', 'empty')]
+      : list.map((c) => {
+        const li = make('li', '', c.mine ? 'mine' : '');
+        li.append(make('span', `${c.place}.`), make('b', c.name), make('span', `Floor ${c.floor}`), make('span', clock(c.ticks)));
+        li.title = WEAPONS[c.weapon]?.name ?? '';
+        return li;
+      });
+  for (const id of ['topList', 'endList']) $(id).replaceChildren(...rows.map((r) => r.cloneNode(true)));
+}
+
+function toTitle() {
+  climb = null;
+  place = 'title';
+  scene.clearFoes();
+  scene.setFloor(1);
+  $('name').value = store('gladiator:name') ?? '';
+  $('titleNote').textContent = '';
+  show('title');
+  fillTopWaiting();
+  online.askTop();
+}
+const fillTopWaiting = () => { for (const id of ['topList', 'endList']) $(id).replaceChildren(make('li', 'Loading…', 'empty')); };
+
+async function begin() {
+  if (busy) return;
+  busy = true;
+  wake();
+  setVolume(settings.volume);
+  const name = $('name').value.trim();
+  store('gladiator:name', name);
+  $('titleNote').textContent = 'Opening the gates…';
+  const answer = await online.start(name);
+  busy = false;
+  ({ ranked } = answer);
+  result = null;
+  climb = new Climb(answer.seed);
+  scene.setFloor(1);
+  const note = ranked ? '' : { version: 'A new version is out, so this climb does not count. Reload the page to play for the leaderboard.', full: 'The server is full, so this climb does not count.' }[answer.why] ?? 'The server cannot be reached, so this climb does not count.';
+  menu(note);
+}
+$('start').onclick = begin;
+$('again').onclick = begin;
+$('name').onkeydown = (e) => { if (e.key === 'Enter') begin(); };
+
+// ---------- choices between fights ----------
+
+const foeLine = (e) => `${e.name}${FOES[e.id].boss ? '' : `, ${FOES[e.id].name}`}`;
+const speedWord = (w) => { const s = w.light.wind + w.light.recover; return s < 0.3 ? 'very fast' : s < 0.42 ? 'fast' : s < 0.52 ? 'steady' : 'slow'; };
+const TITLES = {
+  arm: ['Choose your weapon', 'You will find better ones on the way up.'], boon: ['The gods look down', 'Choose one boon. It lasts for this climb.'],
+  armoury: ['The armoury', 'Take a weapon or sharpen yours. Sharpening carries over to a new weapon.'], trainer: ['An old master', 'He can teach you one skill. You can only know one at a time.'],
+  shop: ['The merchant', 'Everything has a price.'], gates: ['Choose a stair', 'You can see who waits, and what they guard.'],
+};
+
+const armed = (w) => `${WEAPONS[w.id].name}${w.level ? ` +${w.level}` : ''}`;
+/** Name, class, small lines and what it costs. */
+function describe(card) {
+  const { hero } = climb;
+  if (card.type === 'weapon') {
+    const w = WEAPONS[card.id];
+    const status = w.status ? ` ${STATUS[w.status[0]].name}: ${STATUS[w.status[0]].text.toLowerCase()}.` : '';
+    return [w.name, '', `${w.text}${status}`, `Damage ${w.light.dmg} light, ${w.heavy.dmg} heavy. Reach ${w.reach} m, ${speedWord(w)}, ${w.shield ? 'with shield' : 'two hands'}.`];
+  }
+  if (card.type === 'sharpen') return [`Sharpen your ${WEAPONS[hero.weapon.id].name}`, '', '15% more damage with this and every later weapon.', hero.weapon.level ? `Now +${hero.weapon.level}` : 'Not sharpened yet'];
+  if (card.type === 'skill') return [SKILLS[card.id].name, '', SKILLS[card.id].text, `Costs ${SKILLS[card.id].cost} focus`];
+  if (card.type === 'keep') return [`Keep ${SKILLS[hero.skill].name}`, '', SKILLS[hero.skill].text, 'No change'];
+  if (card.type === 'bread') return ['Bread and wine', '', 'Heals 35% of your health.', `You have ${Math.ceil(hero.hp)} of ${climb.stats.maxHp}`];
+  if (card.type === 'mercy') return ["The king's mercy", 'legendary', 'Once, when you would fall, you rise with 40% of your health.', 'Used up when it saves you'];
+  const owned = hero.boons[card.id];
+  return [BOONS[card.id].name, ['', 'rare', 'legendary'][card.rarity], BOONS[card.id].text(RARITY[card.rarity].n), `${RARITY[card.rarity].name}${owned ? `. You have ${BOONS[card.id].text(owned).toLowerCase()}` : ''}`];
+}
+
+function gateCard(gate) {
+  const el = make('button', '', `card ${gate.elite || gate.boss ? 'danger' : ''}`);
+  el.append(make('b', REWARDS[gate.reward].name), make('span', REWARDS[gate.reward].text));
+  if (gate.boss) el.append(make('em', 'A master of the tower. Beat him for a strong boon and double gold.', 'warn'));
+  if (gate.elite) el.append(make('em', 'Hard fight. Adds a boon and more gold.', 'warn'));
+  const list = make('ul');
+  for (const e of gate.foes) {
+    const li = make('li');
+    li.append(make('strong', foeLine(e)), make('span', FOES[e.id].style));
+    if (e.traits.length) li.append(make('span', e.traits.map((t) => `${TRAITS[t].name[4].toUpperCase()}${TRAITS[t].name.slice(5)}: ${TRAITS[t].text.toLowerCase()}`).join('. ')));
+    list.append(li);
+  }
+  el.append(list);
+  return el;
+}
+
+function news() {
+  const n = climb.news;
+  if (!n) return '';
+  climb.news = null;
+  return [`+${n.gold} gold`, n.healed ? `+${n.healed} health` : '', n.untouched ? 'Not a scratch: bonus gold' : ''].filter(Boolean).join('. ');
+}
+
+let lastNews = '';
+function menu(note = '') {
+  const { phase } = climb;
+  if (phase === 'fight') { startFight(); return; }
+  if (phase === 'dead') { finish(); return; }
+  place = phase === 'shop' ? 'shop' : 'menu';
+  scene.clearFoes();
+  scene.setFloor(climb.floor);
+  const [title, text] = TITLES[phase];
+  lastNews = news() || lastNews;
+  $('choiceTitle').textContent = phase === 'gates' ? `${title} to floor ${climb.floor}` : title;
+  $('choiceText').textContent = [note, lastNews, text].filter(Boolean).join('\n');
+  $('purse').textContent = phase === 'arm' ? '' : `${climb.hero.gold} gold, ${Math.ceil(climb.hero.hp)} of ${climb.stats.maxHp} health`;
+  $('leaveShop').hidden = phase !== 'shop';
+  $('choice').className = phase === 'shop' ? 'shop' : '';
+  $('cards').replaceChildren(...climb.cards.map((card, i) => {
+    let el;
+    if (card.type === 'gate') el = gateCard(card);
+    else {
+      const [name, look2, body, foot] = describe(card);
+      el = make('button', '', `card ${look2}`);
+      el.append(make('b', name), make('span', body), make('em', card.price === undefined ? foot : card.sold ? 'Sold' : `${card.price} gold. ${foot}`));
+      if (card.price !== undefined) el.disabled = card.sold || card.price > climb.hero.gold;
+      if (card.sold) el.classList.add('sold');
+    }
+    el.append(make('kbd', `${i + 1}`));
+    el.onclick = () => choose('pick', i);
+    return el;
+  }));
+  if (phase === 'gates') climb.cards.flatMap((g) => g.foes).forEach((e) => loadModel(FOES[e.id].beast ? 'lion' : `foe.${e.id}`));
+  shownAt = performance.now();
+  show('choice');
+}
+
+function choose(kind, index) {
+  // People still click to fight when a menu opens, so ignore the first moment.
+  if (!climb || $('choice').hidden || performance.now() - shownAt < 350) return;
+  const { sum, phase } = climb;
+  if (!climb.choose(kind, index)) { play({ k: 'noFocus' }); return; }
+  online.choice(kind === 'leave' ? ['leave'] : [kind, index], sum);
+  play({ k: phase === 'shop' && kind === 'pick' ? 'coin' : 'click' });
+  if (phase !== 'shop' || kind === 'leave') lastNews = '';
+  menu();
+}
+$('leaveShop').onclick = () => choose('leave');
+
+function startFight() {
+  const { fight, gate, floor } = climb;
+  place = 'fight';
+  look = { yaw: 0, pitch: 0 };
+  spare = 0;
+  floats = [];
+  shownFoe = null;
+  paused = false;
+  scene.setFloor(floor);
+  scene.enterFight(fight);
+  $('introFloor').textContent = `Floor ${floor}`;
+  $('introFoes').textContent = gate.foes.map((e) => `${foeLine(e)}${e.traits.length ? ` ${e.traits.map((t) => TRAITS[t].name).join(', ')}` : ''}`).join('\n') + (gate.foes.length === 1 ? `\n${FOES[gate.foes[0].id].style}` : '');
+  $('intro').hidden = true;
+  void $('intro').offsetWidth; // starts the animation again
+  $('intro').hidden = false;
+  clearTimeout(startFight.timer);
+  startFight.timer = setTimeout(() => { $('intro').hidden = true; }, 2800);
+  play({ k: 'drum' });
+  setTimeout(() => play({ k: 'drum' }), 420);
+  show(null);
+  clearInput();
+  if (!touch) grab();
+}
+
+function finish() {
+  const { gate, cleared, floor, hero, ticks } = climb;
+  $('endTitle').textContent = `You fell on floor ${floor}`;
+  $('endText').textContent = cleared ? 'The king turns his thumb down. The tower goes on above you, and still nobody has seen its top.' : 'The king turns his thumb down before you have climbed a single stair.';
+  const facts = [
+    ['Floors cleared', cleared], ['Beaten by', gate.foes.map(foeLine).join(' and ')], ['Time fighting', clock(ticks)],
+    ['Weapon', armed(hero.weapon)], ['Boons', Object.keys(hero.boons).map((id) => BOONS[id].name).join(', ') || 'None'],
+  ];
+  $('endFacts').replaceChildren(...facts.flatMap(([k, v]) => [make('dt', k), make('dd', String(v))]));
+  $('endNote').textContent = !ranked ? 'This climb was not ranked.' : result === null ? 'The server is checking your climb…' : cleared ? 'Checked by the server and saved.' : '';
+  online.flush();
+  fillTopWaiting();
+  place = 'menu';
+  scene.clearFoes();
+  show('end');
+  if (!ranked || result !== null) online.askTop();
+}
+
+// ---------- pause and settings ----------
+
+function pause() {
+  if (place !== 'fight' || paused || !climb || climb.phase !== 'fight') return;
+  paused = true;
+  clearInput();
+  sleep();
+  const { hero, stats } = climb;
+  const lines = [
+    [armed(hero.weapon), WEAPONS[hero.weapon.id].text], [SKILLS[hero.skill].name, SKILLS[hero.skill].text],
+    ...Object.entries(hero.boons).map(([id, n]) => [BOONS[id].name, BOONS[id].text(n)]), ...(hero.mercy ? [["The king's mercy", 'You will rise once']] : []),
+    ['Parry window', `${Math.round(stats.parry * 1000)} ms`],
+  ];
+  $('build').replaceChildren(...lines.map(([k, v]) => { const li = make('li'); li.append(make('b', `${k}: `), v); return li; }));
+  show('pause');
+}
+function resume() {
+  paused = false;
+  wake();
+  show(null);
+  if (!touch) grab();
+}
+$('resume').onclick = resume;
+$('giveUp').onclick = () => { online.stop(); paused = false; wake(); toTitle(); };
+$('sense').value = settings.sense;
+$('sense').oninput = (e) => { settings.sense = Number(e.target.value); store('gladiator:sense', settings.sense); };
+$('volume').value = settings.volume;
+$('volume').oninput = (e) => { settings.volume = Number(e.target.value); store('gladiator:volume', settings.volume); setVolume(settings.volume); };
+function turnView() {
+  settings.third = !settings.third;
+  store('gladiator:third', settings.third ? 1 : 0);
+  nameView();
+}
+const nameView = () => { $('viewButton').textContent = settings.third ? 'Switch to first person' : 'Switch to third person'; };
+$('viewButton').onclick = turnView;
+nameView();
+
+for (const b of document.querySelectorAll('.full')) {
+  b.hidden = !document.fullscreenEnabled;
+  b.onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); };
+}
+addEventListener('fullscreenchange', () => document.querySelectorAll('.full').forEach((b) => { b.textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; }));
+
+// ---------- input ----------
+
+const keys = new Set();
+const held = { attack: false, guard: false, dodge: false, skill: false };
+const tapped = new Set(); // pressed since the last tick, so a very quick click still counts
+const MOVES = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
+const ACTS = { Space: 'dodge', KeyE: 'skill', KeyQ: 'skill', ShiftLeft: 'dodge', KeyF: 'guard' };
+let stick = null;
+let finger = null;
+let loose = false; // no mouse capture
+const fighting = () => place === 'fight' && !paused;
+
+function press(name, down) {
+  if (down && !held[name]) tapped.add(name);
+  held[name] = down;
+}
+function clearInput() {
+  keys.clear();
+  tapped.clear();
+  for (const k of Object.keys(held)) held[k] = false;
+  stick = finger = null;
+}
+
+async function grab() {
+  window.focus();
+  // Some browsers refuse. Then the mouse still turns you while it moves over the arena, and the next click tries again.
+  try { await view.requestPointerLock(); loose = false; } catch { loose = true; }
+}
+
+const aiming = () => fighting() && (loose || !!document.pointerLockElement);
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && fighting() && climb?.fight.over === null) pause(); });
+
+addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' && fighting()) { pause(); return; }
+  if (!$('choice').hidden) {
+    const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+    if (n && !e.repeat) $('cards').children[n[1] - 1]?.click();
+    return;
+  }
+  if (!fighting() || e.repeat) { if (fighting() && (MOVES[e.code] || ACTS[e.code])) e.preventDefault(); return; }
+  if (MOVES[e.code]) keys.add(e.code);
+  else if (ACTS[e.code]) press(ACTS[e.code], true);
+  else if (e.code === 'KeyV') turnView();
+  else return;
+  e.preventDefault();
+});
+addEventListener('keyup', (e) => { keys.delete(e.code); if (ACTS[e.code]) press(ACTS[e.code], false); });
+addEventListener('blur', () => { clearInput(); if (!touch) pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+addEventListener('contextmenu', (e) => e.preventDefault());
+const BUTTONS = ['attack', null, 'guard'];
+view.addEventListener('pointerdown', (e) => {
+  if (!fighting()) return;
+  wake();
+  if (e.pointerType === 'mouse') {
+    if (!document.pointerLockElement) grab();
+    if (BUTTONS[e.button]) press(BUTTONS[e.button], true);
+  } else if (e.clientX < innerWidth * 0.42 && !stick) {
+    stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
+  } else finger ??= { id: e.pointerId, x: e.clientX, y: e.clientY };
+});
+// With one mouse button down, a second one only shows up as a mouse event.
+addEventListener('mousedown', (e) => { if (aiming() && BUTTONS[e.button]) press(BUTTONS[e.button], true); });
+addEventListener('mouseup', (e) => { if (BUTTONS[e.button]) press(BUTTONS[e.button], false); });
+addEventListener('mousemove', (e) => { if (aiming()) turn(e.movementX * 0.0021 * settings.sense, e.movementY * 0.0021 * settings.sense); });
+addEventListener('pointermove', (e) => {
+  if (stick?.id === e.pointerId) { stick.dx = (e.clientX - stick.x) / 48; stick.dy = (e.clientY - stick.y) / 48; }
+  if (finger?.id === e.pointerId) { turn((e.clientX - finger.x) * 0.0062 * settings.sense, (e.clientY - finger.y) * 0.005 * settings.sense); finger.x = e.clientX; finger.y = e.clientY; }
+});
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => { if (stick?.id === e.pointerId) stick = null; if (finger?.id === e.pointerId) finger = null; });
+function turn(dx, dy) {
+  if (Math.abs(dx) > 1.2 || Math.abs(dy) > 1.2) return; // some browsers report wild jumps
+  look.yaw -= dx;
+  look.pitch = Math.max(-1.25, Math.min(1.1, look.pitch - dy));
+}
+for (const b of document.querySelectorAll('#touch [data-key]')) {
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); wake(); press(b.dataset.key, true); });
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(type, () => press(b.dataset.key, false));
+}
+$('touchPause').onclick = pause;
+
+function readInput() {
+  let right = 0;
+  let forward = 0;
+  for (const code of keys) { right += MOVES[code][0]; forward += MOVES[code][1]; }
+  if (stick) { right = stick.dx; forward = -stick.dy; }
+  let buttons = 0;
+  for (const [name, bit] of Object.entries(BUTTON)) if (held[name] || tapped.has(name)) buttons |= bit;
+  tapped.clear();
+  return makeFrame({ ...look, right, forward, buttons });
+}
+
+/** On a phone the camera helps: it turns slowly to whoever is nearest while you do not turn it yourself. */
+function helpAim(dt) {
+  const { me, foes } = climb.fight;
+  const near = foes.filter((e) => e.alive).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
+  if (!near || finger) return;
+  const d = Math.atan2(-(near.x - me.x), -(near.z - me.z)) - look.yaw;
+  look.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-dt * 5));
+}
+
+// ---------- what you read during a fight ----------
+
+// The text, what proves that you know it, and when it fits.
+const TIPS = [
+  ['A shrinking ring means a blow is coming. Guard just as it closes to parry.', (e) => e.k === 'parry'],
+  ['Aim at the golden diamond. It marks the weak spot.', (e) => e.k === 'hit' && e.weak],
+  ['Parries, weak spots and heavy blows fill the yellow stagger bar. Fill it to bring him to his knees.', (e) => e.k === 'broken'],
+  ['He is open! Hold attack for a heavy blow to execute him.', (e) => e.execute, (f) => f.foes.some((e) => e.act === 'broken')],
+  [`Your skill is ready. ${touch ? 'Tap Skill' : 'Press E'} to use it.`, (e) => e.k === 'skill', (f) => f.hero.focus >= SKILLS[f.hero.skill].cost],
+  ['A golden square breaks a block, but you can parry it.', (e) => e.k === 'evade' || e.k === 'parry', (f) => f.foes.some((e) => e.act === 'wind' && e.move.kind === 'gold')],
+  ['A red cross can only be dodged.', (e) => e.k === 'evade', (f) => f.foes.some((e) => e.act === 'wind' && e.move.kind === 'red')],
+];
+let learned = setting('tips', 0); // one bit for each tip
+let tip = -1;
+let tipAt = -9;
+let shownFoe = null;
+let shownFoeUntil = 0;
+
+
+function call(text, color = '#fff2d8', seconds = 1) {
+  const el = $('call');
+  el.textContent = text;
+  el.style.color = color;
+  el.getAnimations().forEach((a) => a.cancel());
+  el.animate([{ opacity: 0, scale: calm ? 1 : 1.25 }, { opacity: 1, scale: 1, offset: 0.12 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: seconds * 1000 });
+
+}
+
+function onEvent(e, fight) {
+  scene.event(e, fight);
+  play(e);
+  const foe = fight.foes[e.id];
+  if (e.k === 'hit') {
+    shownFoe = foe;
+    shownFoeUntil = fight.time + 4;
+    floats.push({ x: e.x, y: e.y + 0.25, z: e.z, text: String(e.n), size: e.execute ? 44 : e.weak ? 32 : e.status ? 17 : e.heavy ? 28 : 22, color: { bleed: '#ff7466', poison: '#a7e36c', burn: '#ffab52' }[e.status] ?? (e.weak ? '#ffd27a' : '#ffffff'), at: performance.now(), side: Math.random() - 0.5 });
+    if (e.execute) { freeze = 0.13; call('Executed', '#ff9c86'); } else if (!e.status) freeze = Math.max(freeze, e.heavy ? 0.06 : e.weak ? 0.04 : 0.02);
+  }
+  if (e.k === 'parry') { freeze = 0.075; call('Parry', '#ffe2a0', 0.7); }
+  if (e.k === 'broken') { freeze = 0.09; call('Broken! Strike hard', '#ffe2a0', 1.3); }
+  if (e.k === 'evade') call('Dodged', '#cfe2ff', 0.6);
+  if (e.k === 'stop') call('Interrupted', '#cfe2ff', 0.6);
+  if (e.k === 'rage') call(`${foe.name} is enraged`, '#ff9c86', 1.6);
+  if (e.k === 'mercy') call('The king shows mercy. Rise!', '#ffe2a0', 2.4);
+  if (e.k === 'won') call('Victory', '#ffe2a0', 2.4);
+  if (e.k === 'dead') call('You fall', '#ff9c86', 2.2);
+  if (e.k === 'noFocus') call('Not enough focus', '#9cc8f2', 0.7);
+  if (e.k === 'hurt') {
+    if (e.broke) call('Guard broken', '#ff9c86', 0.8);
+    $('wound').animate([{ opacity: Math.min(0.95, 0.35 + e.n / 45) }, { opacity: 0 }], { duration: 480 });
+  }
+  TIPS.forEach((t, i) => { if (!(learned & (1 << i)) && t[1](e)) { learned |= 1 << i; store('gladiator:tips', learned); } });
+}
+
+const width = (id, k) => { $(id).style.transform = `scaleX(${Math.max(0, Math.min(1, k)).toFixed(3)})`; };
+const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
+
+function hud() {
+  const { fight, hero, floor } = climb;
+  const { me, stats, foes } = fight;
+  const skill = SKILLS[hero.skill];
+  width('hp', hero.hp / stats.maxHp);
+  text('hpText', `${Math.ceil(hero.hp)} / ${stats.maxHp}`);
+  width('stamina', me.stamina / HERO.stamina);
+  width('focus', hero.focus / HERO.focus);
+  const ready = hero.focus >= skill.cost;
+  text('skillText', ready ? `${skill.name} ready${touch ? '' : ' (E)'}` : skill.name);
+  $('skillBox').className = ready ? 'ready' : '';
+  width('favour', fight.favour / 100);
+  text('floor', `Floor ${floor}`);
+  text('gold', `${hero.gold} gold${ranked ? '' : ', not ranked'}`);
+  text('status', [me.poison > 0 && 'Poisoned', me.burn > 0 && 'Burning', me.rooted > 0 && 'Caught in a net', me.riposte > 0 && 'Riposte ready'].filter(Boolean).join(', '));
+  // The first tip that fits now and is not yet known. It stays for a moment, so that you can read it.
+  if (tip < 0 || learned & (1 << tip) || fight.time > tipAt + 2.5 || fight.time < tipAt) {
+    tip = TIPS.findIndex((t, i) => !(learned & (1 << i)) && t[2]?.(fight));
+    if (tip < 0) tip = TIPS.findIndex((t, i) => !(learned & (1 << i)) && !t[2]);
+    tipAt = fight.time;
+  }
+  text('tip', tip >= 0 && !fight.over && fight.time > 1.5 ? TIPS[tip][0] : '');
+
+  const alive = foes.filter((e) => e.alive);
+  const f = shownFoe?.alive && fight.time < shownFoeUntil ? shownFoe : alive.find((e) => e.act === 'wind') ?? (shownFoe?.alive ? shownFoe : alive[0]);
+  if (f) shownFoe = f;
+  $('foe').hidden = !f;
+  if (f) {
+    $('foe').className = f.act === 'broken' ? 'broken' : '';
+    text('foeName', `${f.name}${f.def.boss ? '' : `, ${f.def.name}`}`);
+    text('foeTraits', [...f.traits.map((t) => TRAITS[t].name), ...[f.bleed >= 1 && `Bleed ${Math.floor(f.bleed)}`, f.poison > 0 && 'Poison', f.burn > 0 && 'Burn', f.cripple > 0 && 'Crippled', f.blind > 0 && 'Blind'].filter(Boolean)].join(', '));
+    width('foeHp', f.hp / f.maxHp);
+    width('foeStagger', f.act === 'broken' ? 1 - f.t / f.len : f.stagger / f.poise);
+    text('foeWeak', f.act === 'broken' ? 'Open to an execution' : `Weak spot: ${f.weak.label}`);
+  }
+  const charging = me.act === 'charge' ? Math.min(1, me.t / me.len) : 0;
+  // In third person the camera stands beside you, so the dot goes where the weapon will land.
+  const near = 2.3 * Math.cos(look.pitch);
+  const at = settings.third && scene.screenOf(me.x - Math.sin(look.yaw) * near, HERO.eye + Math.sin(look.pitch) * 2.3, me.z - Math.cos(look.yaw) * near);
+  $('aim').style.translate = at ? `${at[0] - innerWidth / 2}px ${at[1] - innerHeight / 2}px` : '';
+  const ring = $('aim').firstElementChild;
+  ring.style.opacity = charging ? 0.4 + charging * 0.6 : 0;
+  ring.style.transform = `scale(${1.7 - charging * 0.9})`;
+}
+
+function overlay(now) {
+  const ratio = Math.min(2, devicePixelRatio);
+  const c = over.canvas;
+  if (c.width !== Math.round(innerWidth * ratio) || c.height !== Math.round(innerHeight * ratio)) { c.width = Math.round(innerWidth * ratio); c.height = Math.round(innerHeight * ratio); }
+  over.setTransform(ratio, 0, 0, ratio, 0, 0);
+  over.clearRect(0, 0, innerWidth, innerHeight);
+  if (place !== 'fight') return;
+  const { me, foes } = climb.fight;
+  over.textAlign = 'center';
+  for (const e of foes) {
+    if (!e.alive) continue;
+    // A blow from outside your view shows at the edge of the screen.
+    const turned = Math.atan2(Math.sin(Math.atan2(-(e.x - me.x), -(e.z - me.z)) - look.yaw), Math.cos(Math.atan2(-(e.x - me.x), -(e.z - me.z)) - look.yaw));
+    if (e.act === 'wind' && Math.abs(turned) > 0.75) {
+      const r = Math.min(innerWidth, innerHeight) * 0.3;
+      over.save();
+      over.translate(innerWidth / 2, innerHeight / 2);
+      over.rotate(-turned);
+      over.fillStyle = KIND_COLOR[e.move.kind];
+      over.beginPath(); over.moveTo(0, -r - 26); over.lineTo(15, -r); over.lineTo(-15, -r); over.fill();
+      over.restore();
+    }
+    if (foes.length < 2) continue;
+    const at = scene.screenOf(e.x, (e.def.beast ? 1.5 : 2.12) * e.size, e.z);
+    if (!at) continue;
+    const w = 64;
+    over.fillStyle = '#0b0806c0'; over.fillRect(at[0] - w / 2 - 1, at[1] - 1, w + 2, 10);
+    over.fillStyle = '#c7362a'; over.fillRect(at[0] - w / 2, at[1], (w * e.hp) / e.maxHp, 5);
+    over.fillStyle = '#f0c25a'; over.fillRect(at[0] - w / 2, at[1] + 6, w * Math.min(1, e.act === 'broken' ? 1 : e.stagger / e.poise), 2);
+  }
+  floats = floats.filter((f) => {
+    const age = (now - f.at) / 850;
+    if (age >= 1) return false;
+    const at = scene.screenOf(f.x, f.y + (calm ? 0 : age * 0.5), f.z);
+    if (!at) return true;
+    over.globalAlpha = Math.min(1, (1 - age) * 2);
+    over.font = `700 ${f.size}px "Palatino Linotype", Georgia, serif`;
+    over.lineWidth = 4;
+    over.strokeStyle = '#1a0f08';
+    over.strokeText(f.text, at[0] + f.side * 50, at[1]);
+    over.fillStyle = f.color;
+    over.fillText(f.text, at[0] + f.side * 50, at[1]);
+    return true;
+  });
+  over.globalAlpha = 1;
+}
+
+// ---------- the clock ----------
+
+let previous = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, Math.max(0, now - previous) / 1000);
+  previous = now;
+  if (place === 'fight' && !paused && climb.phase === 'fight') {
+    if (touch) helpAim(dt);
+    if (freeze > 0) freeze -= dt;
+    else spare += dt;
+    while (spare >= DT && climb.phase === 'fight') {
+      spare -= DT;
+      const { fight } = climb;
+      const input = readInput();
+      climb.step(input);
+      online.frame(input);
+      for (const e of fight.events.splice(0)) onEvent(e, fight);
+      if (freeze > 0) { spare = 0; break; }
+    }
+    if (climb.phase === 'fight') hud();
+    else menu();
+  }
+  online.pump();
+  const fight = place === 'fight' ? climb.fight : null;
+  scene.draw({ fight, alpha: paused ? 1 : Math.min(1, spare / DT), look, third: settings.third, place, favour: 0.35 }, paused ? 0.0001 : dt);
+  overlay(now);
+  mood(paused ? 0 : fight ? (fight.over ? 0.9 : fight.favour / 100) : 0.3);
+  if (stick) { $('stick').hidden = false; $('stick').style.left = `${stick.x}px`; $('stick').style.top = `${stick.y}px`; $('stick').firstElementChild.style.transform = `translate(${Math.max(-1, Math.min(1, stick.dx)) * 40}px, ${Math.max(-1, Math.min(1, stick.dy)) * 40}px)`; } else $('stick').hidden = true;
+  requestAnimationFrame(frame);
+}
+if (scene) {
+  toTitle();
+  requestAnimationFrame(frame);
+}
+// For tests and for whoever makes the models: look inside from the browser console.
+window.gladiator = { get climb() { return climb; }, scene, look: (yaw, pitch) => { look = { yaw, pitch }; }, settings };

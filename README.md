@@ -6,7 +6,7 @@ Next.js 16 app for portfolio landing plus route-based demo apps.
 
 - `/` portfolio landing page
 - `/night-sky` interactive night sky explorer
-- `/mini-games` real-time browser games against friends or bots: 1v1 duels, an 8-player kart race and the 8-player bubble game Insane Arcade
+- `/mini-games` browser games: Gladiator, a first-person roguelike climb with a global leaderboard, and three games against friends or bots: Kart Race and Insane Arcade for up to 8 players, and the 1v1 duel Recoil
 - `/finance` placeholder for future live portfolio viewer
 - `/budget` placeholder for future budget manager
 
@@ -47,6 +47,8 @@ Open [http://localhost:3000](http://localhost:3000).
 ## Mini games
 
 - `public/games` holds the game page and `public/games/shared` the game rules.
+- Gladiator is `gladiator.html`, with its rules in `shared/gladiator` and everything you see and hear in `gladiator/`. A climb runs in the browser, so no blow waits for the network. The browser sends every input to the server, which plays the same climb again (`mini-games-server/climbs.js`) and puts only the floors it saw cleared on the leaderboard. If you change the rules, raise `VERSION` in `shared/gladiator/data.js` and deploy the server and the site together: they have to agree exactly.
+- Gladiator draws its own stand-in models. [public/games/gladiator/ASSETS.md](public/games/gladiator/ASSETS.md) is the brief for real ones. `npm run games:assets` checks them, and `/games/gladiator-viewer.html` shows them.
 - The kart race is `kart.html`. Its rules in `shared/kart.js` run on the server and in every browser, which predicts the present from the last server update. `vendor/three.js` holds the used parts of Three.js; rebuild it with `npm run games:three`.
 - Insane Arcade is `arcade.html`. Its rules, items and maps are in `shared/arcade.js`, and `arcade-draw.js` paints everything without image files. The room with its lobby and chat is `mini-games-server/arcade-room.js`. Chat is kept in memory only and goes away with the room.
 - `mini-games-server` runs the matches. It keeps them in memory, so run exactly one copy. It cannot run on Vercel, which closes long connections and may put two friends on different machines.
@@ -60,7 +62,7 @@ npm start      # port 4600
 npm test
 ```
 
-Server settings: `PORT`, `HOST` (`0.0.0.0` when hosted) and `ALLOWED_ORIGINS`, the comma-separated site addresses that may connect. Its `Dockerfile` builds from the repo root:
+Server settings: `PORT`, `HOST` (`0.0.0.0` when hosted), `ALLOWED_ORIGINS`, the comma-separated site addresses that may connect, and `DATABASE_URL`, the Postgres database that keeps the Gladiator leaderboard. Run `npm run db:push` once to create its table. Without `DATABASE_URL` the leaderboard is kept in memory and starts empty after every restart. Its `Dockerfile` builds from the repo root:
 
 ```bash
 docker build -f mini-games-server/Dockerfile .
