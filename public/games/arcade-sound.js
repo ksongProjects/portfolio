@@ -1,6 +1,7 @@
 // Sound effects made with code, and the music.
 import { TRACKS, options, store } from './arcade-options.js';
 
+const QUIET = { effects: 0.35, music: 0.65 }; // how loud 100% is: pleasant beside other sounds, with the effects just above the music
 let audio = null;
 let muted = store(localStorage, 'arcade:mute') === '1';
 export const isMuted = () => muted;
@@ -12,7 +13,9 @@ export function wakeSound() {
     const out = c.createGain();
     const music = c.createGain();
     const limit = c.createDynamicsCompressor(); // many bubbles at once must not crackle
-    out.connect(limit).connect(c.destination);
+    const effects = c.createGain();
+    effects.gain.value = QUIET.effects;
+    out.connect(limit).connect(effects).connect(c.destination);
     const room = c.createConvolver(); // a little echo, so everything sounds as if it is in one place
     const echo = c.createBuffer(2, c.sampleRate * 0.5, c.sampleRate);
     for (const side of [0, 1]) echo.getChannelData(side).forEach((_, i, all) => { all[i] = (Math.random() * 2 - 1) * (1 - i / all.length) ** 4; });
@@ -33,7 +36,7 @@ export function wakeSound() {
 export function setVolumes() {
   if (!audio) return;
   audio.out.gain.value = muted ? 0 : options.effects / 100;
-  audio.music.gain.setTargetAtTime(muted || document.hidden ? 0 : options.music / 100, audio.c.currentTime, 0.08);
+  audio.music.gain.setTargetAtTime(muted || document.hidden ? 0 : options.music / 100 * QUIET.music, audio.c.currentTime, 0.08);
   start();
 }
 export function setMuted(value) {
