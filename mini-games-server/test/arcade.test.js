@@ -290,6 +290,7 @@ test('once every person is out, the bots finish the game quickly', () => {
   const sent = [];
   const room = new ArcadeRoom({ code: 'TEST', send: (_, m) => sent.push(m) });
   room.join({ close() {} }, {});
+  room.bots.fill('normal', 1);
   room.start();
   room.world.tick = 0;
   Object.assign(room.world.players[0], { alive: false, outAt: 0, by: 0 });
@@ -299,48 +300,65 @@ test('once every person is out, the bots finish the game quickly', () => {
   assert.equal(room.result.order.at(-1).seat, 0);
 });
 
-test('bots fill every free seat when asked, make way for people, and are new for each game', () => {
+test('the host adds bots by slot, goes through their levels, and they make way for people', () => {
   let news;
   const room = new ArcadeRoom({ code: 'TEST', send: (_, m) => { if (m.t === 'arcadeLobby') news = m; } });
   const [ann, bob] = [{ close() {} }, { close() {} }];
+  const slot = (ws, seat) => room.onMessage(ws, { t: 'slot', seat });
   const bots = () => news.players.filter((p) => p?.bot);
   room.join(ann, { name: 'Ann' });
-  assert.equal(bots().length, SEATS - 1);
-  assert.equal(new Set(bots().map((p) => p.name)).size, SEATS - 1);
-  assert.deepEqual([news.level, ...bots().map((p) => p.level)], ['normal', '', '', '', '', '']);
-  room.onMessage(ann, { t: 'level', level: 'toString' });
-  assert.equal(news.level, 'normal');
-  const before = bots().map((p) => p.name);
-  room.onMessage(ann, { t: 'level', level: 'random' });
-  assert.ok(bots().every((p) => Object.hasOwn(LEVELS, p.level)));
-  assert.deepEqual(bots().map((p) => p.name), before);
-  room.join(bob, { name: 'Bob' });
-  assert.equal(bots().length, SEATS - 2);
-  room.onMessage(bob, { t: 'level', level: 'hard' }); // not the host
-  assert.equal(news.level, 'random');
-  room.onMessage(ann, { t: 'fill', on: false });
-  assert.equal(news.players.filter(Boolean).length, 2);
-  room.leave(bob);
+  assert.equal(news.players.filter(Boolean).length, 1);
   room.onMessage(ann, { t: 'start' });
   assert.equal(news.phase, 'lobby'); // nobody to play against
-  room.onMessage(ann, { t: 'fill', on: true });
+  const seen = [];
+  for (let i = 0; i < 5; i += 1) { slot(ann, 3); seen.push(news.players[3]?.level ?? null); }
+  assert.deepEqual(seen, [...Object.keys(LEVELS), 'random', null]);
+  for (const bad of [0, -1, SEATS, 1.5, '2', undefined]) slot(ann, bad); // Ann's own seat, and nonsense
+  assert.equal(bots().length, 0);
 
-  const seen = new Set();
+  slot(ann, 1);
+  room.join(bob, { name: 'Bob' });
+  assert.deepEqual([bob.seat, news.players[1].bot], [2, true]); // an empty seat before a bot's
+  slot(bob, 3); // not the host
+  slot(ann, 2); // Bob's seat
+  assert.equal(bots().length, 1);
+  room.leave(bob);
+  for (let i = 1; i < SEATS; i += 1) if (!news.players[i]) slot(ann, i);
+  assert.equal(new Set(bots().map((p) => p.name)).size, SEATS - 1);
+  room.join(bob, { name: 'Bob' });
+  assert.equal(bots().length, SEATS - 2); // full of bots: one makes way
+  room.leave(bob);
+  slot(ann, bob.seat);
+
+  const names = new Set();
   for (let i = 0; i < 6; i += 1) {
     const listed = bots().map((p) => p.name);
+    assert.equal(listed.length, SEATS - 1); // they stay for the next game, with new names
     room.onMessage(ann, { t: 'start' });
-    assert.deepEqual(bots().map((p) => p.name), listed); // who the lobby shows is who plays
+    slot(ann, 1); // not during a game
+    assert.deepEqual(bots().map((p) => p.name), listed);
     room.finish();
     assert.deepEqual(news.result.order.filter((o) => o.seat !== 0).map((o) => o.name).sort(), [...listed].sort());
-    seen.add(listed.join());
+    names.add(listed.join());
   }
-  assert.ok(seen.size > 3);
+  assert.ok(names.size > 3);
+});
+
+test('whoever opens the link during a game plays on for a bot', () => {
+  const room = new ArcadeRoom({ code: 'TEST', send: () => {} });
+  const [ann, bob] = [{ close() {} }, { close() {} }];
+  room.join(ann, {});
+  room.onMessage(ann, { t: 'slot', seat: 4 });
+  room.start();
+  room.join(bob, {});
+  assert.equal(bob.seat, 4);
 });
 
 test('moves that arrive late all count once, and nobody walks faster by sending more', () => {
   const room = new ArcadeRoom({ code: 'TEST', send: () => {} });
   const ws = { close() {} };
   room.join(ws, {});
+  room.bots.fill('normal', 1);
   room.start();
   Object.assign(room.world, { tick: 0, size: 21, grid: Array(21 * 21).fill('.') });
   const p = room.world.players[0];
@@ -412,16 +430,15 @@ test('lobby: only the host picks map and bots, everyone picks an item and can ch
   await bob.until((l, lines) => l.arcadeLobby && lines.some((x) => x.name === 'Ann' && x.text === 'anyone here?')); // older lines too
 
   bob.say({ t: 'map', map: 'ice' });
-  bob.say({ t: 'fill', on: false });
+  bob.say({ t: 'slot', seat: 3 });
   bob.say({ t: 'start' });
   bob.say({ t: 'pocket', pocket: 'mega' });
   bob.say({ t: 'chat', text: '<img src=x> yes' });
-  await ann.until((l, lines) => l.arcadeLobby.players[1].pocket === 'mega' && lines.some((x) => x.name === 'Bob' && x.text === '<img src=x> yes'));
-  assert.deepEqual([ann.last.arcadeLobby.map, ann.last.arcadeLobby.fill, ann.last.arcadeLobby.phase], ['town', true, 'lobby']);
+  await ann.until((l, lines) => l.arcadeLobby.players[1]?.pocket === 'mega' && lines.some((x) => x.name === 'Bob' && x.text === '<img src=x> yes'));
+  assert.deepEqual([ann.last.arcadeLobby.map, ann.last.arcadeLobby.players.filter(Boolean).length, ann.last.arcadeLobby.phase], ['town', 2, 'lobby']);
 
   ann.say({ t: 'map', map: 'constructor' });
   ann.say({ t: 'map', map: 'forest' });
-  ann.say({ t: 'fill', on: false });
   await bob.until((l) => l.arcadeLobby.map === 'forest' && l.arcadeLobby.players.filter(Boolean).length === 2);
 
   for (let i = 0; i < 8; i += 1) bob.say({ t: 'chat', text: `spam ${i}` });
@@ -503,6 +520,7 @@ test('six people play; a seventh is refused; a lost player comes back; the host 
 test('after a game everyone is back in the lobby with a result and can start again', async () => {
   const a = await player({ t: 'arcade', name: 'Ann' });
   const { code } = (await a.until((l) => l.arcadeRoom)).arcadeRoom;
+  for (let seat = 1; seat < SEATS; seat += 1) a.say({ t: 'slot', seat });
   a.say({ t: 'start' });
   await a.until((l) => l.arcadeState);
   const { world } = server.rooms.get(code);

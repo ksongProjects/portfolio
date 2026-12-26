@@ -1,5 +1,5 @@
 // Sound effects made with code, and the music.
-import { TRACKS, options, store } from './arcade-options.js';
+import { TRACKS, store, volume } from './arcade-options.js';
 
 const QUIET = { effects: 0.35, music: 0.65 }; // how loud 100% is: pleasant beside other sounds, with the effects just above the music
 let audio = null;
@@ -35,8 +35,8 @@ export function wakeSound() {
 
 export function setVolumes() {
   if (!audio) return;
-  audio.out.gain.value = muted ? 0 : options.effects / 100;
-  audio.music.gain.setTargetAtTime(muted || document.hidden ? 0 : options.music / 100 * QUIET.music, audio.c.currentTime, 0.08);
+  audio.out.gain.value = muted ? 0 : volume('effects');
+  audio.music.gain.setTargetAtTime(muted || document.hidden ? 0 : volume('music') * QUIET.music, audio.c.currentTime, 0.08);
   start();
 }
 export function setMuted(value) {
@@ -73,23 +73,34 @@ function stop() {
   src.stop(audio.c.currentTime + 0.8);
 }
 
+/** Where a track begins and ends without the silence around it, in seconds, so it goes round without a pause. */
+function heard(buffer) {
+  const data = buffer.getChannelData(0);
+  let from = 0;
+  let to = data.length - 1;
+  while (from < to && Math.abs(data[from]) < 0.004) from += 1;
+  while (to > from && Math.abs(data[to]) < 0.004) to -= 1;
+  return [from / buffer.sampleRate, (to + 1) / buffer.sampleRate];
+}
+
 async function start() {
   if (!audio || playing?.name === wanted) return;
   stop();
   const name = wanted;
   if (!name) prepare();
-  if (!name || muted || !options.music) return; // nothing to hear, so nothing to download
+  if (!name || muted || !volume('music')) return; // nothing to hear, so nothing to download
   let buffer;
   try { buffer = await load(name); } catch { loaded.delete(name); musicWorks = false; return; }
   musicWorks = true;
   if (wanted !== name || playing) return;
   const src = audio.c.createBufferSource();
   const gain = audio.c.createGain();
-  Object.assign(src, { buffer, loop: true });
+  const [from, to] = heard(buffer);
+  Object.assign(src, { buffer, loop: true, loopStart: from, loopEnd: to });
   src.playbackRate.value = rate;
   gain.gain.value = TRACKS[name].gain;
   src.connect(gain).connect(audio.music);
-  src.start();
+  src.start(0, from);
   playing = { name, src, gain };
   prepare();
 }
@@ -97,7 +108,7 @@ async function start() {
 let next = null;
 /** Loads the track of the next game while there is time, so the download does not get in the way of the game. */
 function prepare() {
-  if (next && next !== playing?.name && audio && !muted && options.music) load(next).catch(() => loaded.delete(next));
+  if (next && next !== playing?.name && audio && !muted && volume('music')) load(next).catch(() => loaded.delete(next));
 }
 export function nextMusic(name) { next = name; prepare(); }
 
@@ -193,7 +204,7 @@ const SOUNDS = {
 };
 const lately = {}; // many bubbles may burst in one moment
 export function play(name, pan = 0) {
-  if (audio?.c.state !== 'running' || muted || !options.effects) return;
+  if (audio?.c.state !== 'running' || muted || !volume('effects')) return;
   const now = audio.c.currentTime;
   if (now - (lately[name] ?? -1) < 0.05) return;
   lately[name] = now;

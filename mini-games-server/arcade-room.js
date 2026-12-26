@@ -18,13 +18,14 @@ const AFTER_END = Math.round(2 / DT);
 const HURRY_AFTER = Math.round(1.5 / DT); // once every person is out, the bots finish the game at high speed
 const HURRY = 16;
 const AFTER_PEOPLE = Math.round(12 / DT); // and this is the longest anyone waits for that
+const SLOT = [null, ...Object.keys(LEVELS), 'random']; // what the host gets with each click on a seat without a person, round and round
 const BOT_NAMES = ['Biscuit', 'Bubbles', 'Drizzle', 'Fizz', 'Mochi', 'Noodle', 'Otter', 'Pebble', 'Pickle', 'Pogo', 'Puddle', 'Ripple', 'Splash', 'Squirt', 'Turnip', 'Waffle'];
 
 /** Up to six players on one map. A bot plays for everyone who drops out during a game. */
 export class ArcadeRoom {
   constructor({ code, send }) {
     Object.assign(this, {
-      code, send, phase: 'lobby', map: 'town', fill: true, level: 'normal', crew: newCrew(), world: null, result: null, chat: [], joins: 0, sends: 0, version: 0, peopleOut: 0, emptyAt: Date.now(),
+      code, send, phase: 'lobby', map: 'town', bots: Array(SEATS).fill(null), crew: newCrew(), world: null, result: null, chat: [], joins: 0, sends: 0, version: 0, peopleOut: 0, emptyAt: Date.now(),
     });
     this.seats = Array.from({ length: SEATS }, newSeat);
   }
@@ -39,7 +40,9 @@ export class ArcadeRoom {
   join(ws, { token, name, pocket }) {
     let seat = token ? this.seats.findIndex((s) => s.token === token) : -1;
     const back = seat >= 0;
-    if (!back) seat = this.seats.findIndex((s) => !s.token);
+    // An empty seat first. During a game, a bot's: then the newcomer plays on for it.
+    if (!back) seat = this.seats.findIndex((s, i) => !s.token && (this.world ? this.bots[i] && this.world.players[i]?.alive : !this.bots[i]));
+    if (seat < 0) seat = this.seats.findIndex((s) => !s.token);
     if (seat < 0) seat = this.seats.findIndex((s) => !s.ws); // take the place of someone who left
     if (seat < 0) return false;
     if (!back) this.seats[seat] = { ...newSeat(), bot: this.seats[seat].bot, token: randomBytes(16).toString('hex') };
@@ -48,6 +51,7 @@ export class ArcadeRoom {
     this.joins += 1;
     Object.assign(s, { ws, joined: this.joins, name: cleanName(name) || `Player ${seat + 1}`, queue: [], ack: 0, silent: 0 });
     if (isPocket(pocket)) s.pocket = pocket;
+    this.bots[seat] = null;
     ws.party = this;
     ws.seat = seat;
     this.emptyAt = null;
@@ -102,12 +106,8 @@ export class ArcadeRoom {
       if (now - s.emoted < EMOTE_MS) return;
       s.emoted = now;
       this.toAll({ t: 'arcadeEmote', seat: ws.seat, i: msg.i }, true);
-    } else if (msg.t === 'level' && leads && (msg.level === 'random' || Object.hasOwn(LEVELS, String(msg.level)))) {
-      this.level = msg.level;
-      this.tellAll();
-    } else if (msg.t === 'fill' && leads) {
-      this.fill = msg.on === true;
-      this.crew = newCrew();
+    } else if (msg.t === 'slot' && leads && Number.isInteger(msg.seat) && this.seats[msg.seat] && !this.seats[msg.seat].ws) {
+      this.bots[msg.seat] = SLOT[SLOT.indexOf(this.bots[msg.seat]) + 1] ?? null;
       this.tellAll();
     } else if (msg.t === 'start' && leads && this.entries().filter(Boolean).length > 1) {
       this.start();
@@ -135,8 +135,8 @@ export class ArcadeRoom {
     this.toAll({ t: 'arcadeChat', lines: [line] });
   }
 
-  /** Who plays: 'person', 'bot' or null for each seat. Bots only get seats that people leave over. */
-  entries() { return this.seats.map((s) => (s.ws ? 'person' : this.fill ? 'bot' : null)); }
+  /** Who plays: 'person', 'bot' or null for each seat. */
+  entries() { return this.seats.map((s, i) => (s.ws ? 'person' : this.bots[i] ? 'bot' : null)); }
 
   start() {
     const pockets = Object.keys(POCKETS);
@@ -147,7 +147,8 @@ export class ArcadeRoom {
     });
     Object.assign(this, { phase: 'play', lastMap: this.world.map, result: null, version: 0, peopleOut: 0 });
     this.seats.forEach((s, i) => {
-      const [low, high] = LEVELS[this.level === 'random' ? this.crew[i].level : this.level].skill;
+      const level = s.ws ? 'normal' : this.bots[i]; // a person's bot only plays if they leave
+      const [low, high] = LEVELS[level]?.skill ?? [0, 1];
       Object.assign(s, { bot: createArcadeBot(low + Math.random() * (high - low)), queue: [], silent: 0, ready: false });
     });
     this.tellAll();
@@ -166,13 +167,13 @@ export class ArcadeRoom {
     this.tellAll();
   }
 
-  nameOf(seat) { return this.seats[seat].ws ? this.seats[seat].name : this.crew[seat].name; }
+  nameOf(seat) { return this.seats[seat].ws ? this.seats[seat].name : this.crew[seat]; }
 
   tellAll() {
     const playing = this.world ? this.world.players.map((p) => !!p) : this.entries().map((e) => !!e);
     this.toAll({
-      t: 'arcadeLobby', phase: this.phase, host: this.host, map: this.map, fill: this.fill, level: this.level, result: this.result,
-      players: this.seats.map((s, i) => (s.ws || playing[i] ? { name: this.nameOf(i), bot: !s.ws, level: !s.ws && this.level === 'random' ? this.crew[i].level : '', pocket: s.ws ? s.pocket : '', ready: s.ready, wins: s.ws ? s.wins : 0 } : null)),
+      t: 'arcadeLobby', phase: this.phase, host: this.host, map: this.map, result: this.result,
+      players: this.seats.map((s, i) => (s.ws || playing[i] ? { name: this.nameOf(i), bot: !s.ws, level: s.ws ? '' : this.bots[i] ?? '', pocket: s.ws ? s.pocket : '', ready: s.ready, wins: s.ws ? s.wins : 0 } : null)),
     });
   }
 
@@ -223,11 +224,10 @@ export class ArcadeRoom {
 }
 
 const newSeat = () => ({ token: null, name: '', ws: null, joined: 0, pocket: 'shield', wins: 0, queue: [], credit: 0, ack: 0, silent: 0, bot: null, chatted: [], emoted: 0, typed: 0, ready: false });
-/** A bot for every seat, drawn by lot; its level counts when the host picks random. It plays when nobody sits there, or takes over from whoever leaves. */
+/** A name for a bot in every seat, drawn by lot. */
 function newCrew() {
   const names = [...BOT_NAMES];
-  const levels = Object.keys(LEVELS);
-  return Array.from({ length: SEATS }, () => ({ name: names.splice(randomInt(names.length), 1)[0], level: levels[randomInt(levels.length)] }));
+  return Array.from({ length: SEATS }, () => names.splice(randomInt(names.length), 1)[0]);
 }
 const isPocket = (p) => typeof p === 'string' && Object.hasOwn(POCKETS, p);
 

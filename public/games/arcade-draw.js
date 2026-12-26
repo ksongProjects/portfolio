@@ -1,6 +1,8 @@
 // Paints Insane Arcade. Everything is drawn with code; one unit is one cell.
 import { BLAST, COLORS, DIRS, FLY, FUSE, ITEMS, beltAt, canSee, groundOf, ringOf } from './shared/arcade.js';
 
+const FONT = '"Sometype Mono", system-ui, sans-serif';
+
 const THEMES = {
   town: { floor: ['#f3dfb4', '#ecd3a0'], block: ['#f59a4c', '#d9722f', '#ffc27d'], wall: ['#7f8fb8', '#5b6a94', '#a9b6da'], kind: 'brick' },
   forest: { floor: ['#a5d873', '#98cf66'], block: ['#d9a45f', '#b07a3c', '#eec48a'], wall: ['#2f8f4e', '#226b3a', '#57b873'], kind: 'log' },
@@ -322,7 +324,7 @@ function person(c, p, seat, { t, mine, gone = 0 }) {
 
 function label(c, p, text, mine, size) {
   c.save();
-  c.font = '700 0.34px system-ui, sans-serif';
+  c.font = `700 0.32px ${FONT}`;
   const half = c.measureText(text).width / 2;
   c.translate(Math.max(half, Math.min(size - half, p.x + 0.5)), Math.max(-0.3, p.y - (p.ride ? 0.62 : 0.32))); // never outside the frame
   c.textAlign = 'center';
@@ -349,7 +351,7 @@ function pointer(c, p, seat, t, size) {
 }
 
 function words(c, text, x, y, size, color) {
-  c.font = `800 ${size}px system-ui, sans-serif`;
+  c.font = `800 ${size}px ${FONT}`;
   c.textAlign = 'center';
   c.lineJoin = 'round';
   c.lineWidth = size * 0.3;
@@ -365,7 +367,7 @@ function emote(c, p, { text, age }) {
   const grow = Math.min(1, age * 8) * Math.min(1, (EMOTE_SECONDS - age) * 6);
   c.scale(grow, grow);
   disc(c, 0, 0, 0.5); fill(c, '#ffffff'); line(c, INK, 0.05);
-  c.font = '0.62px system-ui, sans-serif';
+  c.font = `0.62px ${FONT}`;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.fillStyle = INK;
@@ -377,7 +379,7 @@ export const EMOTE_SECONDS = 1.8;
 /** What someone says, above their head. */
 function speech(c, p, { text, age }, size) {
   c.save();
-  c.font = '600 0.36px system-ui, sans-serif';
+  c.font = `600 0.36px ${FONT}`;
   const w = c.measureText(text).width + 0.4;
   const left = Math.max(0, Math.min(size - w, p.x + 0.5 - w / 2));
   const below = p.y < 1; // no room above in the first row

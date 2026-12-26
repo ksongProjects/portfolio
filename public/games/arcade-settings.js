@@ -1,5 +1,5 @@
 // The settings page, a dialog on top of the lobby or the game.
-import { ACTIONS, TRACKS, bind, keyName, options, reset, save } from './arcade-options.js';
+import { ACTIONS, TRACKS, bind, keyName, options, reset, save, volume } from './arcade-options.js';
 import { isMuted, musicWorks, playMusic, setMuted, play, setVolumes, wakeSound } from './arcade-sound.js';
 
 const $ = (id) => document.getElementById(id);
@@ -25,6 +25,7 @@ $('track').append(new Option('Surprise me', 'random'), ...Object.entries(TRACKS)
 for (const input of dialog.querySelectorAll('[data-option]')) {
   const key = input.dataset.option;
   input.addEventListener('input', () => {
+    if (input.type === 'range') options[`${key}On`] = true; // moving the slider brings the sound back
     options[key] = input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value;
     save();
     setVolumes();
@@ -32,6 +33,17 @@ for (const input of dialog.querySelectorAll('[data-option]')) {
     fill();
     changed(key);
   });
+}
+for (const b of dialog.querySelectorAll('.mute')) {
+  const key = b.dataset.mute;
+  b.onclick = () => {
+    options[`${key}On`] = !volume(key);
+    if (options[`${key}On`] && !options[key]) options[key] = 40; // the slider was at nothing
+    save();
+    setVolumes();
+    if (key === 'effects') play('pick');
+    fill();
+  };
 }
 $('effects').addEventListener('change', () => play('pick'));
 $('allSound').addEventListener('input', () => { setMuted(!$('allSound').checked); changed(); });
@@ -43,8 +55,14 @@ function fill() {
     else input.value = String(value);
   }
   $('allSound').checked = !isMuted();
-  $('musicNow').textContent = `${options.music}%`;
-  $('effectsNow').textContent = `${options.effects}%`;
+  for (const b of dialog.querySelectorAll('.mute')) {
+    const key = b.dataset.mute;
+    const off = !volume(key);
+    b.setAttribute('aria-pressed', String(off));
+    b.title = off ? `Turn ${key} on` : `Mute ${key}`;
+    b.parentElement.classList.toggle('off', off);
+    $(`${key}Now`).textContent = off ? 'Off' : `${options[key]}%`;
+  }
   $('musicNote').hidden = musicWorks;
   $('keyList').replaceChildren(...Object.entries(ACTIONS).map(([action, { name }]) => {
     const row = document.createElement('li');

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 const kept = new Map([['arcade:options', '{broken']]);
 globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
 globalThis.matchMedia = () => ({ matches: false });
-const { ACTIONS, LOBBY_TRACK, TRACKS, actionOf, bind, clean, keyName, keysOf, options, reset } = await import('../../public/games/arcade-options.js');
+const { ACTIONS, LOBBY_TRACK, TRACKS, actionOf, bind, clean, keyName, keysOf, options, reset, volume } = await import('../../public/games/arcade-options.js');
 
 test('settings start with sensible keys, and every key does one thing', () => {
   const codes = Object.values(options.keys).flat().filter(Boolean);
@@ -26,6 +26,16 @@ test('a key can be changed, is taken from what it did before, and is kept', () =
   assert.equal(keyName('Numpad4'), 'Num 4');
 });
 
+test('music and effects can be muted on their own, and the slider keeps its place', () => {
+  options.music = 70;
+  options.musicOn = false;
+  assert.deepEqual([volume('music'), volume('effects'), options.music], [0, 1, 70]);
+  options.musicOn = true;
+  assert.equal(volume('music'), 0.7);
+  assert.deepEqual([clean({ effectsOn: false }).effectsOn, clean({ effectsOn: 'no', effects: 30 }).effectsOn], [false, true]);
+  reset();
+});
+
 test('nonsense in storage is ignored', () => {
   const normal = clean(null);
   assert.deepEqual(clean({ music: 500, effects: 'loud', track: 'constructor', view: 3, shake: 'yes', keys: { up: 'KeyW', left: [5, {}] }, extra: 1 }), { ...normal, keys: { ...normal.keys, left: ['', ''] } });
@@ -36,5 +46,6 @@ test('nonsense in storage is ignored', () => {
 
 test('every track is there', async () => {
   assert.ok(TRACKS[LOBBY_TRACK]);
+  assert.equal(clean({ track: 'gone' }).track, 'random'); // a track that was taken out
   for (const { file } of Object.values(TRACKS)) await access(new URL(`../../public/games/music/${file}`, import.meta.url));
 });

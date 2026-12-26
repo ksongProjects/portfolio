@@ -175,9 +175,6 @@ radios($('pockets'), 'pocket', POCKETS, (key) => icon(key), (pocket) => { store(
 const aboutPocket = () => { $('pocketAbout').textContent = `${POCKETS[myPocket()].about}.`; };
 aboutPocket();
 $('anyMap').onchange = () => send({ t: 'map', map: 'random' });
-$('level').append(...Object.entries(LEVELS).map(([key, { name }]) => new Option(name, key)), new Option('Random', 'random'));
-$('level').onchange = () => send({ t: 'level', level: $('level').value });
-$('fill').onchange = () => send({ t: 'fill', on: $('fill').checked });
 $('pockets').querySelector(`[value=${myPocket()}]`).checked = true;
 const nameBox = el('input', { id: 'name', maxLength: 14, autocomplete: 'off', spellcheck: false, title: 'Change your name' });
 nameBox.setAttribute('aria-label', 'Your name');
@@ -199,19 +196,28 @@ function useOptions() {
 onSettings((key) => { useOptions(); if (key === 'lobbyMusic') music(); }, music);
 document.querySelectorAll('.openSettings').forEach((b) => { b.onclick = () => { b.blur(); keys.length = 0; $('yourName').value = lobby?.players[seat]?.name ?? myName(); openSettings(); }; });
 
-/** One card per seat. Your own holds your name to edit. */
-function showPlayers({ players, host: leader }) {
+const levelName = (level) => LEVELS[level]?.name ?? 'Random';
+/** One card per seat. Your own holds your name to edit; the host can click those without a person. */
+function showPlayers({ players, host: leader }, host) {
   const list = $('players');
   while (list.children.length < SEATS) list.append(el('li'));
   players.forEach((p, i) => {
     const old = list.children[i];
     if (i === seat && old.contains(nameBox) && document.activeElement === nameBox) return; // do not take the name away while they write it
+    if (host && (!p || p.bot)) { // the button stays the same one, so quick clicks all count
+      const b = old.querySelector('.slot') ?? el('button', { className: 'slot', onclick: () => send({ t: 'slot', seat: i }) });
+      b.replaceChildren(...(p ? [avatar(i, 112), el('span', { textContent: p.name }), el('small', { className: p.level, textContent: levelName(p.level) })] : [el('span', { textContent: '+ Bot' })]));
+      b.setAttribute('aria-label', p ? `${p.name}, bot, ${levelName(p.level)}. Change level or remove` : `Add a bot to slot ${i + 1}`);
+      old.className = p ? 'slotted' : 'slotted free';
+      if (b.parentNode !== old) old.replaceChildren(b);
+      return;
+    }
     const li = el('li', { className: !p ? 'free' : i === seat ? 'me' : p.bot ? 'bot' : '' });
     li.style.setProperty('--color', COLORS[i]);
     if (!p) { li.textContent = 'Free'; old.replaceWith(li); return; }
     li.append(avatar(i, 112), i === seat ? nameBox : el('span', { textContent: p.name, title: p.name }));
     if (i === seat) nameBox.value = p.name;
-    const state = p.bot ? ['Bot', LEVELS[p.level]?.name].filter(Boolean).join(' · ') : [i === leader && 'Host', p.ready && 'Ready ✓', p.wins && `${p.wins} ${p.wins === 1 ? 'win' : 'wins'}`].filter(Boolean).join(' · ');
+    const state = p.bot ? `Bot · ${levelName(p.level)}` : [i === leader && 'Host', p.ready && 'Ready ✓', p.wins && `${p.wins} ${p.wins === 1 ? 'win' : 'wins'}`].filter(Boolean).join(' · ');
     li.append(el('small', { className: p.ready ? 'yes' : '', textContent: state }));
     if (p.pocket && i !== seat) { const c = icon(p.pocket, 56); c.title = `Brings: ${POCKETS[p.pocket].name}`; li.append(c); }
     old.replaceWith(li);
@@ -245,16 +251,13 @@ function onLobby(msg) {
   for (const input of document.querySelectorAll('[name=map]')) { input.checked = input.value === msg.map; input.disabled = !host; }
   $('mapAbout').textContent = msg.map === 'random' ? 'A different map each game' : MAPS[msg.map].about;
   $('mapNote').textContent = host ? '' : `${nameOf(msg.host)} picks`;
-  $('fill').checked = msg.fill;
-  $('level').value = msg.level;
-  $('level').hidden = !msg.fill;
-  $('fill').disabled = $('level').disabled = !host;
-  showPlayers(msg);
+  $('slotHelp').hidden = !host;
+  showPlayers(msg, host);
 
   const enough = msg.players.filter(Boolean).length > 1;
   $('start').hidden = $('rematch').hidden = !host;
   $('start').disabled = $('rematch').disabled = !enough;
-  $('start').textContent = enough ? 'Start game' : 'Invite a friend or fill with bots';
+  $('start').textContent = enough ? 'Start game' : 'Add a bot or invite a friend';
   document.querySelectorAll('.ready').forEach((b) => {
     const on = !!msg.players[seat]?.ready;
     b.hidden = host;

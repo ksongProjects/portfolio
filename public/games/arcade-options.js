@@ -22,20 +22,19 @@ export const ACTIONS = {
 
 /** `gain` makes them equally loud. All are CC0, see music/CREDITS.md. */
 export const TRACKS = {
-  'run-against-the-universe': { file: 'run-against-the-universe.mp3', name: 'Run Against the Universe', by: 'Komiku', gain: 0.62 },
-  'cat-race': { file: 'cat-race.mp3', name: 'Cat Race Challenge', by: 'Komiku', gain: 0.74 },
-  'super-poupi': { file: 'super-poupi.mp3', name: 'Super Poupi', by: 'Komiku', gain: 0.63 },
-  'time-attack': { file: 'time-attack.mp3', name: 'Time Attack', by: 'Komiku', gain: 0.45 },
-  'dance-contest': { file: 'dance-contest.mp3', name: 'Dance Contest', by: 'Komiku', gain: 0.86 },
-  'collapsing-universe': { file: 'collapsing-universe.mp3', name: 'Escaping the Collapsing Universe', by: 'Komiku', gain: 0.6 },
-  'funky-disco': { file: 'funky-disco.ogg', name: 'Funky Disco', by: 'Fupi', gain: 0.63 },
-  'jazzy-battle': { file: 'jazzy-battle.ogg', name: 'Jazzy Battle', by: 'MintoDog', gain: 0.41 },
-  'poupi-on-a-scooter': { file: 'poupi-on-a-scooter.mp3', name: 'Poupi on a Scooter', by: 'Komiku', gain: 1.09 },
+  'lofi-loop': { file: 'lofi-loop.ogg', name: 'Lofi Loop', by: 'omfgdude', gain: 0.84 },
+  'cat-cafe': { file: 'cat-cafe.mp3', name: 'Cat Café', by: 'TAD', gain: 1.15 },
+  countryside: { file: 'countryside.mp3', name: 'Countryside', by: 'TAD', gain: 0.96 },
+  oceanside: { file: 'oceanside.mp3', name: 'Oceanside', by: 'TAD', gain: 0.74 },
+  florist: { file: 'florist.mp3', name: 'Florist', by: 'TAD', gain: 1 },
+  chill: { file: 'chill.mp3', name: 'Chill', by: 'Pro Sensory', gain: 0.43 },
+  'chill-fever': { file: 'chill-fever.mp3', name: 'A Chill Fever', by: 'Pro Sensory', gain: 0.81 },
+  'slow-stride': { file: 'slow-stride.ogg', name: 'Slow Stride', by: 'isaiah658', gain: 0.86 },
 };
-export const LOBBY_TRACK = 'poupi-on-a-scooter';
+export const LOBBY_TRACK = 'slow-stride';
 
 const defaults = () => ({
-  music: 40, effects: 100, track: 'random', lobbyMusic: true, messages: true,
+  music: 40, musicOn: true, effects: 100, effectsOn: true, track: 'random', lobbyMusic: true, messages: true,
   shake: !calm, bits: !calm, names: true, speech: true, view: 'whole', lefty: false,
   keys: Object.fromEntries(Object.entries(ACTIONS).map(([a, { keys }]) => [a, [...keys]])),
 });
@@ -64,6 +63,8 @@ export function clean(saved) {
 let saved = null;
 try { saved = JSON.parse(store(localStorage, 'arcade:options')); } catch { /* start with the defaults */ }
 export const options = clean(saved);
+/** How loud 'music' or 'effects' is now, from 0 to 1. Muted, the slider keeps its place. */
+export const volume = (key) => (options[`${key}On`] ? options[key] / 100 : 0);
 export const save = () => store(localStorage, 'arcade:options', JSON.stringify(options));
 export const reset = () => { Object.assign(options, defaults()); save(); };
 
