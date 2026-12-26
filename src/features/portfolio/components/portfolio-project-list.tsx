@@ -16,7 +16,8 @@ const MIN_PROJECTS_PER_PAGE = 1
 const VIEWPORT_BOTTOM_MARGIN_RATIO = 0.15
 
 type PortfolioProjectListProps = {
-  projects: Project[]
+  /** Null when they could not be loaded. */
+  projects: Project[] | null
 }
 
 type ProjectRefreshState = 'idle' | 'refreshing' | 'success' | 'error'
@@ -110,8 +111,35 @@ function calculateProjectsPerPage({
   return Math.max(MIN_PROJECTS_PER_PAGE, Math.min(projectCount, rowsWithPager))
 }
 
+function getListMessage({
+  hasProjects,
+  isLoaded,
+  refreshState,
+}: {
+  hasProjects: boolean
+  isLoaded: boolean
+  refreshState: ProjectRefreshState
+}) {
+  if (refreshState === 'refreshing') {
+    return hasProjects ? null : 'Loading projects'
+  }
+
+  if (refreshState === 'error') {
+    return hasProjects
+      ? 'GitHub did not answer, so this list may be out of date.'
+      : 'GitHub did not answer. Try again in a few minutes.'
+  }
+
+  if (!isLoaded) {
+    return 'The projects could not be loaded. Press refresh to try again.'
+  }
+
+  return hasProjects ? null : 'No public projects yet.'
+}
+
 export function PortfolioProjectList({ projects }: PortfolioProjectListProps) {
-  const [currentProjects, setCurrentProjects] = useState(projects)
+  const [currentProjects, setCurrentProjects] = useState(projects ?? [])
+  const [isLoaded, setIsLoaded] = useState(projects !== null)
   const [page, setPage] = useState(1)
   const [projectsPerPage, setProjectsPerPage] = useState(DEFAULT_PROJECTS_PER_PAGE)
   const [refreshState, setRefreshState] = useState<ProjectRefreshState>('idle')
@@ -121,7 +149,8 @@ export function PortfolioProjectList({ projects }: PortfolioProjectListProps) {
   const measureRowRefs = useRef(new Map<string, HTMLElement>())
 
   useEffect(() => {
-    setCurrentProjects(projects)
+    setCurrentProjects(projects ?? [])
+    setIsLoaded(projects !== null)
     setPage(1)
   }, [projects])
 
@@ -162,6 +191,7 @@ export function PortfolioProjectList({ projects }: PortfolioProjectListProps) {
       }
 
       setCurrentProjects(data.projects)
+      setIsLoaded(true)
       setPage(1)
       setRefreshState('success')
     } catch {
@@ -233,11 +263,20 @@ export function PortfolioProjectList({ projects }: PortfolioProjectListProps) {
     currentPage * projectsPerPage,
   )
 
+  const message = getListMessage({
+    hasProjects: currentProjects.length > 0,
+    isLoaded,
+    refreshState,
+  })
+
   return (
     <div className="monograph-list" ref={listRef}>
+      <ProjectsHeader onRefresh={refreshProjects} refreshState={refreshState} />
+      <p className="project-group__copy" role="status" hidden={!message}>
+        {message}
+      </p>
       {currentProjects.length > 0 ? (
         <>
-          <ProjectsHeader onRefresh={refreshProjects} refreshState={refreshState} />
           {visibleProjects.map((project) => (
             <ProjectRow key={project.slug} project={project} />
           ))}

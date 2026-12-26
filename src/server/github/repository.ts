@@ -5,18 +5,9 @@ const GITHUB_ORGANIZATION = 'ksongProjects'
 const GITHUB_API_VERSION = '2022-11-28'
 const GITHUB_PROJECTS_CACHE_TAG = 'github-organization-projects'
 const REPO_ACTIVITY_REVALIDATE_SECONDS = 60 * 60
-const GITHUB_PROJECT_CACHE_TTL_MS = 30_000
+const FAILED_LOAD_RETRY_SECONDS = 60
 const GITHUB_PER_PAGE = 100
 const MAX_TECH_STACK_ITEMS = 4
-
-type GitHubProjectCacheEntry = {
-  projects: Project[]
-  checkedAt: number
-}
-
-const globalForGitHubProjects = globalThis as typeof globalThis & {
-  portfolioGitHubProjectsCache?: GitHubProjectCacheEntry
-}
 
 type GitHubRepoResponse = {
   name: string
@@ -44,8 +35,16 @@ type GitHubReleaseResponse = {
 type GitHubLanguagesResponse = Record<string, number>
 type GitHubFetchMode = 'cached' | 'fresh'
 
-function buildGitHubHeaders() {
+// A token that GitHub has refused. Public data is also available without one.
+let refusedToken: string | undefined
+
+function getGitHubToken() {
   const token = process.env.GITHUB_TOKEN?.trim()
+
+  return token && token !== refusedToken ? token : undefined
+}
+
+function buildGitHubHeaders(token?: string) {
   const headers: Record<string, string> = {
     Accept: 'application/vnd.github+json',
     'User-Agent': 'portfolio-next',
@@ -59,32 +58,53 @@ function buildGitHubHeaders() {
   return headers
 }
 
-async function fetchGitHubJson<T>(
-  url: string,
-  fetchMode: GitHubFetchMode = 'cached',
-): Promise<T | null> {
-  try {
-    const response = await fetch(
-      url,
-      fetchMode === 'fresh'
-        ? {
-            cache: 'no-store',
-            headers: buildGitHubHeaders(),
-          }
-        : {
-            headers: buildGitHubHeaders(),
-            next: {
-              revalidate: REPO_ACTIVITY_REVALIDATE_SECONDS,
-              tags: [GITHUB_PROJECTS_CACHE_TAG],
-            },
+function requestGitHub(url: string, fetchMode: GitHubFetchMode, token?: string) {
+  return fetch(
+    url,
+    fetchMode === 'fresh'
+      ? {
+          cache: 'no-store',
+          headers: buildGitHubHeaders(token),
+        }
+      : {
+          headers: buildGitHubHeaders(token),
+          next: {
+            revalidate: REPO_ACTIVITY_REVALIDATE_SECONDS,
+            tags: [GITHUB_PROJECTS_CACHE_TAG],
           },
-    )
+        },
+  )
+}
 
-    if (!response.ok) {
-      return null
+/** Throws when GitHub does not answer with data. */
+async function fetchGitHubJsonOrThrow<T>(url: string, fetchMode: GitHubFetchMode): Promise<T> {
+  const token = getGitHubToken()
+  let response = await requestGitHub(url, fetchMode, token)
+
+  if (response.status === 401 && token) {
+    if (refusedToken !== token) {
+      refusedToken = token
+      console.error('GitHub refused GITHUB_TOKEN. Renew it. Going on without a token.')
     }
 
-    return (await response.json()) as T
+    response = await requestGitHub(url, fetchMode)
+  }
+
+  if (!response.ok) {
+    const requestsLeft = response.headers.get('x-ratelimit-remaining') ?? 'unknown'
+
+    throw new Error(
+      `GitHub answered ${response.status} for ${url} (requests left this hour: ${requestsLeft})`,
+    )
+  }
+
+  return (await response.json()) as T
+}
+
+/** For extra details: a project is still shown without them. */
+async function fetchGitHubJson<T>(url: string, fetchMode: GitHubFetchMode): Promise<T | null> {
+  try {
+    return await fetchGitHubJsonOrThrow<T>(url, fetchMode)
   } catch {
     return null
   }
@@ -169,18 +189,14 @@ function getRepoActivityTime(repo: GitHubRepoResponse) {
   return Number.isFinite(timestamp) ? timestamp : 0
 }
 
-async function fetchOrganizationRepos(fetchMode: GitHubFetchMode = 'cached') {
+async function fetchOrganizationRepos(fetchMode: GitHubFetchMode) {
   const repos: GitHubRepoResponse[] = []
 
   for (let page = 1; page < 100; page += 1) {
-    const pageRepos = await fetchGitHubJson<GitHubRepoResponse[]>(
+    const pageRepos = await fetchGitHubJsonOrThrow<GitHubRepoResponse[]>(
       `https://api.github.com/orgs/${encodeURIComponent(GITHUB_ORGANIZATION)}/repos?type=public&sort=pushed&direction=desc&per_page=${GITHUB_PER_PAGE}&page=${page}`,
       fetchMode,
     )
-
-    if (!pageRepos?.length) {
-      break
-    }
 
     repos.push(...pageRepos)
 
@@ -257,12 +273,8 @@ function buildTechStack(
   return items.slice(0, MAX_TECH_STACK_ITEMS)
 }
 
-async function loadOrganizationProjects(fetchMode: GitHubFetchMode = 'cached'): Promise<Project[]> {
+async function loadOrganizationProjects(fetchMode: GitHubFetchMode): Promise<Project[]> {
   const repos = await fetchOrganizationRepos(fetchMode)
-
-  if (repos.length === 0) {
-    return []
-  }
 
   const sortedRepos = [...repos].sort(
     (left, right) => getRepoActivityTime(right) - getRepoActivityTime(left),
@@ -293,59 +305,39 @@ async function loadOrganizationProjects(fetchMode: GitHubFetchMode = 'cached'): 
   return projects
 }
 
+// When loading throws, Next.js keeps the list it saved before.
 const getCachedOrganizationProjects = unstable_cache(
-  () => loadOrganizationProjects(),
-  ['github-organization-projects', GITHUB_ORGANIZATION],
+  () => loadOrganizationProjects('cached'),
+  ['github-organization-projects-v2', GITHUB_ORGANIZATION],
   {
     revalidate: REPO_ACTIVITY_REVALIDATE_SECONDS,
     tags: [GITHUB_PROJECTS_CACHE_TAG],
   },
 )
 
-export async function getOrganizationProjects(): Promise<Project[]> {
-  const freshCachedProjects = getFreshCachedOrganizationProjects()
+// Using this in a page makes Next.js build that page again after a minute instead of an hour.
+const retrySoon = unstable_cache(async () => true, ['github-organization-projects-retry'], {
+  revalidate: FAILED_LOAD_RETRY_SECONDS,
+})
 
-  if (freshCachedProjects) {
-    return freshCachedProjects
+/** Null when GitHub does not answer and no earlier list is saved. */
+export async function getOrganizationProjects(): Promise<Project[] | null> {
+  try {
+    return await getCachedOrganizationProjects()
+  } catch (error) {
+    console.error('Unable to load the projects', error)
+    await retrySoon()
+
+    return null
   }
-
-  const projects = await getCachedOrganizationProjects()
-  setCachedOrganizationProjects(projects)
-
-  return projects
 }
 
+/** Throws when GitHub does not answer. The saved list stays as it is then. */
 export async function refreshOrganizationProjects(): Promise<Project[]> {
-  clearCachedOrganizationProjects()
-  revalidateTag(GITHUB_PROJECTS_CACHE_TAG, { expire: 0 })
-
   const projects = await loadOrganizationProjects('fresh')
-  setCachedOrganizationProjects(projects)
+
+  // 'max' marks the saved list as old but keeps it in case the next load fails.
+  revalidateTag(GITHUB_PROJECTS_CACHE_TAG, 'max')
 
   return projects
-}
-
-function getFreshCachedOrganizationProjects(): Project[] | null {
-  const cachedEntry = globalForGitHubProjects.portfolioGitHubProjectsCache
-
-  if (!cachedEntry) {
-    return null
-  }
-
-  if (Date.now() - cachedEntry.checkedAt > GITHUB_PROJECT_CACHE_TTL_MS) {
-    return null
-  }
-
-  return cachedEntry.projects
-}
-
-function clearCachedOrganizationProjects(): void {
-  delete globalForGitHubProjects.portfolioGitHubProjectsCache
-}
-
-function setCachedOrganizationProjects(projects: Project[]): void {
-  globalForGitHubProjects.portfolioGitHubProjectsCache = {
-    projects,
-    checkedAt: Date.now(),
-  }
 }
