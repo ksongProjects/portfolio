@@ -69,10 +69,7 @@
     </div>
     <input id="link" readonly hidden aria-label="Invite link">
     <ul id="players" aria-label="Players"></ul>
-    <div id="bots">
-      <label id="fillBox"><input type="checkbox" id="fill"><b>Fill with bots</b></label>
-      <select id="level" aria-label="Bot difficulty"></select>
-    </div>
+    <p id="slotHelp">Click a slot to add a bot, change its level or remove it</p>
     <div class="chatSpot"><section id="chat" aria-label="Chat">
       <ol id="lines" role="log" tabindex="0" aria-label="Messages"></ol>
       <button id="newer" type="button" hidden>New messages ↓</button>
@@ -120,8 +117,8 @@
       </fieldset>
       <fieldset><legend>Sound</legend>
         <label class="line"><span>All sound</span><input type="checkbox" id="allSound" role="switch"></label>
-        <div class="line"><label for="music">Music</label><input type="range" id="music" min="0" max="100" step="5" data-option="music"><output id="musicNow" for="music"></output></div>
-        <div class="line"><label for="effects">Effects</label><input type="range" id="effects" min="0" max="100" step="5" data-option="effects"><output id="effectsNow" for="effects"></output></div>
+        <div class="line"><button type="button" class="mute" data-mute="music" aria-label="Mute music"><span>🎵</span></button><label for="music">Music</label><input type="range" id="music" min="0" max="100" step="5" data-option="music"><output id="musicNow" for="music"></output></div>
+        <div class="line"><button type="button" class="mute" data-mute="effects" aria-label="Mute effects"><span>🔊</span></button><label for="effects">Effects</label><input type="range" id="effects" min="0" max="100" step="5" data-option="effects"><output id="effectsNow" for="effects"></output></div>
         <div class="line"><label for="track">Game track</label><select id="track" data-option="track"></select></div>
         <label class="line"><span>Music in the lobby</span><input type="checkbox" role="switch" data-option="lobbyMusic"></label>
         <label class="line"><span>Sound for new messages</span><input type="checkbox" role="switch" data-option="messages"></label>
