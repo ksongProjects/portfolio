@@ -1,6 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { createArcadeBot } from '../public/games/shared/arcade-bot.js';
-import { DT, MAPS, POCKETS, SEATS, createWorld, pack, ranking, step } from '../public/games/shared/arcade.js';
+import { DT, EMOTES, LEVELS, MAPS, POCKETS, SEATS, createWorld, pack, ranking, step } from '../public/games/shared/arcade.js';
 import { cleanName } from './kart-room.js';
 
 const EMPTY_MS = 30_000; // how long a room waits for someone to come back
@@ -12,14 +12,18 @@ const STILL = { dir: 0, also: 0, bubble: 0, use: 0 };
 const CHAT_LINES = 50; // what a newcomer can read back
 const CHAT_BURST = 5; // lines in CHAT_MS
 const CHAT_MS = 6000;
+const EMOTE_MS = 700; // between two emotes of one player
+const TYPING_MS = 1000;
 const AFTER_END = Math.round(2 / DT);
-const AFTER_PEOPLE = Math.round(5 / DT); // how long bots play on once every person is out
+const HURRY_AFTER = Math.round(1.5 / DT); // once every person is out, the bots finish the game at high speed
+const HURRY = 16;
+const AFTER_PEOPLE = Math.round(12 / DT); // and this is the longest anyone waits for that
 
 /** Up to eight players on one map. A bot plays for everyone who drops out during a game. */
 export class ArcadeRoom {
   constructor({ code, solo = false, send }) {
     Object.assign(this, {
-      code, solo, send, phase: 'lobby', map: 'town', bots: solo ? 7 : 3, world: null, result: null, chat: [], joins: 0, sends: 0, version: 0, peopleOut: 0, emptyAt: Date.now(),
+      code, solo, send, phase: 'lobby', map: 'town', level: 'normal', bots: solo ? 7 : 3, world: null, result: null, chat: [], joins: 0, sends: 0, version: 0, peopleOut: 0, emptyAt: Date.now(),
     });
     this.seats = Array.from({ length: SEATS }, newSeat);
   }
@@ -82,9 +86,25 @@ export class ArcadeRoom {
     } else if (msg.t === 'pocket' && isPocket(msg.pocket)) {
       s.pocket = msg.pocket;
       this.tellAll();
-    } else if (msg.t === 'map' && leads && Object.hasOwn(MAPS, String(msg.map))) {
+    } else if (msg.t === 'map' && leads && (msg.map === 'random' || Object.hasOwn(MAPS, String(msg.map)))) {
       this.map = msg.map;
       this.tellAll();
+    } else if (msg.t === 'level' && leads && Object.hasOwn(LEVELS, String(msg.level))) {
+      this.level = msg.level;
+      this.tellAll();
+    } else if (msg.t === 'ready' && this.phase === 'lobby') {
+      s.ready = msg.on === true;
+      this.tellAll();
+    } else if (msg.t === 'typing') {
+      const now = Date.now();
+      if (now - s.typed < TYPING_MS) return;
+      s.typed = now;
+      for (const o of this.seats) if (o.ws && o !== s) this.send(o.ws, { t: 'arcadeTyping', seat: ws.seat }, true);
+    } else if (msg.t === 'emote' && this.world?.players[ws.seat] && Number.isInteger(msg.i) && EMOTES[msg.i]) {
+      const now = Date.now();
+      if (now - s.emoted < EMOTE_MS) return;
+      s.emoted = now;
+      this.toAll({ t: 'arcadeEmote', seat: ws.seat, i: msg.i }, true);
     } else if (msg.t === 'bots' && leads && Number.isInteger(msg.bots)) {
       this.bots = Math.max(0, Math.min(SEATS - 1, msg.bots));
       this.tellAll();
@@ -107,7 +127,8 @@ export class ArcadeRoom {
   }
 
   /** A line without a name is news from the room itself. */
-  say(line) {
+  say(news) {
+    const line = { ...news, at: Date.now() };
     this.chat.push(line);
     if (this.chat.length > CHAT_LINES) this.chat.shift();
     this.toAll({ t: 'arcadeChat', lines: [line] });
@@ -126,12 +147,14 @@ export class ArcadeRoom {
 
   start() {
     const pockets = Object.keys(POCKETS);
+    const maps = Object.keys(MAPS).filter((m) => m !== this.lastMap); // a surprise is never the same map twice in a row
     this.world = createWorld({
-      map: this.map,
+      map: this.map === 'random' ? maps[randomInt(maps.length)] : this.map,
       pockets: this.entries().map((who, i) => who && (who === 'person' ? this.seats[i].pocket : pockets[randomInt(pockets.length)])),
     });
-    Object.assign(this, { phase: 'play', result: null, version: 0, peopleOut: 0 });
-    for (const s of this.seats) Object.assign(s, { bot: createArcadeBot(0.25 + Math.random() * 0.75), queue: [], silent: 0 });
+    Object.assign(this, { phase: 'play', lastMap: this.world.map, result: null, version: 0, peopleOut: 0 });
+    const [low, high] = LEVELS[this.level].skill;
+    for (const s of this.seats) Object.assign(s, { bot: createArcadeBot(low + Math.random() * (high - low)), queue: [], silent: 0, ready: false });
     this.tellAll();
   }
 
@@ -152,8 +175,8 @@ export class ArcadeRoom {
   tellAll() {
     const playing = this.world ? this.world.players.map((p) => !!p) : this.entries().map((e) => !!e);
     this.toAll({
-      t: 'arcadeLobby', phase: this.phase, host: this.host, map: this.map, bots: this.bots, result: this.result,
-      players: this.seats.map((s, i) => (s.ws || playing[i] ? { name: this.nameOf(i), bot: !s.ws, pocket: s.ws ? s.pocket : '', wins: s.ws ? s.wins : 0 } : null)),
+      t: 'arcadeLobby', phase: this.phase, host: this.host, map: this.map, level: this.level, bots: this.bots, result: this.result,
+      players: this.seats.map((s, i) => (s.ws || playing[i] ? { name: this.nameOf(i), bot: !s.ws, pocket: s.ws ? s.pocket : '', ready: s.ready, wins: s.ws ? s.wins : 0 } : null)),
     });
   }
 
@@ -185,7 +208,8 @@ export class ArcadeRoom {
     if (this.emptyAt !== null) return now - this.emptyAt < EMPTY_MS;
     if (!this.world) return true;
     const { world } = this;
-    step(world, this.seats.map((s, i) => this.inputOf(s, i)));
+    const steps = this.peopleOut > HURRY_AFTER && world.over === null ? HURRY : 1;
+    for (let n = 0; n < steps; n += 1) step(world, this.seats.map((s, i) => this.inputOf(s, i)));
 
     // Grid changes always go out; the rest may be skipped, because newer news follows.
     if (world.version !== this.version) {
@@ -202,7 +226,7 @@ export class ArcadeRoom {
   }
 }
 
-const newSeat = () => ({ token: null, name: '', ws: null, joined: 0, pocket: 'shield', wins: 0, queue: [], credit: 0, ack: 0, silent: 0, bot: null, chatted: [] });
+const newSeat = () => ({ token: null, name: '', ws: null, joined: 0, pocket: 'shield', wins: 0, queue: [], credit: 0, ack: 0, silent: 0, bot: null, chatted: [], emoted: 0, typed: 0, ready: false });
 const isPocket = (p) => typeof p === 'string' && Object.hasOwn(POCKETS, p);
 
 /** One line of plain text, at most 140 characters. The page shows it as text, never as HTML. */
