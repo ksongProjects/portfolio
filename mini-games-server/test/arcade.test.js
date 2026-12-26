@@ -5,7 +5,7 @@ import { createArcadeBot } from '../../public/games/shared/arcade-bot.js';
 import {
   BLAST, COUNTDOWN, FLY, FUSE, LIMITS, MAPS, POCKETS, SEATS, SHIELD, TIDE, at, bubbleAt, createWorld, move, pack, ranking, seconds, sizeOf, spawnsOf, speedOf, step, unpack,
 } from '../../public/games/shared/arcade.js';
-import { cleanChat, readAct } from '../arcade-room.js';
+import { ArcadeRoom, cleanChat, readAct } from '../arcade-room.js';
 import { startServer } from '../server.js';
 import { seeded } from './seeded.js';
 
@@ -87,7 +87,7 @@ test('walking into items picks them up, and nothing grows past its limit', () =>
   p.ride = 't';
   assert.ok(speedOf(p) < slow);
   p.ride = '';
-  for (let i = 0; i < 12; i += 1) for (const c of 'brs') { put(Math.round(p.x), Math.round(p.y), c); step(w, []); }
+  for (let i = 0; i < 12; i += 1) for (const c of 'brs') { put(Math.round(p.x), Math.round(p.y), c); step(w, [still]); }
   for (const key of Object.keys(LIMITS)) assert.equal(p[key], LIMITS[key]);
 });
 
@@ -154,13 +154,49 @@ test('bubbles block the way, but not for whoever stands on one; corners are easy
   run(w, [{ ...still, dir: 2 }], 60);
   assert.ok(p.x > 7);
   run(w, [{ ...still, dir: 4 }], 120);
-  assert.equal(p.x, 6);
+  assert.ok(Math.abs(p.x - 5.85) < 0.01, `stops at the bubble: ${p.x}`);
 
   put(9, 6, '#');
   Object.assign(p, { x: 8.4, y: 5 });
   run(w, [{ ...still, dir: 3 }], 60);
-  assert.equal(p.x, 8);
-  assert.ok(p.y > 7);
+  assert.ok(p.x < 8.2 && p.y > 7);
+});
+
+test('two directions go diagonally, no faster, and along a wall one of them goes on', () => {
+  const { w, p, put } = field();
+  run(w, [{ ...still, dir: 1, also: 4 }], 30);
+  assert.ok(Math.abs(p.x - p.y) < 1e-9 && p.x < 5);
+  assert.ok(Math.abs(Math.hypot(5 - p.x, 5 - p.y) - speedOf(p) / 2) < 1e-6);
+
+  for (let y = 0; y < w.size; y += 1) put(4, y, '#'); // a wall on the left must not stop the way up
+  Object.assign(p, { x: 5, y: 15 });
+  run(w, [{ ...still, dir: 4, also: 1 }], 60);
+  assert.ok(p.y < 11.2, `${p.y}`);
+  assert.ok(p.x > 4.8);
+
+  put(4, 8, '.'); // and the first opening is taken
+  run(w, [{ ...still, dir: 4, also: 1 }], 90);
+  assert.ok(p.x < 3.5, `went through: ${p.x}, ${p.y}`);
+});
+
+test('pushing in any directions never ends inside a wall or outside the map', () => {
+  const random = seeded(8);
+  for (const map of Object.keys(MAPS)) {
+    const w = createWorld({ map, pockets: ['shield', 'shield'], random });
+    const p = w.players[0];
+    p.skates = 5;
+    let dir = 1;
+    let also = 0;
+    const seen = new Set();
+    for (let i = 0; i < 6000; i += 1) {
+      if (i % 25 === 0) { dir = 1 + Math.floor(random() * 4); also = Math.floor(random() * 5); }
+      if (i % 60 === 0) w.grid = w.grid.map((c) => (c === 'x' && random() < 0.1 ? '.' : c));
+      move(w, p, dir, also);
+      for (const dx of [-0.34, 0.34]) for (const dy of [-0.34, 0.34]) assert.ok(!'#x'.includes(at(w, Math.round(p.x + dx), Math.round(p.y + dy))));
+      seen.add(`${Math.round(p.x)},${Math.round(p.y)}`);
+    }
+    assert.ok(seen.size > 30, `${map}: got around ${seen.size} cells`);
+  }
 });
 
 test('the tide comes in, drowns who stays outside, and the game always ends', () => {
@@ -186,7 +222,7 @@ test('a packed world plays on like the first', () => {
   while (seconds(w) < 15) step(w, bots.map((b, i) => b(w, i)));
   const copy = Object.assign(unpack(JSON.parse(JSON.stringify(pack(w)))), { size: w.size, grid: w.grid });
   w.players.forEach((p, i) => {
-    for (let n = 0; n < 10; n += 1) { move(w, p, 1 + (i % 4)); move(copy, copy.players[i], 1 + (i % 4)); }
+    for (let n = 0; n < 10; n += 1) { move(w, p, 1 + (i % 4), 1 + ((i + 1) % 4)); move(copy, copy.players[i], 1 + (i % 4), 1 + ((i + 1) % 4)); }
     assert.ok(Math.hypot(p.x - copy.players[i].x, p.y - copy.players[i].y) < 0.01);
   });
 });
@@ -203,7 +239,7 @@ for (const map of Object.keys(MAPS)) {
       const bots = w.players.map(() => createArcadeBot(0.25 + random() * 0.75, random));
       while (w.over === null) {
         step(w, bots.map((b, i) => b(w, i)));
-        for (const p of w.players) assert.ok(Number.isInteger(p.x) || Number.isInteger(p.y));
+        for (const p of w.players) if (p.alive) assert.ok(!'#x'.includes(at(w, Math.round(p.x), Math.round(p.y))));
         if (w.tick === 30 * 60) early += w.players.filter((p) => p.alive).length;
       }
       assert.ok(seconds(w) > 30 && seconds(w) < 200, `${seconds(w)}`);
@@ -213,6 +249,29 @@ for (const map of Object.keys(MAPS)) {
   });
 }
 
+test('moves that arrive late all count once, and nobody walks faster by sending more', () => {
+  const room = new ArcadeRoom({ code: 'TEST', solo: true, send: () => {} });
+  const ws = { close() {} };
+  room.join(ws, {});
+  room.start();
+  Object.assign(room.world, { tick: 0, size: 21, grid: Array(21 * 21).fill('.') });
+  const p = room.world.players[0];
+  Object.assign(p, { x: 0, y: 0, shield: 1e6 });
+  let n = 0;
+  const say = (count) => { for (let i = 0; i < count; i += 1) { n += 1; room.onMessage(ws, { t: 'act', n, d: 2, b: 0 }); } };
+  const tick = (count) => { for (let i = 0; i < count; i += 1) room.tick(Date.now()); };
+  const far = (moves) => moves * speedOf(p) / 60;
+  tick(10); // nothing arrives
+  assert.equal(p.x, 0);
+  say(10); // then all at once
+  tick(5);
+  assert.ok(Math.abs(p.x - far(10)) < 1e-6, `${p.x}`);
+  assert.equal(room.seats[0].ack, 10);
+  const start = p.x;
+  for (let i = 0; i < 60; i += 1) { say(3); tick(1); }
+  assert.ok(p.x - start <= far(60 + 15) + 1e-6, `${p.x - start}`);
+});
+
 test('chat and moves are cleaned', () => {
   assert.equal(cleanChat('  hi\n\u0000there\u202e  <b>you</b> '), 'hi there <b>you</b>');
   assert.equal(cleanChat(' \n '), '');
@@ -221,7 +280,9 @@ test('chat and moves are cleaned', () => {
   assert.equal(readAct({ n: 1, d: 5, b: 0 }), null);
   assert.equal(readAct({ n: 1, d: 1.5, b: 0 }), null);
   assert.equal(readAct({ n: -1, d: 1, b: 0 }), null);
-  assert.deepEqual(readAct({ n: 2, d: 4, b: 3 }), { n: 2, input: { dir: 4, bubble: 1, use: 1 } });
+  assert.equal(readAct({ n: 1, d: 1, e: 9, b: 0 }), null);
+  assert.deepEqual(readAct({ n: 2, d: 4, b: 3 }), { n: 2, input: { dir: 4, also: 0, bubble: 1, use: 1 } });
+  assert.equal(readAct({ n: 2, d: 4, e: 1, b: 0 }).input.also, 1);
 });
 
 // ---------- the room ----------

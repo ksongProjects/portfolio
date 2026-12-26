@@ -1,5 +1,5 @@
 // Rules of Insane Arcade. The server runs them; the browser uses `move` to show your own steps at once.
-// Places are measured in cells. A player always stands on a line between two cell centres.
+// Places are measured in cells. A player is in the cell that holds the middle of their body.
 
 export const DT = 1 / 60;
 export const SEATS = 8;
@@ -10,6 +10,8 @@ export const FLY = ticks(0.35);
 export const COUNTDOWN = ticks(3.5);
 export const SHIELD = ticks(3);
 const SAFE_AFTER_RIDE = ticks(1);
+const BODY = 0.35; // from the middle of a player to each side, in cells
+const EDGE = 1e-3; // so touching a wall does not count as being in it
 export const TIDE = { start: 90, every: 6, warn: 3, island: 1, end: 20 }; // seconds; the island is 3 by 3 cells
 
 export const COLORS = ['#ff5a5f', '#3fa7ff', '#ffd23f', '#4ccf6b', '#b57bff', '#ff9440', '#ff8fc7', '#e8edf5'];
@@ -167,35 +169,71 @@ export function tideOf(t, size) {
 }
 export const ringOf = (x, y, size) => Math.min(x, y, size - 1 - x, size - 1 - y);
 
-/** Walk one tick. Pushing against a corner slides round it, so nobody has to line up exactly. */
-export function move(w, p, dir) {
+/**
+ * Goes up to `dist` along one axis and returns how far it got. Only stepping into a closed
+ * cell is refused, so nobody gets stuck on a bubble that appears where they stand.
+ */
+function slide(w, p, axis, sign, dist) {
+  const across = axis === 'x' ? 'y' : 'x';
+  const open = (a, c) => (axis === 'x' ? isFree(w, a, c) : isFree(w, c, a));
+  const from = p[axis];
+  const front = (v) => Math.round(v + sign * (BODY - EDGE));
+  let most = dist;
+  const next = front(from + sign * dist);
+  if (next !== front(from)) {
+    const end = Math.round(p[across] + BODY - EDGE);
+    for (let c = Math.round(p[across] - BODY + EDGE); c <= end; c += 1) {
+      if (!open(next, c)) most = Math.min(most, (next - from) * sign - 0.5 - BODY);
+    }
+  }
+  const middle = Math.round(from + sign * dist);
+  if (middle !== Math.round(from) && !open(middle, Math.round(p[across]))) most = Math.min(most, (middle - from) * sign - 0.5 - EDGE);
+  most = Math.max(0, most);
+  p[axis] = from + sign * most;
+  return most;
+}
+
+/** Stopped by a corner only? Then slip sideways towards the opening. */
+function roundCorner(w, p, axis, sign, dist) {
+  const across = axis === 'x' ? 'y' : 'x';
+  const open = (a, c) => (axis === 'x' ? isFree(w, a, c) : isFree(w, c, a));
+  const here = Math.round(p[axis]);
+  const line = Math.round(p[across]);
+  const off = p[across] - line;
+  let to = line;
+  if (!open(here + sign, line)) {
+    to = line + Math.sign(off);
+    if (Math.abs(off) < 0.25 || !open(here, to) || !open(here + sign, to)) return;
+  }
+  const gap = to - p[across];
+  if (gap) slide(w, p, across, Math.sign(gap), Math.min(dist, Math.abs(gap)));
+}
+
+/** Walk one tick. `also` is a second direction held at the same time, for walking diagonally. */
+export function move(w, p, dir, also = 0) {
   p.moving = dir > 0;
   if (!dir) return;
   p.dir = dir;
-  const [dx, dy] = DIRS[dir];
-  const [along, across] = dx ? ['x', 'y'] : ['y', 'x'];
-  const sign = dx + dy;
-  const open = (a, c) => (dx ? isFree(w, a, c) : isFree(w, c, a));
-  let left = speedOf(p) * DT;
-
-  const line = Math.round(p[across]);
-  const off = p[across] - line;
-  if (off) {
-    const here = Math.round(p[along]);
-    let to = line;
-    if (!open(here + sign, line)) {
-      to = line + Math.sign(off);
-      if (Math.abs(off) < 0.25 || !open(here, to) || !open(here + sign, to)) return;
-    }
-    const gap = Math.abs(to - p[across]);
-    if (gap > left) { p[across] += Math.sign(to - p[across]) * left; return; }
-    p[across] = to;
-    left -= gap;
+  const dist = speedOf(p) * DT;
+  const go = (d, far) => slide(w, p, d % 2 ? 'y' : 'x', DIRS[d][0] + DIRS[d][1], far);
+  const corner = (d, far) => roundCorner(w, p, d % 2 ? 'y' : 'x', DIRS[d][0] + DIRS[d][1], far);
+  const tiny = 1e-6;
+  if (!also || also % 2 === dir % 2) {
+    const done = go(dir, dist);
+    if (dist - done > tiny) corner(dir, dist - done);
+    return;
   }
-  const here = Math.round(p[along]);
-  const done = (p[along] - here) * sign; // from half a cell before the centre to half a cell after it
-  const most = open(here + sign, p[across]) ? 1 : Math.max(done, 0);
-  p[along] = here + sign * Math.min(done + left, most);
+  const part = dist * Math.SQRT1_2;
+  const a = go(dir, part);
+  const b = go(also, part);
+  // One way is blocked: walk along the wall at full speed instead of stopping.
+  if (a <= tiny && b > tiny) go(also, dist - part);
+  else if (b <= tiny && a > tiny) go(dir, dist - part);
+  else if (a <= tiny && b <= tiny) {
+    const [x, y] = [p.x, p.y];
+    corner(dir, dist);
+    if (p.x === x && p.y === y) corner(also, dist);
+  }
 }
 
 /** Every cell a bubble reaches, with the sides where the water goes on (1 up, 2 right, 4 down, 8 left). */
@@ -309,7 +347,10 @@ function knockOut(w, p, by) {
   Object.assign(p, { alive: false, outAt: w.tick, by, ride: '', moving: false });
 }
 
-/** One tick. Each input is { dir, bubble, use }, or null to stand still. */
+/**
+ * One tick. Each input is { dir, also, bubble, use }, a list of them to catch up after a
+ * delay, or null when nothing has arrived, which leaves that player where they are.
+ */
 export function step(w, inputs) {
   w.tick += 1;
   if (w.tick < 0) return;
@@ -322,12 +363,13 @@ export function step(w, inputs) {
     if (!p?.alive) return;
     p.shield = Math.max(0, p.shield - 1);
     p.safe = Math.max(0, p.safe - 1);
-    const input = inputs[seat] ?? { dir: 0, bubble: 0, use: 0 };
-    move(w, p, input.dir);
-    pickUp(w, p);
-    if (input.bubble && !p.held.bubble && !(p.gloves && throwBubble(w, p)) && canPlace(w, seat)) place(w, seat, p.range);
-    if (input.use && !p.held.use && p.pocket) usePocket(w, p, seat);
-    p.held = { bubble: input.bubble, use: input.use };
+    for (const input of [inputs[seat] ?? []].flat()) {
+      move(w, p, input.dir, input.also);
+      pickUp(w, p);
+      if (input.bubble && !p.held.bubble && !(p.gloves && throwBubble(w, p)) && canPlace(w, seat)) place(w, seat, p.range);
+      if (input.use && !p.held.use && p.pocket) usePocket(w, p, seat);
+      p.held = { bubble: input.bubble, use: input.use };
+    }
   });
 
   for (const b of w.bubbles) {

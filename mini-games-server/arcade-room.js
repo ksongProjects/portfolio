@@ -4,8 +4,11 @@ import { DT, MAPS, POCKETS, SEATS, createWorld, pack, ranking, step } from '../p
 import { cleanName } from './kart-room.js';
 
 const EMPTY_MS = 30_000; // how long a room waits for someone to come back
-const MAX_QUEUE = 4; // moves waiting; more means the player runs ahead, so skip some
-const SILENT = 30; // ticks without a message before a player stands still
+const MAX_QUEUE = 4; // moves waiting beyond what a player may use; more means they run ahead, so skip some
+const CATCH_UP = 3; // moves in one tick after a delay
+const MAX_CREDIT = 15; // a player gets one move per tick and can save up this many
+const SILENT = 30; // ticks without a message before a player is shown standing still
+const STILL = { dir: 0, also: 0, bubble: 0, use: 0 };
 const CHAT_LINES = 50; // what a newcomer can read back
 const CHAT_BURST = 5; // lines in CHAT_MS
 const CHAT_MS = 6000;
@@ -160,18 +163,21 @@ export class ArcadeRoom {
 
   inputOf(s, i) {
     if (!s.ws) return s.bot?.(this.world, i) ?? null;
-    while (s.queue.length > MAX_QUEUE) { // skip, but never lose a press
+    // Every move counts exactly once, late or not, so the browser's own prediction stays right.
+    s.credit = Math.min(MAX_CREDIT, s.credit + 1);
+    while (s.queue.length > s.credit + MAX_QUEUE) { // skip, but never lose a press
       const skipped = s.queue.shift();
       s.queue[0].input.bubble ||= skipped.input.bubble;
       s.queue[0].input.use ||= skipped.input.use;
     }
-    const next = s.queue.shift();
-    if (next) {
-      Object.assign(s, { ack: next.n, last: next.input, silent: 0 });
-      return next.input;
+    const next = s.queue.splice(0, Math.min(CATCH_UP, s.credit));
+    if (next.length) {
+      s.credit -= next.length;
+      Object.assign(s, { ack: next.at(-1).n, silent: 0 });
+      return next.map((m) => m.input);
     }
-    s.silent += 1; // late: keep doing what it did, but not for long
-    return s.silent < SILENT ? s.last : null;
+    s.silent += 1;
+    return s.silent === SILENT ? STILL : null;
   }
 
   /** Returns false when the room can be thrown away. */
@@ -196,14 +202,14 @@ export class ArcadeRoom {
   }
 }
 
-const newSeat = () => ({ token: null, name: '', ws: null, joined: 0, pocket: 'shield', wins: 0, queue: [], last: null, ack: 0, silent: 0, bot: null, chatted: [] });
+const newSeat = () => ({ token: null, name: '', ws: null, joined: 0, pocket: 'shield', wins: 0, queue: [], credit: 0, ack: 0, silent: 0, bot: null, chatted: [] });
 const isPocket = (p) => typeof p === 'string' && Object.hasOwn(POCKETS, p);
 
 /** One line of plain text, at most 140 characters. The page shows it as text, never as HTML. */
 export const cleanChat = (text) => (typeof text === 'string' ? [...text.replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, ' ').trim()].slice(0, 140).join('') : '');
 
-/** Never trust the browser: only a message number, one of five directions and yes/no buttons. */
-export function readAct({ n, d, b }) {
-  if (!Number.isSafeInteger(n) || n < 0 || !Number.isInteger(d) || d < 0 || d > 4 || !Number.isInteger(b)) return null;
-  return { n, input: { dir: d, bubble: b & 1, use: (b >> 1) & 1 } };
+/** Never trust the browser: only a message number, two of five directions and yes/no buttons. */
+export function readAct({ n, d, e = 0, b }) {
+  if (!Number.isSafeInteger(n) || n < 0 || !Number.isInteger(d) || d < 0 || d > 4 || !Number.isInteger(e) || e < 0 || e > 4 || !Number.isInteger(b)) return null;
+  return { n, input: { dir: d, also: e, bubble: b & 1, use: (b >> 1) & 1 } };
 }
