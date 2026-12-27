@@ -16,7 +16,6 @@ label b { display: block; }
 label span { color: var(--soft); font-size: .92rem; }
 label b { color: var(--text); font-size: 1rem; }
 input[type=radio] { accent-color: var(--you); width: 18px; height: 18px; margin: 0; }
-#link { width: 100%; padding: 10px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
 button { flex: 1 1 auto; min-height: 44px; padding: 8px 18px; font: inherit; font-weight: 600; color: var(--text); background: #1a2947; border: 1px solid var(--line); cursor: pointer; }
 button:hover { background: #24375d; }

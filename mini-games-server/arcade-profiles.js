@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import postgres from 'postgres';
-import { buy, equip, isAmmo, isGun, newProfile, AMMO_SLOTS, STARTER } from '../public/games/shared/arcade-gear.js';
-import { STORY } from '../public/games/shared/arcade-story.js';
+import { buy, equip, isAmmo, isGun, newProfile, AMMO_SLOTS, STARTER } from './rules/arcade-gear.js';
+import { STORY } from './rules/arcade-story.js';
 
 const KEEP_MS = 10 * 60_000; // how long a profile nobody uses stays in memory
 const MAX_KEPT = 5000;

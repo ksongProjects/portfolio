@@ -1,11 +1,12 @@
 import { randomBytes, randomInt } from 'node:crypto';
-import { botKit, createArcadeBot } from '../public/games/shared/arcade-bot.js';
-import { DT, EMOTES, LEVELS, MODES, SEATS, TEAMS, comesBack, createWorld, mapsFor, modeOf, pack, packBoard, ranking, seatsOf, seconds, step, teamOf } from '../public/games/shared/arcade.js';
-import { STARTER, WORTH, levelOf, newProfile, rewardOf } from '../public/games/shared/arcade-gear.js';
-import { PER_STAR, STORY, isOpen, rolesOf, starsOf } from '../public/games/shared/arcade-story.js';
+import { botKit, createArcadeBot } from './rules/arcade-bot.js';
+import { DT, EMOTES, LEVELS, MODES, SEATS, TEAMS, comesBack, createWorld, mapsFor, modeOf, pack, packBoard, ranking, seatsOf, seconds, step, teamOf } from './rules/arcade.js';
+import { STARTER, WORTH, levelOf, newProfile, rewardOf } from './rules/arcade-gear.js';
+import { PER_STAR, STORY, isOpen, rolesOf, starsOf } from './rules/arcade-story.js';
 import { showProfile } from './arcade-profiles.js';
 
 const EMPTY_MS = 30_000; // how long a room waits for someone to come back
+const INVITE_MS = 10 * 60_000; // a lobby waits longer: whoever sends an invitation leaves the app for a while, and phones cut it off
 const MAX_QUEUE = 4; // moves waiting beyond what a player may use; more means they run ahead, so skip some
 const CATCH_UP = 3; // moves in one tick after a delay
 const MAX_CREDIT = 15; // a player gets one move per tick and can save up this many
@@ -56,6 +57,8 @@ export class ArcadeRoom {
   get size() { return seatsOf(this.mode); }
   get teams() { return this.mode === 'teams'; }
   get people() { return this.seats.filter((s) => s.ws).length; }
+  /** Can friends be invited to it right now? */
+  get invites() { return this.phase === 'lobby' && !this.queue && !this.demo && !this.level; }
   /** Can a stranger from the queue sit down here? */
   waitsFor(mode) { return this.queue && !this.done && this.phase === 'lobby' && this.mode === mode && this.people < this.size; }
 
@@ -376,7 +379,7 @@ export class ArcadeRoom {
 
   /** Returns false when the room can be thrown away. */
   tick(now) {
-    if (this.emptyAt !== null) return !(this.level && this.done) && now - this.emptyAt < EMPTY_MS;
+    if (this.emptyAt !== null) return !(this.level && this.done) && now - this.emptyAt < (this.invites ? INVITE_MS : EMPTY_MS);
     if (this.startsAt !== null && now >= this.startsAt) this.startQueue();
     if (!this.world) return true;
     const { world } = this;

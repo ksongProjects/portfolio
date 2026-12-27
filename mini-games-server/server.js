@@ -2,8 +2,8 @@ import { randomInt } from 'node:crypto';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { DT, MODES } from '../public/games/shared/arcade.js';
-import { levelNo } from '../public/games/shared/arcade-story.js';
+import { DT, MODES } from './rules/arcade.js';
+import { levelNo } from './rules/arcade-story.js';
 import { createProfiles, showProfile } from './arcade-profiles.js';
 import { ArcadeRoom } from './arcade-room.js';
 import { createTowers, readRecord } from './towers.js';
@@ -15,6 +15,9 @@ const MAX_CONNECTIONS = 300;
 const MAX_CONNECTIONS_PER_IP = 12;
 const MAX_MESSAGES_PER_SECOND = 300; // a fast mouse sends about 60, plus one per key change
 const MAX_ASKS_PER_SECOND = 10; // for the shop and the records, from one address
+/** How the phone app calls itself. A browser always tells the address of its page, so no website can pass as the app. */
+const APP_ORIGIN = 'puddlekings://app';
+const isApp = (origin) => origin === undefined || origin === APP_ORIGIN;
 const MAX_WAITING_BYTES = 64 * 1024; // a slow connection skips snapshots instead of piling them up
 
 export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = [], pingMs = 10_000, profiles = createProfiles(), towers = createTowers(), queueMs } = {}) {
@@ -24,9 +27,9 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
 
   const server = http.createServer((req, res) => {
     if (req.url === '/health') res.writeHead(200).end('ok');
-    else if (req.url === '/arcade') res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' }).end(JSON.stringify(arcadeNow()));
+    else if (req.url === '/arcade') res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(arcadeNow()));
     else if (req.url === '/arcade/me') answerPost(req, res, arcadeMe);
-    else if (req.url === '/gladiator') answerPost(req, res, gladiator, true);
+    else if (req.url === '/gladiator') answerPost(req, res, gladiator);
     else res.writeHead(404).end('Not found');
   });
 
@@ -60,15 +63,14 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
     return { top: await towers.top(player, tower) };
   }
 
-  /** Reads a small JSON question and answers with what `find` makes of it; null means it makes no sense. `apps`: also for programs, which send no origin. */
-  async function answerPost(req, res, find, apps = false) {
-    const { origin } = req.headers;
+  /** Reads a small JSON question and answers with what `find` makes of it; null means it makes no sense. Only for apps and games, not for websites. */
+  async function answerPost(req, res, find) {
     const answer = (status, body) => {
-      res.writeHead(status, { 'content-type': 'application/json', 'access-control-allow-origin': origin ?? '*', vary: 'origin', 'cache-control': 'no-store' }).end(JSON.stringify(body));
+      res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(body));
     };
     const ip = ipOf(req);
     asks.set(ip, (asks.get(ip) ?? 0) + 1);
-    if (allowedOrigins.length && !allowedOrigins.includes(origin) && !(apps && origin === undefined)) { answer(403, {}); return; }
+    if (!isApp(req.headers.origin)) { answer(403, {}); return; }
     if (req.method !== 'POST') { answer(405, {}); return; }
     if (asks.get(ip) > MAX_ASKS_PER_SECOND) { answer(429, {}); return; }
     try {
@@ -95,7 +97,8 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
     path: '/ws',
     maxPayload: 1024,
     verifyClient: ({ req }, done) => {
-      if (allowedOrigins.length && !allowedOrigins.includes(req.headers.origin)) done(false, 403);
+      const { origin } = req.headers;
+      if (allowedOrigins.length && !isApp(origin) && !allowedOrigins.includes(origin)) done(false, 403);
       else if (wss.clients.size >= MAX_CONNECTIONS) done(false, 503);
       else if ((perIp.get(ipOf(req)) ?? 0) >= MAX_CONNECTIONS_PER_IP) done(false, 429);
       else done(true);
@@ -106,6 +109,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
     const ip = ipOf(req);
     perIp.set(ip, (perIp.get(ip) ?? 0) + 1);
     ws.alive = true;
+    ws.app = isApp(req.headers.origin);
     ws.messages = 0;
     ws.on('pong', () => { ws.alive = true; });
     ws.on('error', () => ws.terminate());
@@ -137,6 +141,11 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
   /** `arcade` opens a room, `arcadeJoin` enters one by its code, and `arcadeQueue` finds one. After that the room listens. */
   function onMessage(ws, msg) {
     if (ws.party) { ws.party.onMessage(ws, msg); return; }
+    // The website has the demo and nothing else, whatever a page asks for.
+    if (!ws.app && !(msg.t === 'arcade' && msg.demo === true && !msg.story) && !(msg.t === 'arcadeJoin' && rooms.get(String(msg.code))?.demo)) {
+      if (String(msg.t).startsWith('arcade')) send(ws, { t: 'error', message: 'The full game is in the Puddle Kings app.' });
+      return;
+    }
     if (msg.t === 'arcadeQueue') {
       if (!Object.hasOwn(MODES, String(msg.mode))) return;
       const waiting = [...rooms.values()].filter((r) => r.waitsFor(msg.mode)).sort((a, b) => b.people - a.people)[0];
@@ -151,6 +160,10 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
   }
 
   function newRoom(ws, options) {
+    if (rooms.size >= MAX_ROOMS) { // whoever is here goes before a room that only waits
+      const [oldest] = [...rooms.values()].filter((r) => r.emptyAt !== null).sort((a, b) => a.emptyAt - b.emptyAt);
+      if (oldest) rooms.delete(oldest.code);
+    }
     if (rooms.size >= MAX_ROOMS) { send(ws, { t: 'error', message: 'The server is full. Try again in a minute.' }); return null; }
     const room = new ArcadeRoom({ code: newCode(), send, profiles, ...options });
     rooms.set(room.code, room);

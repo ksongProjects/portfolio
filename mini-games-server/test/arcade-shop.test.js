@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { seatsOf } from '../../public/games/shared/arcade.js';
-import { AMMO, AMMO_SLOTS, GUNS, STARTER, buy, equip, levelOf, newProfile, rewardOf, whyNot, xpFor } from '../../public/games/shared/arcade-gear.js';
+import { seatsOf } from '../rules/arcade.js';
+import { AMMO, AMMO_SLOTS, GUNS, STARTER, buy, equip, levelOf, newProfile, rewardOf, whyNot, xpFor } from '../rules/arcade-gear.js';
 import { Profiles, createProfiles, showProfile } from '../arcade-profiles.js';
 import { ArcadeRoom } from '../arcade-room.js';
 import { startServer } from '../server.js';
@@ -156,17 +156,17 @@ test('leaving while still in, playing against yourself and coming late do not pa
 let server;
 before(async () => { server = await startServer({ port: 0, allowedOrigins: ['http://game.test'] }); });
 after(() => server.close());
-const ask = (body, headers = {}) => fetch(`http://127.0.0.1:${server.port}/arcade/me`, { method: 'POST', headers: { origin: 'http://game.test', 'x-real-ip': '10.0.0.1', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+const ask = (body, headers = {}) => fetch(`http://127.0.0.1:${server.port}/arcade/me`, { method: 'POST', headers: { origin: 'puddlekings://app', 'x-real-ip': '10.0.0.1', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
 
 test('the shop over http: own gear, buying, and nothing for strangers', async () => {
   const first = await ask({ key: KEY });
-  assert.deepEqual([first.status, first.headers.get('access-control-allow-origin'), await first.json()], [200, 'http://game.test', { ...newProfile(), no: '' }]);
+  assert.deepEqual([first.status, first.headers.get('access-control-allow-origin'), await first.json()], [200, null, { ...newProfile(), no: '' }]);
   const p = await server.profiles.get(KEY);
   server.profiles.pay(p, { gold: 200, xp: 100 });
   assert.deepEqual(await (await ask({ key: KEY, buy: 'quick' })).json(), { xp: 100, gold: 80, owned: ['pistol', 'quick'], gun: 'pistol', ammo: ['quick'], story: {}, no: '' });
   assert.equal((await (await ask({ key: KEY, buy: 'long' })).json()).no, 'gold');
   assert.deepEqual((await (await ask({ key: KEY, equip: 'quick' })).json()).ammo, []);
-  assert.equal((await ask({ key: KEY }, { origin: 'http://elsewhere.test' })).status, 403);
+  for (const origin of ['http://elsewhere.test', 'http://game.test']) assert.equal((await ask({ key: KEY }, { origin })).status, 403); // no website has the shop, not even ours
   assert.deepEqual((await Promise.all(['{broken', 'null', '{}', { key: 'no' }].map((b) => ask(b, { 'x-real-ip': '10.0.0.2' })))).map((r) => r.status), [400, 400, 400, 400]);
   assert.equal((await ask({ key: KEY, more: 'x'.repeat(2000) }, { 'x-real-ip': '10.0.0.3' })).status, 413);
   const many = await Promise.all(Array.from({ length: 30 }, () => ask({ key: KEY }, { 'x-real-ip': '10.0.0.4' })));

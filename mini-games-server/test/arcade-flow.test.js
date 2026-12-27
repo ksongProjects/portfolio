@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createFlow } from '../../public/games/arcade-flow.js';
-import { DT, createWorld } from '../../public/games/shared/arcade.js';
+import { DT, createWorld } from '../rules/arcade.js';
 import { seeded } from './seeded.js';
 
 const SPEED = 4.8; // cells a second
