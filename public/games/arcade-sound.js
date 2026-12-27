@@ -180,19 +180,13 @@ const SOUNDS = {
   open: () => { hiss({ from: 400, to: 2200, length: 0.14, volume: 0.05, filter: 'bandpass' }); tone({ from: 260, to: 520, length: 0.12, volume: 0.06 }); },
   close: () => { hiss({ from: 2200, to: 400, length: 0.12, volume: 0.04, filter: 'bandpass' }); tone({ from: 480, to: 240, length: 0.1, volume: 0.06 }); },
   start: () => [392, 523, 659, 784].forEach((n, i) => bell(n, i * 0.065, 0.08, 0.3)),
-  message: () => { bell(988, 0, 0.05, 0.16); bell(1319, 0.08, 0.05, 0.22); },
-  emote: (pan) => tone({ from: 520, to: 940, length: 0.1, volume: 0.07, pan }),
   // The game
   count: () => { bell(440, 0, 0.13, 0.22); tone({ from: 150, to: 70, length: 0.12, volume: 0.14 }); },
   go: () => { for (const n of [523, 659, 784, 1047]) bell(n, 0, 0.07, 0.6); hiss({ from: 900, to: 5000, length: 0.3, volume: 0.05, filter: 'bandpass' }); },
   tick: () => { tone({ from: 880, to: 780, length: 0.05, volume: 0.09, type: 'triangle' }); },
   launch: (pan) => { tone({ from: 240, to: 720, length: 0.12, volume: 0.15, pan }); hiss({ from: 900, to: 3200, length: 0.14, volume: 0.09, filter: 'bandpass', pan }); },
-  rocket: (pan) => { tone({ from: 120, to: 50, length: 0.2, volume: 0.22, pan }); hiss({ from: 500, to: 4200, length: 0.55, volume: 0.13, filter: 'bandpass', pan }); tone({ from: 380, to: 1150, at: 0.04, length: 0.45, volume: 0.05, pan }); },
-  bounce: (pan) => { tone({ from: 200, to: 520, length: 0.13, volume: 0.13, pan }); },
   empty: () => hiss({ from: 2400, to: 1400, length: 0.03, volume: 0.07, filter: 'bandpass' }),
   ready: () => { hiss({ from: 2600, length: 0.02, volume: 0.05, filter: 'bandpass' }); tone({ from: 700, to: 880, at: 0.02, length: 0.04, volume: 0.045, type: 'triangle' }); },
-  coins: () => [1319, 1568, 2093].forEach((n, i) => bell(n, i * 0.07, 0.06, 0.22)),
-  level: () => { [523, 659, 784, 1047, 1319].forEach((n, i) => bell(n, 0.25 + i * 0.08, 0.09, 0.4)); },
   splash: (pan) => {
     tone({ from: 170, to: 42, length: 0.28, volume: 0.24, pan });
     hiss({ from: 3200, to: 260, length: 0.42, volume: 0.2, pan });
@@ -200,12 +194,7 @@ const SOUNDS = {
   },
   crack: (pan) => { for (let i = 0; i < 3; i += 1) hiss({ from: 1500 - i * 350, to: 500, at: i * 0.035, length: 0.06, volume: 0.2, filter: 'bandpass', q: 1.6, pan }); },
   build: (pan) => { tone({ from: 190, to: 95, length: 0.09, volume: 0.2, pan }); hiss({ from: 1300, to: 500, length: 0.05, volume: 0.12, filter: 'bandpass', pan }); tone({ from: 260, to: 130, at: 0.09, length: 0.08, volume: 0.14, pan }); },
-  roll: (pan) => { tone({ from: 90, to: 60, length: 0.6, volume: 0.2, pan }); hiss({ from: 500, to: 260, length: 0.6, volume: 0.1, pan }); },
-  mortar: (pan) => { tone({ from: 95, to: 38, length: 0.3, volume: 0.28, pan }); hiss({ from: 700, to: 200, length: 0.2, volume: 0.14, pan }); },
-  crown: () => [659, 784, 988, 1319].forEach((n, i) => bell(n, i * 0.07, 0.07, 0.3)),
   brick: () => { bell(659, 0, 0.05, 0.1); bell(988, 0.05, 0.05, 0.14); },
-  tower: (pan) => { bell(196, 0, 0.12, 0.45, pan); tone({ from: 98, to: 82, length: 0.35, volume: 0.14, pan }); },
-  back: () => [392, 587, 784].forEach((n, i) => bell(n, i * 0.06, 0.08, 0.25)),
   pick: () => [784, 988, 1319].forEach((n, i) => bell(n, i * 0.05, 0.075, 0.2)),
   hit: () => { tone({ from: 420, to: 90, length: 0.25, volume: 0.18, type: 'triangle' }); hiss({ from: 1200, to: 300, length: 0.12, volume: 0.1 }); },
   knockout: (pan) => { [659, 523, 392].forEach((n, i) => tone({ from: n, to: n * 0.94, at: i * 0.07, length: 0.12, volume: 0.09, type: 'triangle', pan })); },

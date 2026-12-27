@@ -1,6 +1,6 @@
 // The settings page, a dialog on top of the lobby or the game.
-import { ACTIONS, TRACKS, bind, keyName, options, reset, save, volume } from './arcade-options.js';
-import { isMuted, musicWorks, playMusic, setMuted, play, setVolumes, wakeSound } from './arcade-sound.js';
+import { ACTIONS, bind, keyName, options, reset, save, volume } from './arcade-options.js';
+import { isMuted, musicWorks, setMuted, play, setVolumes, wakeSound } from './arcade-sound.js';
 
 const $ = (id) => document.getElementById(id);
 const dialog = $('settings');
@@ -21,7 +21,6 @@ const touch = matchMedia('(pointer: coarse)').matches;
 $('keySettings').hidden = touch;
 $('touchSettings').hidden = !touch;
 
-$('track').append(new Option('Surprise me', 'random'), ...Object.entries(TRACKS).map(([key, { name, by }]) => new Option(`${name}, by ${by}`, key)));
 for (const input of dialog.querySelectorAll('[data-option]')) {
   const key = input.dataset.option;
   input.addEventListener('input', () => {
@@ -29,7 +28,6 @@ for (const input of dialog.querySelectorAll('[data-option]')) {
     options[key] = input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value;
     save();
     setVolumes();
-    if (key === 'track') playMusic(options.track === 'random' ? Object.keys(TRACKS)[0] : options.track); // let them hear it
     fill();
     changed(key);
   });

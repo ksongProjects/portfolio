@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import WebSocket from 'ws';
-import { botKit, createArcadeBot } from '../../public/games/shared/arcade-bot.js';
+import { botKit, createArcadeBot } from '../rules/arcade-bot.js';
 import {
   CHEST, CROWN, isCrown, pointsOf, seatsOf,  BLAST, BRICKS, BUILDS, COLD, COUNTDOWN, DT, LEVELS, MAPS, SAFE, SEATS, TIDE, at, beltAt, canSee, createWorld, groundOf, isBox, isSiege, landings, mapsFor, move, pack, packBoard, ranking, reach, seconds, sidesLeft, sizeOf, spawnsOf, speedOf, splashOf, step, teamOf, tideNow, towerAt, unpack, unpackBoard, SIEGE,
-} from '../../public/games/shared/arcade.js';
-import { AMMO, GUNS, HEARTS, statsOf } from '../../public/games/shared/arcade-gear.js';
+} from '../rules/arcade.js';
+import { AMMO, GUNS, HEARTS, statsOf } from '../rules/arcade-gear.js';
 import { ArcadeRoom, cleanChat, readAct } from '../arcade-room.js';
 import { startServer } from '../server.js';
 import { seeded } from './seeded.js';

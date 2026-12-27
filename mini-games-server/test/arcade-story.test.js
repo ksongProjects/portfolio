@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { test } from 'node:test';
-import { DT, MAPS, SEATS, createWorld, isSiege, mates, pack, step, unpack } from '../../public/games/shared/arcade.js';
-import { AMMO, GUNS, HEARTS } from '../../public/games/shared/arcade-gear.js';
-import { CAST, CHAPTERS, PER_STAR, STORY, goalText, isOpen, nextOf, starsIn, starsOf, wonLevel } from '../../public/games/shared/arcade-story.js';
+import { DT, MAPS, SEATS, createWorld, isSiege, mates, pack, step, unpack } from '../rules/arcade.js';
+import { AMMO, GUNS, HEARTS } from '../rules/arcade-gear.js';
+import { CAST, CHAPTERS, PER_STAR, STORY, goalText, isOpen, nextOf, starsIn, starsOf, wonLevel } from '../rules/arcade-story.js';
 import { createProfiles } from '../arcade-profiles.js';
 import { ArcadeRoom } from '../arcade-room.js';
 

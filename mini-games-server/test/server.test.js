@@ -7,8 +7,8 @@ let server;
 before(async () => { server = await startServer({ port: 0 }); });
 after(() => server.close());
 
-async function client(first) {
-  const ws = new WebSocket(`ws://127.0.0.1:${server.port}/ws`);
+async function client(first, origin) {
+  const ws = new WebSocket(`ws://127.0.0.1:${server.port}/ws`, { origin });
   const seen = [];
   const waiting = [];
   ws.on('message', (raw) => {
@@ -69,6 +69,27 @@ test('the demo is one map with easy bots and the first weapon, for one person', 
   [a, b].forEach((x) => x.ws.close());
 });
 
+test('a website gets the demo and nothing else, the app gets everything', async () => {
+  const site = 'https://site.test';
+  for (const origin of [undefined, 'puddlekings://app']) {
+    const app = await client({ t: 'arcade', open: true }, origin);
+    const { code } = await app.until((m) => m.t === 'arcadeRoom');
+    for (const first of [{ t: 'arcade' }, { t: 'arcade', open: true }, { t: 'arcade', story: 'dry-1' }, { t: 'arcade', demo: true, story: 'dry-1' }, { t: 'arcadeQueue', mode: 'solo' }, { t: 'arcadeJoin', code }]) {
+      const page = await client(first, site);
+      assert.match((await page.until((m) => m.t.startsWith('arcade') || m.t === 'error')).message, /in the Puddle Kings app/, JSON.stringify(first));
+      page.ws.close();
+    }
+    app.ws.close();
+  }
+  const page = await client({ t: 'arcade', demo: true }, site);
+  const { code, token } = await page.until((m) => m.t === 'arcadeRoom');
+  await page.until(isPlay);
+  page.ws.close();
+  const back = await client({ t: 'arcadeJoin', code, token }, site);
+  assert.equal((await back.until((m) => m.t === 'arcadeRoom')).code, code);
+  back.ws.close();
+});
+
 test('only the health check is served', async () => {
   const get = async (path) => (await fetch(`http://127.0.0.1:${server.port}${path}`)).status;
   assert.equal(await get('/health'), 200);
@@ -82,10 +103,11 @@ const refusal = (port, options) => new Promise((ok) => {
   ws.on('open', () => { ok('open'); ws.close(); });
 });
 
-test('only the allowed site may connect', async () => {
+test('only the allowed site and the app may connect', async () => {
   const strict = await startServer({ port: 0, allowedOrigins: ['https://site.test'] });
   assert.equal(await refusal(strict.port, { origin: 'https://other.test' }), 403);
-  assert.equal(await refusal(strict.port, {}), 403);
+  assert.equal(await refusal(strict.port, {}), 'open');
+  assert.equal(await refusal(strict.port, { origin: 'puddlekings://app' }), 'open');
   assert.equal(await refusal(strict.port, { origin: 'https://site.test' }), 'open');
   await strict.close();
 });

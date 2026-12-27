@@ -13,34 +13,22 @@ export const ACTIONS = {
   wall: { name: 'Build a wall', keys: ['KeyE', ''] },
   roof: { name: 'Build a roof', keys: ['KeyQ', ''] },
   turret: { name: 'Build a turret', keys: ['KeyR', ''] },
-  chat: { name: 'Write in the chat', keys: ['Enter', ''] },
-  emote1: { name: 'Show 😂', keys: ['Digit1', ''] },
-  emote2: { name: 'Show 😱', keys: ['Digit2', ''] },
-  emote3: { name: 'Show 😡', keys: ['Digit3', ''] },
-  emote4: { name: 'Show 👍', keys: ['Digit4', ''] },
   full: { name: 'Full screen', keys: ['KeyF', ''] },
   sound: { name: 'Sound on or off', keys: ['KeyM', ''] },
 };
 
-/** `gain` makes them equally loud. All are CC0, see music/CREDITS.md. */
+/** The first plays in the menus, the second in the game. `gain` makes them equally loud. All are CC0, see music/CREDITS.md. */
 export const TRACKS = {
-  'lofi-loop': { file: 'lofi-loop.ogg', name: 'Lofi Loop', by: 'omfgdude', gain: 0.84 },
-  'cat-cafe': { file: 'cat-cafe.mp3', name: 'Cat Café', by: 'TAD', gain: 1.15 },
-  countryside: { file: 'countryside.mp3', name: 'Countryside', by: 'TAD', gain: 0.96 },
-  oceanside: { file: 'oceanside.mp3', name: 'Oceanside', by: 'TAD', gain: 0.74 },
-  florist: { file: 'florist.mp3', name: 'Florist', by: 'TAD', gain: 1 },
-  chill: { file: 'chill.mp3', name: 'Chill', by: 'Pro Sensory', gain: 0.43 },
   'chill-fever': { file: 'chill-fever.mp3', name: 'A Chill Fever', by: 'Pro Sensory', gain: 0.81 },
-  'slow-stride': { file: 'slow-stride.ogg', name: 'Slow Stride', by: 'isaiah658', gain: 0.86 },
+  'lofi-loop': { file: 'lofi-loop.ogg', name: 'Lofi Loop', by: 'omfgdude', gain: 0.84 },
 };
-export const LOBBY_TRACK = 'slow-stride';
 
 const defaults = () => ({
-  music: 40, musicOn: true, effects: 100, effectsOn: true, track: 'random', lobbyMusic: true, messages: true,
-  shake: !calm, bits: !calm, names: true, speech: true, view: 'whole', lefty: false,
+  music: 40, musicOn: true, effects: 100, effectsOn: true, lobbyMusic: true,
+  shake: !calm, bits: !calm, names: true, view: 'whole', lefty: false,
   keys: Object.fromEntries(Object.entries(ACTIONS).map(([a, { keys }]) => [a, [...keys]])),
 });
-const CHOICES = { track: ['random', ...Object.keys(TRACKS)], view: ['whole', 'close'] };
+const CHOICES = { view: ['whole', 'close'] };
 
 /** Takes over only what makes sense, because anything may be in storage. */
 export function clean(saved) {

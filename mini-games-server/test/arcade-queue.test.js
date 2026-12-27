@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import WebSocket from 'ws';
-import { botKit, createArcadeBot } from '../../public/games/shared/arcade-bot.js';
-import { isSiege, BLAST, SEATS, createWorld, mapsFor, mates, ranking, seatsOf, sidesLeft, step, teamOf } from '../../public/games/shared/arcade.js';
+import { botKit, createArcadeBot } from '../rules/arcade-bot.js';
+import { isSiege, BLAST, SEATS, createWorld, mapsFor, mates, ranking, seatsOf, sidesLeft, step, teamOf } from '../rules/arcade.js';
 import { ArcadeRoom, QUEUE_MS } from '../arcade-room.js';
 import { startServer } from '../server.js';
 import { seeded } from './seeded.js';

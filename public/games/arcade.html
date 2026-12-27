@@ -15,12 +15,9 @@
 <div id="game" hidden>
   <div id="left">
     <div id="times"><span id="phase"></span> <b id="clock"></b></div>
-    <div id="towers" hidden></div>
     <ul id="fighters" aria-label="Players"></ul>
     <div id="side">
       <ul id="news" aria-live="polite"></ul>
-      <div class="chatSpot"></div>
-      <button id="talk" aria-label="Write in the chat"><span>💬</span> <em>Chat</em> <kbd></kbd></button>
     </div>
   </div>
   <div id="right">
@@ -33,11 +30,8 @@
         <button type="button" data-build="roof"><canvas width="96" height="96" aria-hidden="true"></canvas><span>Roof</span><kbd></kbd></button>
         <button type="button" data-build="turret"><canvas width="96" height="96" aria-hidden="true"></canvas><span>Turret</span><kbd></kbd></button>
       </div>
-      <ul id="loaded" aria-label="Your ammo"></ul>
     </div>
-    <div id="emotes" role="group" aria-label="Emotes"></div>
     <div id="tools">
-      <button id="faces" aria-label="Emotes" title="Emotes" aria-expanded="false" aria-controls="emotes">😀</button>
       <button class="full" aria-label="Full screen" title="Full screen">⛶</button>
       <button class="openSettings" aria-label="Settings" title="Settings">⚙</button>
       <button id="quit">Leave</button>
@@ -65,108 +59,32 @@
     <h1>Puddle Kings</h1>
     <nav><button class="openHowto">How to play</button><button class="openSettings">Settings</button><button class="full icon" aria-label="Full screen" title="Full screen">⛶</button></nav>
   </header>
-  <div id="demo" hidden>
+  <div id="demo">
     <div>
       <h2>Try the demo</h2>
       <p>One map, one weapon and three easy bots. No account, no download.</p>
       <button id="playDemo" class="main">Play the demo</button>
     </div>
     <div>
-      <h2>The full game is for phones</h2>
-      <ul id="fullGame"></ul>
+      <h2>The full game is an app for Android and iPhone</h2>
+      <ul id="fullGame"><li>Online matches and rooms with friends</li><li>A story with its own levels and a boss</li><li>Teams, Crown Hill, many maps, weapons and kinds of ammo</li></ul>
       <div class="stores"></div>
     </div>
   </div>
-  <div class="gear"></div>
-  <button id="openStory" type="button"></button>
-  <p class="live"></p>
-  <div class="column">
-    <h2>Quick match</h2>
-    <div id="queues"></div>
-    <p>Starts within 20 seconds. Bots take the empty places.</p>
-  </div>
-  <div class="column">
-    <div class="head"><h2>Rooms</h2><button id="create" class="main">Create room</button></div>
-    <ul id="rooms" aria-label="Open rooms"></ul>
-  </div>
-</section>
-
-<section id="story" class="panel menu" hidden>
-  <header><h1 id="chapterName"></h1><b id="storyStars"></b><nav><button class="openSettings">Settings</button><button class="leave">Back</button></nav></header>
-  <div id="levels" role="group" aria-label="Levels"></div>
-  <div class="column" id="level" aria-live="polite">
-    <h2 id="levelName"></h2>
-    <ol id="levelGoals" class="goals"></ol>
-    <p id="levelNote"></p>
-    <div class="gear"></div>
-    <button id="levelPlay" class="main">Play</button>
-  </div>
-</section>
-
-<section id="scene" class="panel" hidden>
-  <div id="sceneBody">
-    <div id="sceneFace"></div>
-    <div id="sceneBubble" aria-live="polite"><b id="sceneWho"></b><p id="sceneText"></p></div>
-  </div>
-  <div class="row"><button id="sceneBack">Back</button><button id="sceneSkip">Skip</button><button id="sceneNext" class="main"></button></div>
-</section>
-
-<section id="lobby" class="panel menu" hidden>
-  <header>
-    <div class="crew" aria-hidden="true"></div>
-    <h1>Puddle Kings</h1>
-    <nav><button class="openHowto">How to play</button><button class="openSettings">Settings</button><button class="full icon" aria-label="Full screen" title="Full screen">⛶</button><button class="leave">Leave</button></nav>
-  </header>
-  <div class="column">
-    <div id="queueBox">
-      <div id="queueClock"><b></b></div>
-      <div><h2 id="queueTitle"></h2><p id="queueText"></p><p class="live"></p></div>
-    </div>
-    <div class="pick" id="mapPick">
-      <fieldset id="maps"><legend>Map <small id="mapNote"></small></legend></fieldset>
-      <label id="any"><input id="anyMap" type="radio" name="map" value="random"><b>Surprise me</b></label>
-      <p id="mapAbout" aria-live="polite"></p>
-    </div>
-    <div class="pick"><h2>Your gear</h2><div class="gear"></div></div>
-  </div>
-  <div class="column" id="people">
-    <div class="head">
-      <h2>Players</h2>
-      <fieldset id="modes" aria-label="Kind of game"></fieldset>
-      <button id="copy">Copy invite link</button>
-    </div>
-    <input id="link" readonly hidden aria-label="Invite link">
-    <ul id="players" aria-label="Players"></ul>
-    <p id="slotHelp">Click a slot to add a bot, change its level or remove it</p>
-    <div id="roomTools"><label id="openRoom"><input type="checkbox" role="switch"><span>Anyone can join</span></label><button id="swap">Switch team</button></div>
-    <div class="chatSpot"><section id="chat" aria-label="Chat">
-      <ol id="lines" role="log" tabindex="0" aria-label="Messages"></ol>
-      <button id="newer" type="button" hidden>New messages ↓</button>
-      <p id="typing"></p>
-      <div id="quick" role="group" aria-label="Quick messages"></div>
-      <form id="say"><input id="text" maxlength="140" autocomplete="off" aria-label="Message"><span id="left140" aria-hidden="true"></span><button>Send</button></form>
-    </section></div>
-  </div>
-  <footer><button id="start" class="main"></button><button class="ready main" hidden></button></footer>
 </section>
 
 <section id="results" class="panel" hidden>
   <div id="score">
     <h2 id="resultTitle"></h2>
-    <div id="endStars"></div>
     <ol id="podium"></ol>
     <ol id="resultList"></ol>
-    <div id="pay" hidden><p id="payText" aria-live="polite"></p><div class="gear"></div></div>
   </div>
-  <div class="chatSpot"></div>
-  <div class="more" hidden><p><b>That was the demo.</b> <span></span></p><div class="stores"></div></div>
-  <div id="ending"><div id="endSays"></div><ol id="endGoals" class="goals"></ol></div>
-  <div class="row tale"><button id="endNext" class="main">Next level</button><button id="endAgain"></button><button id="endLevels">All levels</button></div>
-  <div class="row"><button id="rematch" class="main">Play again</button><button class="ready main" hidden></button><button id="again">Back to the room</button><button class="leave">Leave</button></div>
+  <div class="more"><p><b>That was the demo.</b> The app has your friends, a story, teams and far more maps and weapons in it.</p><div class="stores"></div></div>
+  <div class="row"><button id="rematch" class="main">Play again</button><button class="leave">Leave</button></div>
 </section>
 
 <section id="notice" class="panel">
-  <p id="noticeText" role="status">Opening the lobby…</p>
+  <p id="noticeText" role="status">One moment…</p>
   <button id="back" hidden>Back</button>
 </section>
 
@@ -174,25 +92,12 @@
   <header><h2 id="howtoTitle">How to play</h2><button class="closeSheet main">Got it</button></header>
   <div id="howtoBody">
     <div>
-      <p><b>Solo, 1v1v1v1: be the last one standing.</b> <span id="tideHelp"></span></p>
-      <p class="fullOnly"><b>Crown Hill.</b> <span id="crownHelp"></span></p>
-      <p class="fullOnly"><b>Teams: Core Siege.</b> <span id="siegeHelp"></span></p>
-      <p>Hold the mouse button to aim, let go to shoot. Everyone has <span id="heartCount"></span> hearts. Water takes them, your own too, but never that of your team. The rings on the floor show where shots come down.</p>
+      <p><b>Be the last one standing.</b> <span id="tideHelp"></span></p>
+      <p>Hold the mouse button to aim, let go to shoot. Everyone has <span id="heartCount"></span> hearts. Water takes them, your own too. The rings on the floor show where shots come down.</p>
       <p><b>Break boxes to find bricks, and build with them.</b> <span id="buildHelp"></span></p>
       <dl id="keys"></dl>
     </div>
-    <div><h3>Weapons, ammo and buildings</h3><ul id="guide"></ul><p class="fullOnly">Every game pays gold and experience, winning the most. Spend it in the shop.</p></div>
-  </div>
-</dialog>
-
-<dialog id="shop" class="sheet" aria-labelledby="shopTitle">
-  <header><h2 id="shopTitle">Shop</h2><div id="purse"></div><button class="closeSheet main">Done</button></header>
-  <div id="shopBody">
-    <p id="shopNote" role="status"></p>
-    <h3>Weapons <small>Carry one</small></h3>
-    <ul id="guns"></ul>
-    <h3>Ammo <small id="slotsNote"></small></h3>
-    <ul id="ammos"></ul>
+    <div><h3>Weapon and buildings</h3><ul id="guide"></ul></div>
   </div>
 </dialog>
 
@@ -200,16 +105,11 @@
   <header><h2 id="settingsTitle">Settings</h2><button class="closeSheet main">Done</button></header>
   <div id="settingGroups">
     <div>
-      <fieldset><legend>You</legend>
-        <div class="line"><label for="yourName">Name</label><input id="yourName" maxlength="14" autocomplete="off" spellcheck="false"></div>
-      </fieldset>
       <fieldset><legend>Sound</legend>
         <label class="line"><span>All sound</span><input type="checkbox" id="allSound" role="switch"></label>
         <div class="line"><button type="button" class="mute" data-mute="music" aria-label="Mute music"><span>🎵</span></button><label for="music">Music</label><input type="range" id="music" min="0" max="100" step="5" data-option="music"><output id="musicNow" for="music"></output></div>
         <div class="line"><button type="button" class="mute" data-mute="effects" aria-label="Mute effects"><span>🔊</span></button><label for="effects">Effects</label><input type="range" id="effects" min="0" max="100" step="5" data-option="effects"><output id="effectsNow" for="effects"></output></div>
-        <div class="line"><label for="track">Game track</label><select id="track" data-option="track"></select></div>
-        <label class="line"><span>Music in the lobby</span><input type="checkbox" role="switch" data-option="lobbyMusic"></label>
-        <label class="line"><span>Sound for new messages</span><input type="checkbox" role="switch" data-option="messages"></label>
+        <label class="line"><span>Music in the menus</span><input type="checkbox" role="switch" data-option="lobbyMusic"></label>
         <p id="musicNote" hidden>This browser could not play the music.</p>
       </fieldset>
     </div>
@@ -219,7 +119,6 @@
         <label class="line"><span>Screen shake</span><input type="checkbox" role="switch" data-option="shake"></label>
         <label class="line"><span>Flying bits and splashes</span><input type="checkbox" role="switch" data-option="bits"></label>
         <label class="line"><span>Names above players</span><input type="checkbox" role="switch" data-option="names"></label>
-        <label class="line"><span>Chat above players</span><input type="checkbox" role="switch" data-option="speech"></label>
       </fieldset>
       <fieldset id="touchSettings"><legend>Buttons</legend>
         <label class="line"><span>Buttons on the left</span><input type="checkbox" role="switch" data-option="lefty"></label>

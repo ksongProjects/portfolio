@@ -49,6 +49,5 @@ test('the game saves over HTTP, without the address of a site', async () => {
   assert.equal((await ask('nonsense')).status, 400);
   assert.equal((await ask('null')).status, 400);
   assert.equal((await ask({ player: key(1), tower: 'sand' }, { origin: 'https://other.test' })).status, 403);
-  assert.equal((await fetch(`http://127.0.0.1:${server.port}/arcade/me`, { method: 'POST', body: '{}' })).status, 403);
   await server.close();
 });

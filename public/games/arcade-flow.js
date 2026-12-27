@@ -1,5 +1,5 @@
 // Keeps the other players moving evenly, however unevenly the news about them arrives.
-import { DT, move } from './shared/arcade.js';
+import { DT, move } from './demo-rules.js';
 
 const EVERY = 2 * DT * 1000; // ms between two states from the server
 const REMEMBER = 90; // states, about three seconds
