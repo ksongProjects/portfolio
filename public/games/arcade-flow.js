@@ -60,7 +60,8 @@ export function createFlow() {
   };
 }
 
-const between = (p, q, k) => (p && q ? { ...q, x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k } : q);
+/** Whoever comes back does so at their tower, and does not fly there. */
+const between = (p, q, k) => (p && q && p.alive === q.alive ? { ...q, x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k } : q);
 
 /** The news is late: whoever was walking walks on for a moment, by the same rules. */
 function ahead(state, ticks) {

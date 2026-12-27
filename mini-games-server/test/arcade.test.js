@@ -1,26 +1,34 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import WebSocket from 'ws';
-import { createArcadeBot } from '../../public/games/shared/arcade-bot.js';
+import { botKit, createArcadeBot } from '../../public/games/shared/arcade-bot.js';
 import {
-  BLAST, COUNTDOWN, DT, FLY, FUSE, LEVELS, LIMITS, MAPS, POCKETS, SEATS, SHIELD, TIDE, at, beltAt, bubbleAt, canSee, createWorld, groundOf, move, pack, ranking, seconds, sizeOf, spawnsOf, speedOf, step, unpack,
+  BLAST, BRICKS, BUILDS, COLD, COUNTDOWN, DT, LEVELS, MAPS, SAFE, SEATS, TIDE, at, beltAt, canSee, createWorld, groundOf, isBox, isSiege, landings, mapsFor, move, pack, packBoard, ranking, reach, seconds, sidesLeft, sizeOf, spawnsOf, speedOf, splashOf, step, teamOf, tideNow, towerAt, unpack, unpackBoard, SIEGE,
 } from '../../public/games/shared/arcade.js';
+import { AMMO, GUNS, HEARTS, statsOf } from '../../public/games/shared/arcade-gear.js';
 import { ArcadeRoom, cleanChat, readAct } from '../arcade-room.js';
 import { startServer } from '../server.js';
 import { seeded } from './seeded.js';
 
-const still = { dir: 0, bubble: 0, use: 0 };
+const still = { dir: 0, also: 0, aim: null, fire: 0 };
 const run = (w, inputs, ticks) => { for (let i = 0; i < ticks; i += 1) step(w, inputs); };
+const kit = (gun = 'pistol', ...ammo) => ({ gun, ammo });
+const two = () => [kit(), kit()];
+const six = () => Array.from({ length: SEATS }, () => kit());
 
 /** An empty 21 by 21 floor without walls. Player 0 stands at 5,5 and player 1 far away. */
-function field(pocket = 'shield') {
-  const w = createWorld({ map: 'town', pockets: [pocket, 'shield'], random: seeded(3) });
+function field(mine = kit()) {
+  const w = createWorld({ map: 'town', kits: [mine, kit()], random: seeded(3) });
   Object.assign(w, { size: 21, grid: Array(21 * 21).fill('.'), tick: 0 });
   Object.assign(w.players[0], { x: 5, y: 5 });
   Object.assign(w.players[1], { x: 18, y: 18 });
   return { w, p: w.players[0], q: w.players[1], put: (x, y, c) => { w.grid[y * w.size + x] = c; } };
 }
-const tap = (w, key, dir = 0) => { step(w, [{ ...still, dir, [key]: 1 }]); step(w, [still]); };
+const shootAt = (w, x, y) => step(w, [{ ...still, aim: { x, y }, fire: 1 }]);
+const wetCells = (w) => [...w.blasts.keys()].map((i) => `${i % w.size},${Math.floor(i / w.size)}`).sort();
+/** Until everything in the air has come down. */
+const land = (w) => { for (let i = 0; w.shots.length && i < 600; i += 1) step(w, []); };
+const splashOn = (w, x, y, owner, extra = {}) => { w.shots.push({ id: 900 + w.tick, owner, fx: x, fy: y, x, y, left: 1, time: 1, splash: 1, round: false, damage: 1, cold: false, hops: 0, ...extra }); step(w, []); };
 
 test('every map is square, mirrored and joined up, with room at every start', () => {
   for (const map of Object.keys(MAPS)) {
@@ -28,15 +36,16 @@ test('every map is square, mirrored and joined up, with room at every start', ()
     assert.ok(size >= 13 && size <= 19 && size % 2 === 1);
     MAPS[map].quarter.forEach((row) => assert.equal(row.length, MAPS[map].quarter.length, `${map}: ${row}`));
     for (let seed = 1; seed < 6; seed += 1) {
-      const w = createWorld({ map, pockets: Array(SEATS).fill('shield'), random: seeded(seed) });
+      const w = createWorld({ map, kits: six(), random: seeded(seed) });
       assert.equal(w.grid.length, size * size);
+      const closed = (c) => '#C'.includes(c);
       const seen = new Set([0]);
       for (const i of seen) {
         const [x, y] = [i % size, Math.floor(i / size)];
-        for (const [a, b] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (at(w, a, b) !== '#') seen.add(b * size + a);
+        for (const [a, b] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (!closed(at(w, a, b))) seen.add(b * size + a);
       }
-      assert.equal(seen.size, w.grid.filter((c) => c !== '#').length, `${map} has a closed off part`);
-      for (const [x, y] of spawnsOf(size)) {
+      assert.equal(seen.size, w.grid.filter((c) => !closed(c)).length, `${map} has a closed off part`);
+      for (const [x, y] of spawnsOf(map)) {
         assert.equal(at(w, x, y), '.');
         const ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => at(w, x + dx, y + dy) === '.');
         assert.ok(ways.some(([dx]) => dx) && ways.some(([, dy]) => dy), `${map} ${x},${y}: no corner to hide behind`);
@@ -46,7 +55,7 @@ test('every map is square, mirrored and joined up, with room at every start', ()
 });
 
 test('corn hides players from afar, also from bots, and belts carry them', () => {
-  const corn = createWorld({ map: 'corn', pockets: ['shield', 'shield'], random: seeded(1) });
+  const corn = createWorld({ map: 'corn', kits: two(), random: seeded(1) });
   const [me, foe] = corn.players;
   Object.assign(foe, { x: 3, y: 2 });
   Object.assign(me, { x: 8, y: 2 });
@@ -58,7 +67,7 @@ test('corn hides players from afar, also from bots, and belts carry them', () =>
   for (const map of Object.keys(MAPS)) {
     const size = sizeOf(map);
     const ground = groundOf(map);
-    const { grid } = createWorld({ map, pockets: ['shield', 'shield'], random: seeded(2) });
+    const { grid } = createWorld({ map, kits: two(), random: seeded(2) });
     ground.forEach((c, i) => {
       if (c) assert.equal(grid[i], '.', `${map}: something stands on ${c}`);
       const [x, y] = [i % size, Math.floor(i / size)];
@@ -67,7 +76,7 @@ test('corn hides players from afar, also from bots, and belts carry them', () =>
     });
   }
 
-  const w = createWorld({ map: 'factory', pockets: ['shield', 'shield'], random: seeded(1) });
+  const w = createWorld({ map: 'factory', kits: two(), random: seeded(1) });
   w.tick = 0;
   const p = w.players[0];
   Object.assign(p, { x: 2, y: 2 });
@@ -83,120 +92,114 @@ test('corn hides players from afar, also from bots, and belts carry them', () =>
 });
 
 test('players start in different corners, and two players in opposite ones', () => {
-  const places = (n) => createWorld({ map: 'ice', pockets: Array.from({ length: SEATS }, (_, i) => (i < n ? 'dart' : null)) }).players.filter(Boolean).map((p) => `${p.x},${p.y}`);
+  const places = (n) => createWorld({ map: 'ice', kits: Array.from({ length: SEATS }, (_, i) => (i < n ? kit() : null)) }).players.filter(Boolean).map((p) => `${p.x},${p.y}`);
   assert.equal(new Set(places(SEATS)).size, SEATS);
   assert.ok(places(4).every((p) => ['0,0', '16,16', '16,0', '0,16'].includes(p)));
   assert.ok(['0,0,16,16', '16,16,0,0'].includes(places(2).join()));
 });
 
-test('a bubble bursts after 3 seconds, breaks the first block only and sets off other bubbles', () => {
+test('a shot flies over blocks, comes down where you point, breaks the first block each way and sets the wall free', () => {
   const { w, p, put } = field();
   put(7, 5, 'x');
-  put(8, 5, 'x');
-  put(5, 3, '#');
-  p.range = 3;
-  tap(w, 'bubble');
-  assert.ok(bubbleAt(w, 5, 5));
-  w.bubbles.push({ id: 99, x: 5, y: 8, owner: 1, range: 1, fuse: 9999, fly: 0, fx: 5, fy: 8 });
-  Object.assign(p, { x: 12, y: 12 });
-  run(w, [], FUSE - 3);
-  assert.equal(w.blasts.size, 0);
-  run(w, [], 2);
-  assert.ok(w.blasts.size > 0);
-  assert.notEqual(at(w, 7, 5), 'x');
-  assert.equal(at(w, 8, 5), 'x');
-  assert.equal(at(w, 5, 3), '#');
-  assert.ok(!w.blasts.has(2 * w.size + 5), 'walls stop the water');
-  assert.equal(w.bubbles.length, 0, 'the second bubble went off too');
-  assert.ok(w.blasts.has(9 * w.size + 5));
+  put(9, 5, 'x');
+  put(9, 6, 'x');
+  put(9, 4, '#');
+  w.random = () => 0.99; // no bricks this time
+  shootAt(w, 9, 5);
+  assert.equal(w.shots.length, 1);
+  assert.ok(p.load > 0 && Math.abs(p.aim) < 1e-9);
+  assert.equal(at(w, 9, 5), 'x', 'still in the air');
+  land(w);
+  assert.deepEqual([at(w, 7, 5), at(w, 9, 5), at(w, 9, 6), at(w, 9, 4)], ['x', '.', '.', '#']);
+  assert.deepEqual(wetCells(w), ['10,5', '8,5', '9,5', '9,6']);
   run(w, [], BLAST + 1);
   assert.equal(w.blasts.size, 0);
 });
 
-test('walking into items picks them up, and nothing grows past its limit', () => {
+test('nobody shoots further than their weapon reaches, on a wall, or out of the map', () => {
   const { w, p, put } = field();
-  const slow = speedOf(p);
-  [...'brsgT'].forEach((c, i) => put(6 + i, 5, c));
-  run(w, [{ ...still, dir: 2 }], 120);
-  assert.deepEqual([p.bubbles, p.range, p.skates, p.gloves, p.ride], [2, 3, 1, true, 'T']);
-  assert.equal(at(w, 6, 5), '.');
-  assert.ok(speedOf(p) > slow);
-  p.ride = 't';
-  assert.ok(speedOf(p) < slow);
-  p.ride = '';
-  for (let i = 0; i < 12; i += 1) for (const c of 'brs') { put(Math.round(p.x), Math.round(p.y), c); step(w, [still]); }
-  for (const key of Object.keys(LIMITS)) assert.equal(p[key], LIMITS[key]);
-});
-
-test('gloves throw a bubble over one block; without them it stays', () => {
-  const { w, p, put } = field();
-  put(6, 5, 'x');
+  const end = (x, y) => landings(w, p, { x, y }).map((l) => [l.x, l.y]);
+  assert.deepEqual(end(20, 5), [[5 + GUNS.pistol.range, 5]]);
+  assert.deepEqual(end(5, -9), [[5, 0]]);
+  Object.assign(p, { x: 5, y: 0 });
+  assert.deepEqual(end(1, -4), [[1, 0]], 'along the edge, never on your own feet');
+  Object.assign(p, { x: 5, y: 5 });
+  put(8, 5, '#');
+  assert.deepEqual(end(8, 5), [[7, 5]]);
+  assert.deepEqual(end(9, 5), [[9, 5]], 'over the wall');
   p.dir = 2;
-  tap(w, 'bubble');
-  tap(w, 'bubble');
-  assert.ok(bubbleAt(w, 5, 5));
-  p.gloves = true;
-  tap(w, 'bubble');
-  run(w, [], FLY);
-  assert.ok(bubbleAt(w, 7, 5));
-  assert.equal(w.bubbles.length, 1);
-  assert.equal(at(w, 6, 5), 'x');
-
-  put(9, 5, '#'); // no room to land
-  Object.assign(p, { x: 7, y: 5 });
-  tap(w, 'bubble');
-  assert.ok(bubbleAt(w, 7, 5));
+  assert.deepEqual(end(5, 5), [[5, 5]]);
 });
 
-test('a turtle takes one hit, a shield takes all, and a bare player is out', () => {
+test('a weapon has to reload; a shot asked for just before it is ready still comes', () => {
+  const { w, p } = field();
+  shootAt(w, 9, 5);
+  const { load } = p;
+  assert.equal(load, Math.round(GUNS.pistol.reload / DT));
+  shootAt(w, 9, 5);
+  assert.equal(w.shots.length, 1);
+  run(w, [], load - 11); // the wish from right after the shot is forgotten by now
+  assert.equal(w.shots.length, 0);
+  shootAt(w, 5, 9);
+  assert.equal(w.shots.length, 0);
+  run(w, [], 12);
+  assert.deepEqual(w.shots.map((s) => [s.x, s.y]), [[5, 9]]);
+});
+
+test('each weapon splashes in its own way, and each ammo changes it', () => {
+  const splash = (...k) => { const { w } = field(kit(...k)); shootAt(w, 10, 5); const n = w.shots.length; land(w); return { n, cells: w.blasts.size }; };
+  assert.deepEqual(splash('pistol'), { n: 1, cells: 5 });
+  assert.equal(splash('blaster').n, 3);
+  assert.deepEqual(splash('bazooka'), { n: 1, cells: 13 }); // nine and four more
+  assert.deepEqual(splash('pistol', 'wide'), { n: 1, cells: 9 });
+  const plain = statsOf(kit());
+  assert.ok(statsOf(kit('pistol', 'quick')).reload < plain.reload);
+  assert.ok(statsOf(kit('pistol', 'long')).range > plain.range);
+
+  const { w } = field(kit('pistol', 'bounce'));
+  shootAt(w, 9, 5);
+  const first = w.shots[0].id;
+  while (w.shots[0]?.id === first) step(w, []);
+  assert.deepEqual(w.shots.map((s) => [s.x, s.y, s.hop, s.hops]), [[11, 5, true, 0]]);
+  land(w);
+  assert.ok(w.blasts.has(5 * w.size + 12));
+  assert.equal(w.shots.length, 0, 'it bounces once');
+  for (const id of [...Object.keys(GUNS), ...Object.keys(AMMO)]) assert.ok((GUNS[id] ?? AMMO[id]).about.length > 10);
+});
+
+test('the corners of a round splash join up, and walls keep them dry', () => {
+  const { w, put } = field();
+  const cells = reach(w, 5, 5, { splash: 2, round: true });
+  const sides = (x, y) => cells.find((c) => c.x === x && c.y === y)?.sides;
+  assert.equal(sides(4, 4), 2 | 4); // right and down
+  assert.equal(sides(5, 4), 15);
+  put(5, 4, '#');
+  put(4, 5, '#');
+  const less = reach(w, 5, 5, { splash: 2, round: true }).map((c) => `${c.x},${c.y}`);
+  assert.ok(!less.includes('4,4') && !less.includes('5,3') && less.includes('6,4'));
+});
+
+test('water takes hearts, then leaves you alone for a moment, and the last heart is out', () => {
   const { w, p, q } = field();
-  const soak = () => { w.bubbles.push({ id: 1, x: 5, y: 6, owner: 1, range: 2, fuse: 1, fly: 0, fx: 5, fy: 6 }); run(w, [], BLAST + 1); };
-  p.ride = 't';
-  soak();
-  assert.deepEqual([p.alive, p.ride], [true, '']);
-  run(w, [], 60);
-  tap(w, 'use');
-  assert.equal(p.pocket, '');
-  soak();
-  assert.ok(p.alive);
-  run(w, [], SHIELD);
-  soak();
-  assert.deepEqual([p.alive, p.by, q.kos], [false, 1, 1]);
+  splashOn(w, 5, 6, 1);
+  assert.deepEqual([p.hearts, p.alive], [HEARTS - 1, true]);
+  splashOn(w, 5, 6, 1);
+  assert.equal(p.hearts, HEARTS - 1, 'safe right after a hit');
+  run(w, [], SAFE);
+  const quick = speedOf(p);
+  splashOn(w, 5, 5, 1, { cold: true });
+  assert.ok(p.hearts === HEARTS - 2 && speedOf(p) < quick);
+  run(w, [], COLD);
+  assert.equal(speedOf(p), quick);
+  splashOn(w, 5, 5, 0, { damage: 2 });
+  assert.deepEqual([p.alive, p.by, p.hearts, q.kos], [false, 0, 0, 0], 'your own water gets you too');
   assert.notEqual(w.over, null);
   assert.deepEqual(ranking(w).map((o) => [o.seat, o.place]), [[1, 1], [0, 2]]);
-});
 
-test('the item you bring works once', () => {
-  const a = field('dart');
-  a.p.dir = 2;
-  tap(a.w, 'use');
-  assert.equal(a.p.pocket, 'dart', 'nothing to hit, so it is kept');
-  a.w.bubbles.push({ id: 1, x: 12, y: 5, owner: 1, range: 1, fuse: 999, fly: 0, fx: 12, fy: 5 });
-  tap(a.w, 'use');
-  assert.equal(a.w.bubbles.length, 0);
-  assert.equal(a.p.pocket, '');
-
-  const b = field('mega');
-  tap(b.w, 'use');
-  assert.ok(bubbleAt(b.w, 5, 5).range > LIMITS.range);
-  const c = field('turtle');
-  tap(c.w, 'use');
-  assert.match(c.p.ride, /^[tT]$/);
-});
-
-test('bubbles block the way, but not for whoever stands on one; corners are easy to turn', () => {
-  const { w, p, put } = field();
-  tap(w, 'bubble');
-  w.bubbles[0].fuse = 9999;
-  run(w, [{ ...still, dir: 2 }], 60);
-  assert.ok(p.x > 7);
-  run(w, [{ ...still, dir: 4 }], 120);
-  assert.ok(Math.abs(p.x - 6) < 0.01, `stops in the cell beside the bubble: ${p.x}`);
-
-  put(9, 6, '#');
-  Object.assign(p, { x: 8.4, y: 5 });
-  run(w, [{ ...still, dir: 3 }], 60);
-  assert.ok(p.x < 8.2 && p.y > 7);
+  const other = field();
+  other.p.hearts = 1;
+  splashOn(other.w, 5, 5, 1);
+  assert.deepEqual([other.p.alive, other.p.by, other.q.kos], [false, 1, 1]);
 });
 
 test('two directions go diagonally, no faster, and along a wall one of them goes on', () => {
@@ -241,9 +244,8 @@ test('whoever walks is led to the middle of the cells, no faster than before', (
 test('pushing in any directions never ends inside a wall or outside the map', () => {
   const random = seeded(8);
   for (const map of Object.keys(MAPS)) {
-    const w = createWorld({ map, pockets: ['shield', 'shield'], random });
+    const w = createWorld({ map, kits: two(), random });
     const p = w.players[0];
-    p.skates = 5;
     let dir = 1;
     let also = 0;
     const seen = new Set();
@@ -261,7 +263,7 @@ test('pushing in any directions never ends inside a wall or outside the map', ()
 test('the tide comes in, drowns who stays outside, and the game always ends', () => {
   const { w, p, q } = field();
   Object.assign(q, { x: 10, y: 10 });
-  Object.assign(p, { x: 0, y: 4, shield: 1e6 });
+  Object.assign(p, { x: 0, y: 4, safe: 1e6 });
   w.tick = TIDE.start * 60;
   run(w, [], TIDE.every * 60 + 1);
   assert.equal(at(w, 0, 0), '~');
@@ -276,35 +278,57 @@ test('the tide comes in, drowns who stays outside, and the game always ends', ()
 });
 
 test('a packed world plays on like the first', () => {
-  const w = createWorld({ map: 'factory', pockets: Array(SEATS).fill('mega'), random: seeded(5) });
+  const kits = [kit('bazooka', 'wide', 'ice'), kit('blaster', 'bounce'), kit(), kit('bazooka'), kit('blaster', 'quick', 'long'), kit('pistol', 'ice')];
+  const w = createWorld({ map: 'factory', kits, random: seeded(5) });
   const bots = w.players.map((_, i) => createArcadeBot(i / (SEATS - 1), seeded(i + 1)));
-  while (seconds(w) < 15) step(w, bots.map((b, i) => b(w, i)));
-  const copy = Object.assign(unpack(JSON.parse(JSON.stringify(pack(w)))), { size: w.size, grid: w.grid, map: w.map });
+  while (seconds(w) < 9 || !w.shots.length) step(w, bots.map((b, i) => b(w, i)));
+  const copy = Object.assign(unpack(JSON.parse(JSON.stringify(pack(w)))), unpackBoard(JSON.parse(JSON.stringify(packBoard(w)))));
+  assert.deepEqual([copy.walls, copy.roofs, copy.players.map((p) => p.bricks)], [w.walls, w.roofs, w.players.map((p) => p.bricks)]);
+  copy.grid = [...copy.grid];
+  assert.deepEqual(copy.players.map(({ gun, ammo }) => ({ gun, ammo })), kits);
+  copy.shots.forEach((s, i) => assert.deepEqual([reach(copy, s.x, s.y, s), s.left, s.rocket], [reach(w, w.shots[i].x, w.shots[i].y, w.shots[i]), w.shots[i].left, w.shots[i].rocket]));
   w.players.forEach((p, i) => {
     for (let n = 0; n < 10; n += 1) { move(w, p, 1 + (i % 4), 1 + ((i + 1) % 4)); move(copy, copy.players[i], 1 + (i % 4), 1 + ((i + 1) % 4)); }
     assert.ok(Math.hypot(p.x - copy.players[i].x, p.y - copy.players[i].y) < 0.01);
   });
 });
 
+test('better bots bring more, and hit more', () => {
+  for (let seed = 0; seed < 40; seed += 1) {
+    const [weak, strong] = [botKit(0.1, seeded(seed)), botKit(1, seeded(seed))];
+    assert.deepEqual(weak, kit());
+    assert.ok(GUNS[strong.gun] && new Set(strong.ammo).size === 2 && strong.ammo.every((a) => AMMO[a]));
+  }
+  let better = 0;
+  for (let seed = 1; seed <= 12; seed += 1) {
+    const random = seeded(seed);
+    const w = createWorld({ map: 'ice', kits: two(), random });
+    const bots = [createArcadeBot(1, random), createArcadeBot(0.1, random)];
+    while (w.over === null) step(w, bots.map((b, i) => b(w, i)));
+    better += ranking(w)[0].seat === 0 ? 1 : 0;
+  }
+  assert.ok(better >= 9, `the strong bot won ${better} of 12`);
+});
+
 for (const map of Object.keys(MAPS)) {
   test(`six bots play whole games on ${map}`, () => {
-    const pockets = Object.keys(POCKETS);
     const games = 5;
-    let early = 0; // how many are still in after 30 seconds
+    let early = 0; // how many are still in after 20 seconds
     for (let seed = 1; seed <= games; seed += 1) {
       const random = seeded(seed);
-      const w = createWorld({ map, pockets: Array.from({ length: SEATS }, (_, i) => pockets[i % 4]), random });
+      const skills = Array.from({ length: SEATS }, () => random());
+      const w = createWorld({ map, kits: skills.map((s) => botKit(s, random)), random });
       const blocks = w.grid.filter((c) => c === 'x').length;
-      const bots = w.players.map(() => createArcadeBot(0.25 + random() * 0.75, random));
+      const bots = skills.map((s) => createArcadeBot(s, random));
       while (w.over === null) {
         step(w, bots.map((b, i) => b(w, i)));
         for (const p of w.players) if (p.alive) assert.ok(!'#x'.includes(at(w, Math.round(p.x), Math.round(p.y))));
-        if (w.tick === 30 * 60) early += w.players.filter((p) => p.alive).length;
+        if (w.tick === 20 * 60) early += w.players.filter((p) => p.alive).length;
       }
-      assert.ok(seconds(w) > 30 && seconds(w) < 200, `${seconds(w)}`);
-      assert.ok(w.grid.filter((c) => c === 'x').length < blocks / 2);
+      assert.ok(seconds(w) > 20 && seconds(w) < 200, `${seconds(w)}`);
+      assert.ok(w.grid.filter((c) => c === 'x').length < blocks * 0.8);
     }
-    assert.ok(early / games >= SEATS * 0.75, `bots fall too early: ${early / games}`);
+    assert.ok(early / games >= SEATS * 0.65, `bots fall too early: ${early / games}`);
   });
 }
 
@@ -384,8 +408,7 @@ test('moves that arrive late all count once, and nobody walks faster by sending 
   room.start();
   Object.assign(room.world, { tick: 0, size: 21, grid: Array(21 * 21).fill('.') });
   const p = room.world.players[0];
-  Object.assign(p, { x: 0, y: 0, shield: 1e6 });
-  for (const bot of room.world.players.slice(1)) Object.assign(bot, { x: 20, y: 20 }); // or one may put a bubble in the way
+  Object.assign(p, { x: 0, y: 0, safe: 1e6 });
   let n = 0;
   const say = (count) => { for (let i = 0; i < count; i += 1) { n += 1; room.onMessage(ws, { t: 'act', n, d: 2, b: 0 }); } };
   const tick = (count) => { for (let i = 0; i < count; i += 1) room.tick(Date.now()); };
@@ -410,8 +433,193 @@ test('chat and moves are cleaned', () => {
   assert.equal(readAct({ n: 1, d: 1.5, b: 0 }), null);
   assert.equal(readAct({ n: -1, d: 1, b: 0 }), null);
   assert.equal(readAct({ n: 1, d: 1, e: 9, b: 0 }), null);
-  assert.deepEqual(readAct({ n: 2, d: 4, b: 3 }), { n: 2, input: { dir: 4, also: 0, bubble: 1, use: 1 } });
+  assert.deepEqual(readAct({ n: 2, d: 4, b: 1, x: 3.5, y: 2 }), { n: 2, input: { dir: 4, also: 0, aim: { x: 3.5, y: 2 }, fire: 1, build: '' } });
+  assert.deepEqual([2, 3, 4, 'wall'].map((b) => readAct({ n: 2, d: 0, b, x: 1, y: 1 }).input).map((i) => [i.build, i.fire]), [['wall', 0], ['roof', 0], ['', 0], ['', 0]]);
+  for (const bad of [{}, { x: 1 }, { x: '1', y: 2 }, { x: 1e9, y: 0 }, { x: null, y: null }]) assert.deepEqual(readAct({ n: 2, d: 0, b: 1, ...bad }).input, { dir: 0, also: 0, aim: null, fire: 0, build: '' });
   assert.equal(readAct({ n: 2, d: 4, e: 1, b: 0 }).input.also, 1);
+});
+
+// ---------- building and Core Siege ----------
+
+const buildAt = (w, build, x, y, seat = 0) => step(w, Object.assign([], { [seat]: { ...still, build, aim: x === undefined ? null : { x, y } } }));
+
+test('boxes leave bricks, which you pick up until your hands are full', () => {
+  const { w, p, put } = field();
+  put(9, 5, 'x');
+  w.random = () => 0;
+  splashOn(w, 9, 5, 1);
+  assert.equal(at(w, 9, 5), 'b');
+  p.bricks = 0;
+  Object.assign(p, { x: 9, y: 5 });
+  step(w, []);
+  assert.deepEqual([p.bricks, at(w, 9, 5)], [1, '.']);
+  put(9, 5, 'b');
+  p.bricks = BRICKS.most;
+  step(w, []);
+  assert.deepEqual([p.bricks, at(w, 9, 5)], [BRICKS.most, 'b']);
+});
+
+test('a tough box takes three hits, and a rocket counts double', () => {
+  const { w, put } = field();
+  for (const [damages, after] of [[[1], '2'], [[1, 1], '1'], [[1, 1, 1], '.'], [[2], '1'], [[2, 2], '.']]) {
+    put(12, 12, '3');
+    w.random = () => 0.99;
+    for (const damage of damages) splashOn(w, 12, 12, 1, { damage });
+    assert.equal(at(w, 12, 12), after);
+  }
+});
+
+test('a wall costs a brick, stops rivals and water, lets its own side through and breaks after two hits', () => {
+  const { w, p, q } = field();
+  p.bricks = 2;
+  buildAt(w, 'wall', 6, 5);
+  assert.deepEqual([p.bricks, w.walls.get(5 * w.size + 6)], [1, { owner: 0, hits: BUILDS.wall.hits }]);
+  buildAt(w, 'wall', 6, 5);
+  assert.equal(p.bricks, 1, 'one is there already');
+  Object.assign(q, { x: 8, y: 5 });
+  run(w, [null, { ...still, dir: 4 }], 60);
+  assert.equal(Math.round(q.x), 7, 'a rival stops in front of it');
+  Object.assign(q, { x: 18, y: 18 });
+  run(w, [{ ...still, dir: 2 }], 60);
+  assert.ok(p.x > 7, 'its owner walks through');
+  Object.assign(p, { x: 3, y: 12 });
+  assert.ok(!splashOf(w, { x: 7, y: 5, splash: 2 }).some((c) => c.x < 6), 'no water behind it');
+  splashOn(w, 7, 5, 0);
+  assert.equal(w.walls.size, 1, 'your own water does not harm it');
+  splashOn(w, 7, 5, 1);
+  splashOn(w, 7, 5, 1);
+  assert.equal(w.walls.size, 0);
+});
+
+test('nobody builds on a rival, on a box, too far away or without bricks', () => {
+  const { w, p, q, put } = field();
+  p.bricks = 6;
+  Object.assign(q, { x: 6, y: 5 });
+  put(5, 6, 'x');
+  buildAt(w, 'wall', 6, 5);
+  buildAt(w, 'wall', 5, 6);
+  buildAt(w, 'roof', 5, 6);
+  assert.deepEqual([w.walls.size, w.roofs.size, p.bricks], [0, 0, 6]);
+  buildAt(w, 'wall', 5, 0); // as near to it as the arm reaches
+  assert.deepEqual([...w.walls.keys()], [3 * w.size + 5]);
+  p.bricks = BUILDS.roof.cost - 1;
+  buildAt(w, 'roof');
+  assert.equal(w.roofs.size, 0);
+});
+
+test('a roof takes one whole shot from above, but not water from the side', () => {
+  const { w, p } = field();
+  p.bricks = 3;
+  buildAt(w, 'roof'); // over yourself
+  assert.deepEqual([p.bricks, [...w.roofs.keys()]], [0, [5 * w.size + 5]]);
+  splashOn(w, 5, 5, 1);
+  assert.deepEqual([w.roofs.size, p.hearts, w.blasts.size], [0, HEARTS, 0]);
+  p.bricks = 3;
+  buildAt(w, 'roof');
+  splashOn(w, 6, 5, 1);
+  assert.deepEqual([w.roofs.size, p.hearts], [1, HEARTS - 1]);
+});
+
+/** A siege after the countdown, with nobody near the middle. */
+function siege(map = 'castle') {
+  const w = createWorld({ map, teams: true, kits: six(), random: seeded(4) });
+  w.tick = 0;
+  return w;
+}
+const towerCell = (w, team) => { const i = w.grid.findIndex((c, n) => c === 'C' && towerAt(w, n % w.size, Math.floor(n / w.size)) === team); return [i % w.size, Math.floor(i / w.size)]; };
+
+test('solo and team games have their own maps, and each team starts at its own tower', () => {
+  assert.ok(mapsFor(true).length === 2 && mapsFor(true).every(isSiege) && !mapsFor(false).some(isSiege));
+  assert.deepEqual([...mapsFor(true), ...mapsFor(false)].sort(), Object.keys(MAPS).sort());
+  for (const map of mapsFor(true)) {
+    for (let seed = 1; seed < 9; seed += 1) {
+      const w = createWorld({ map, teams: true, kits: six(), random: seeded(seed) });
+      w.players.forEach((p, seat) => assert.equal(p.y < w.size / 2, w.top === teamOf(seat)));
+      w.grid.forEach((c, i) => assert.equal(c, w.grid[(w.size - 1 - Math.floor(i / w.size)) * w.size + (i % w.size)], 'the same for both teams'));
+    }
+  }
+});
+
+test('only rivals harm a tower, a rush doubles it, and the team whose tower falls loses', () => {
+  const w = siege();
+  const [x, y] = towerCell(w, 1);
+  splashOn(w, x, y, 4);
+  assert.equal(w.cores[1].hearts, SIEGE.hearts, 'their own team');
+  splashOn(w, x, y, 0);
+  splashOn(w, x, y, 0);
+  assert.equal(w.cores[1].hearts, SIEGE.hearts - 1, 'three bombs of one shot count once');
+  run(w, [], 30);
+  w.tick = Math.round(SIEGE.rush / DT);
+  splashOn(w, x, y, 0, { damage: 2 });
+  assert.equal(w.cores[1].hearts, SIEGE.hearts - 5);
+  run(w, [], 30);
+  w.cores[1].hearts = 1;
+  splashOn(w, x, y, 0);
+  assert.equal(w.over, w.tick);
+  assert.deepEqual([...sidesLeft(w)], [0]);
+  assert.deepEqual(ranking(w).map((o) => [teamOf(o.seat), o.place]), [[0, 1], [0, 1], [0, 1], [1, 2], [1, 2], [1, 2]]);
+});
+
+test('a roof on your own tower takes a shot, and nobody can put one on the other', () => {
+  const w = siege();
+  const [x, y] = towerCell(w, 0);
+  const near = [y - 1, y + 1].find((n) => '.b'.includes(at(w, x, n)));
+  for (const seat of [0, 3]) Object.assign(w.players[seat], { bricks: 3, x: seat ? x + 1 : x, y: near });
+  buildAt(w, 'roof', x, y, 3);
+  assert.equal(w.roofs.size, 0);
+  buildAt(w, 'roof', x, y, 0);
+  assert.equal(w.roofs.size, 1);
+  splashOn(w, x, y, 3);
+  assert.deepEqual([w.roofs.size, w.cores[0].hearts], [0, SIEGE.hearts]);
+});
+
+test('in a siege you come back at your tower, there is no tide, and time decides by hearts', () => {
+  const w = siege('volcano');
+  const p = w.players[0];
+  const { home } = p;
+  Object.assign(p, { x: 9, y: 9, hearts: 1, bricks: 6 });
+  splashOn(w, 9, 9, 3);
+  assert.deepEqual([p.alive, w.players[3].kos, w.over], [false, 1, null]);
+  for (const seat of [1, 2]) Object.assign(w.players[seat], { alive: false, back: 9999 }); // a whole team out does not end it
+  run(w, [], Math.round(SIEGE.back / DT) + 1);
+  assert.deepEqual([p.alive, p.hearts, p.bricks, [p.x, p.y]], [true, HEARTS, BRICKS.start, home]);
+  assert.ok(p.safe > 0);
+  w.tick = Math.round(SIEGE.time / DT) - 3;
+  assert.equal(tideNow(w).rings, 0);
+  w.cores[0].hearts -= 1;
+  run(w, [], 5);
+  assert.ok(w.over !== null && !w.grid.includes('~'));
+  assert.deepEqual([...new Set(ranking(w).filter((o) => o.place === 1).map((o) => teamOf(o.seat)))], [1]);
+});
+
+test('boxes grow back, but never on someone, on a wall, or beyond their share', () => {
+  const w = createWorld({ map: 'town', kits: six(), random: seeded(2) });
+  w.tick = 0;
+  for (const p of w.players) p.safe = 1e9;
+  for (const i of w.boxes) w.grid[i] = '.';
+  const kept = w.boxes.find((i) => !w.players.some((p) => Math.hypot(p.x - (i % w.size), p.y - Math.floor(i / w.size)) < 3));
+  w.walls.set(kept, { owner: 0, hits: 2 });
+  run(w, [], Math.round(80 / DT));
+  const grown = w.boxes.filter((i) => isBox(w.grid[i]));
+  assert.ok(grown.length > 20 && grown.length <= w.boxes.length * 0.6 + 1);
+  assert.ok(!isBox(w.grid[kept]));
+  for (const p of w.players) assert.ok(grown.every((i) => Math.hypot(p.x - (i % w.size), p.y - Math.floor(i / w.size)) >= 2.5));
+});
+
+test('bots win and lose a siege, and neither end of the map is better', () => {
+  let top = 0;
+  const games = 14;
+  for (let n = 0; n < games; n += 1) {
+    const random = seeded(500 + n * 7919);
+    const half = [0, 1, 2].map(() => 0.4 + random() * 0.6);
+    const kits = half.map((k) => botKit(k, random));
+    const w = createWorld({ map: mapsFor(true)[n % 2], teams: true, kits: [...kits, ...kits], random });
+    const bots = [...half, ...half].map((k) => createArcadeBot(k, random));
+    while (w.over === null) step(w, bots.map((b, i) => b(w, i)));
+    assert.ok(seconds(w) > 40 && w.cores.some((c) => c.hearts < SIEGE.hearts));
+    if (ranking(w)[0].place === 1 && teamOf(ranking(w)[0].seat) === w.top) top += 1;
+  }
+  assert.ok(top >= 2 && top <= games - 2, `${top} of ${games} from the top`);
 });
 
 // ---------- the room ----------
@@ -443,20 +651,19 @@ async function player(first) {
   return { ws, last, lines, say, until };
 }
 
-test('lobby: only the host picks map and bots, everyone picks an item and can chat', async () => {
-  const ann = await player({ t: 'arcade', name: 'Ann', pocket: 'dart' });
+test('lobby: only the host picks map and bots, everyone can chat', async () => {
+  const ann = await player({ t: 'arcade', name: 'Ann' });
   const { code } = (await ann.until((l) => l.arcadeRoom)).arcadeRoom;
   ann.say({ t: 'chat', text: 'anyone here?' });
   await ann.until((_, lines) => lines.some((l) => l.text === 'anyone here?'));
-  const bob = await player({ t: 'arcadeJoin', code, name: 'Bob', pocket: 'nonsense' });
+  const bob = await player({ t: 'arcadeJoin', code, name: 'Bob', key: 'nonsense' });
   await bob.until((l, lines) => l.arcadeLobby && lines.some((x) => x.name === 'Ann' && x.text === 'anyone here?')); // older lines too
 
   bob.say({ t: 'map', map: 'ice' });
   bob.say({ t: 'slot', seat: 3 });
   bob.say({ t: 'start' });
-  bob.say({ t: 'pocket', pocket: 'mega' });
   bob.say({ t: 'chat', text: '<img src=x> yes' });
-  await ann.until((l, lines) => l.arcadeLobby.players[1]?.pocket === 'mega' && lines.some((x) => x.name === 'Bob' && x.text === '<img src=x> yes'));
+  await ann.until((l, lines) => l.arcadeLobby.players[1]?.gun === 'pistol' && lines.some((x) => x.name === 'Bob' && x.text === '<img src=x> yes'));
   assert.deepEqual([ann.last.arcadeLobby.map, ann.last.arcadeLobby.players.filter(Boolean).length, ann.last.arcadeLobby.phase], ['town', 2, 'lobby']);
 
   ann.say({ t: 'map', map: 'constructor' });

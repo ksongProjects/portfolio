@@ -10,20 +10,25 @@ const { ACTIONS, LOBBY_TRACK, TRACKS, actionOf, bind, clean, keyName, keysOf, op
 test('settings start with sensible keys, and every key does one thing', () => {
   const codes = Object.values(options.keys).flat().filter(Boolean);
   assert.equal(new Set(codes).size, codes.length);
-  assert.deepEqual(['ArrowUp', 'KeyW', 'Space', 'ControlLeft', 'Enter', 'KeyQ'].map(actionOf), ['up', 'up', 'bubble', 'use', 'chat', undefined]);
-  assert.equal(keysOf('use'), 'Left Ctrl or E');
+  assert.deepEqual(['ArrowUp', 'KeyW', 'Space', 'Enter', 'KeyE', 'KeyQ', 'KeyZ'].map(actionOf), ['up', 'up', 'fire', 'chat', 'wall', 'roof', undefined]);
+  assert.equal(keysOf('up'), '↑ or W');
 });
 
 test('a key can be changed, is taken from what it did before, and is kept', () => {
-  assert.equal(bind('bubble', 0, 'KeyM'), 'sound');
-  assert.deepEqual([actionOf('KeyM'), actionOf('Space'), keysOf('sound')], ['bubble', undefined, 'no key']);
-  assert.equal(bind('bubble', 1, 'KeyM'), '', 'the same action, other slot');
-  assert.deepEqual(options.keys.bubble, ['', 'KeyM']);
+  assert.equal(bind('fire', 0, 'KeyM'), 'sound');
+  assert.deepEqual([actionOf('KeyM'), actionOf('Space'), keysOf('sound')], ['fire', undefined, 'no key']);
+  assert.equal(bind('fire', 1, 'KeyM'), '', 'the same action, other slot');
+  assert.deepEqual(options.keys.fire, ['', 'KeyM']);
   for (const code of ['Escape', 'Tab', 'MetaLeft', 'AltLeft', 'F5', '']) assert.equal(bind('up', 0, code), null);
-  assert.deepEqual(JSON.parse(kept.get('arcade:options')).keys.bubble, ['', 'KeyM']);
+  assert.deepEqual(JSON.parse(kept.get('arcade:options')).keys.fire, ['', 'KeyM']);
   reset();
-  assert.equal(actionOf('Space'), 'bubble');
+  assert.equal(actionOf('Space'), 'fire');
   assert.equal(keyName('Numpad4'), 'Num 4');
+});
+
+test('keys that someone chose stay theirs when a new action wants the same one', () => {
+  const o = clean({ keys: { chat: ['KeyE', ''] } });
+  assert.deepEqual([o.keys.chat, o.keys.wall, o.keys.roof], [['KeyE', ''], ['', ''], ['KeyQ', '']]);
 });
 
 test('music and effects can be muted on their own, and the slider keeps its place', () => {

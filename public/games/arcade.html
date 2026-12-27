@@ -15,6 +15,7 @@
 <div id="game" hidden>
   <div id="left">
     <div id="times"><span id="phase"></span> <b id="clock"></b></div>
+    <div id="towers" hidden></div>
     <ul id="fighters" aria-label="Players"></ul>
     <div id="side">
       <ul id="news" aria-live="polite"></ul>
@@ -24,8 +25,14 @@
   </div>
   <div id="right">
     <div id="mine">
-      <div id="pocketNow"><canvas width="96" height="96"></canvas><b></b><kbd></kbd></div>
-      <ul id="stats" aria-label="Your items"></ul>
+      <div id="weapon"><canvas width="120" height="120"></canvas><b></b><div id="loadBar"><i></i></div></div>
+      <div id="hearts" role="img"></div>
+      <div id="builds" role="group" aria-label="Build with bricks">
+        <p id="bricks"><canvas width="64" height="64" aria-hidden="true"></canvas><b></b></p>
+        <button type="button" data-build="wall"><canvas width="96" height="96" aria-hidden="true"></canvas><span>Wall</span><kbd></kbd></button>
+        <button type="button" data-build="roof"><canvas width="96" height="96" aria-hidden="true"></canvas><span>Roof</span><kbd></kbd></button>
+      </div>
+      <ul id="loaded" aria-label="Your ammo"></ul>
     </div>
     <div id="emotes" role="group" aria-label="Emotes"></div>
     <div id="tools">
@@ -41,8 +48,7 @@
 
 <div id="touch" hidden>
   <span id="stick" hidden><i></i></span>
-  <button data-key="use" aria-label="Use your item"><canvas id="useIcon" width="96" height="96"></canvas></button>
-  <button data-key="bubble" class="main">Bubble</button>
+  <div id="aimPad" role="button" aria-label="Drag to aim, let go to shoot"><i><canvas width="96" height="96"></canvas></i></div>
 </div>
 
 <section id="front" class="panel menu" hidden>
@@ -51,6 +57,7 @@
     <h1>Insane Arcade</h1>
     <nav><button class="openHowto">How to play</button><button class="openSettings">Settings</button><button class="full icon" aria-label="Full screen" title="Full screen">⛶</button><button id="toGames">All games</button></nav>
   </header>
+  <div class="gear"></div>
   <p class="live"></p>
   <div class="column">
     <h2>Quick match</h2>
@@ -79,10 +86,7 @@
       <label id="any"><input id="anyMap" type="radio" name="map" value="random"><b>Surprise me</b></label>
       <p id="mapAbout" aria-live="polite"></p>
     </div>
-    <div class="pick" id="pocketPick">
-      <fieldset id="pockets"><legend>Bring one item <small>It works once</small></legend></fieldset>
-      <p id="pocketAbout" aria-live="polite"></p>
-    </div>
+    <div class="pick"><h2>Your gear</h2><div class="gear"></div></div>
   </div>
   <div class="column" id="people">
     <div class="head">
@@ -110,9 +114,10 @@
     <h2 id="resultTitle"></h2>
     <ol id="podium"></ol>
     <ol id="resultList"></ol>
+    <div id="pay" hidden><p id="payText" aria-live="polite"></p><div class="gear"></div></div>
   </div>
   <div class="chatSpot"></div>
-  <div class="row"><button id="rematch" class="main">Play again</button><button class="ready main" hidden></button><button id="again">Change map or item</button><button class="leave">Leave</button></div>
+  <div class="row"><button id="rematch" class="main">Play again</button><button class="ready main" hidden></button><button id="again">Back to the room</button><button class="leave">Leave</button></div>
 </section>
 
 <section id="notice" class="panel">
@@ -124,12 +129,24 @@
   <header><h2 id="howtoTitle">How to play</h2><button class="closeSheet main">Got it</button></header>
   <div id="howtoBody">
     <div>
-      <p><b>Be the last one dry.</b> Bubbles burst after 3 seconds, break blocks and knock out whoever gets wet, you too.</p>
-      <p id="tideHelp"></p>
-      <p>In a team game, bubbles of your own team cannot hurt you, except yours. The last team in wins.</p>
+      <p><b>Solo: be the last one standing.</b> <span id="tideHelp"></span></p>
+      <p><b>Teams: Core Siege.</b> <span id="siegeHelp"></span></p>
+      <p>Hold the mouse button to aim, let go to shoot. Everyone has <span id="heartCount"></span> hearts. Water takes them, your own too, but never that of your team. The rings on the floor show where shots come down.</p>
+      <p><b>Break boxes to find bricks, and build with them.</b> <span id="buildHelp"></span></p>
       <dl id="keys"></dl>
     </div>
-    <div><h3>Items hidden in blocks</h3><ul id="guide"></ul></div>
+    <div><h3>Weapons, ammo and buildings</h3><ul id="guide"></ul><p>Every game pays gold and experience, winning the most. Spend it in the shop.</p></div>
+  </div>
+</dialog>
+
+<dialog id="shop" class="sheet" aria-labelledby="shopTitle">
+  <header><h2 id="shopTitle">Shop</h2><div id="purse"></div><button class="closeSheet main">Done</button></header>
+  <div id="shopBody">
+    <p id="shopNote" role="status"></p>
+    <h3>Weapons <small>Carry one</small></h3>
+    <ul id="guns"></ul>
+    <h3>Ammo <small id="slotsNote"></small></h3>
+    <ul id="ammos"></ul>
   </div>
 </dialog>
 

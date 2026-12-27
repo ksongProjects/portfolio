@@ -12,7 +12,7 @@ export function wakeSound() {
     const c = new AudioContext();
     const out = c.createGain();
     const music = c.createGain();
-    const limit = c.createDynamicsCompressor(); // many bubbles at once must not crackle
+    const limit = c.createDynamicsCompressor(); // many splashes at once must not crackle
     const effects = c.createGain();
     effects.gain.value = QUIET.effects;
     out.connect(limit).connect(effects).connect(c.destination);
@@ -186,23 +186,31 @@ const SOUNDS = {
   count: () => { bell(440, 0, 0.13, 0.22); tone({ from: 150, to: 70, length: 0.12, volume: 0.14 }); },
   go: () => { for (const n of [523, 659, 784, 1047]) bell(n, 0, 0.07, 0.6); hiss({ from: 900, to: 5000, length: 0.3, volume: 0.05, filter: 'bandpass' }); },
   tick: () => { tone({ from: 880, to: 780, length: 0.05, volume: 0.09, type: 'triangle' }); },
-  place: (pan) => { tone({ from: 190, to: 430, length: 0.11, volume: 0.17, pan }); tone({ from: 700, to: 1050, at: 0.05, length: 0.05, volume: 0.04, pan }); },
-  throw: (pan) => { tone({ from: 280, to: 900, length: 0.2, volume: 0.1, pan }); hiss({ from: 700, to: 2600, length: 0.2, volume: 0.05, filter: 'bandpass', pan }); },
+  launch: (pan) => { tone({ from: 240, to: 720, length: 0.12, volume: 0.15, pan }); hiss({ from: 900, to: 3200, length: 0.14, volume: 0.09, filter: 'bandpass', pan }); },
+  rocket: (pan) => { tone({ from: 120, to: 50, length: 0.2, volume: 0.22, pan }); hiss({ from: 500, to: 4200, length: 0.55, volume: 0.13, filter: 'bandpass', pan }); tone({ from: 380, to: 1150, at: 0.04, length: 0.45, volume: 0.05, pan }); },
+  bounce: (pan) => { tone({ from: 200, to: 520, length: 0.13, volume: 0.13, pan }); },
+  empty: () => hiss({ from: 2400, to: 1400, length: 0.03, volume: 0.07, filter: 'bandpass' }),
+  ready: () => { hiss({ from: 2600, length: 0.02, volume: 0.05, filter: 'bandpass' }); tone({ from: 700, to: 880, at: 0.02, length: 0.04, volume: 0.045, type: 'triangle' }); },
+  coins: () => [1319, 1568, 2093].forEach((n, i) => bell(n, i * 0.07, 0.06, 0.22)),
+  level: () => { [523, 659, 784, 1047, 1319].forEach((n, i) => bell(n, 0.25 + i * 0.08, 0.09, 0.4)); },
   splash: (pan) => {
     tone({ from: 170, to: 42, length: 0.28, volume: 0.24, pan });
     hiss({ from: 3200, to: 260, length: 0.42, volume: 0.2, pan });
     for (let i = 0; i < 3; i += 1) tone({ from: 700 + Math.random() * 900, to: 1500 + Math.random() * 900, at: 0.1 + i * 0.06, length: 0.045, volume: 0.03, pan });
   },
   crack: (pan) => { for (let i = 0; i < 3; i += 1) hiss({ from: 1500 - i * 350, to: 500, at: i * 0.035, length: 0.06, volume: 0.2, filter: 'bandpass', q: 1.6, pan }); },
+  build: (pan) => { tone({ from: 190, to: 95, length: 0.09, volume: 0.2, pan }); hiss({ from: 1300, to: 500, length: 0.05, volume: 0.12, filter: 'bandpass', pan }); tone({ from: 260, to: 130, at: 0.09, length: 0.08, volume: 0.14, pan }); },
+  brick: () => { bell(659, 0, 0.05, 0.1); bell(988, 0.05, 0.05, 0.14); },
+  tower: (pan) => { bell(196, 0, 0.12, 0.45, pan); tone({ from: 98, to: 82, length: 0.35, volume: 0.14, pan }); },
+  back: () => [392, 587, 784].forEach((n, i) => bell(n, i * 0.06, 0.08, 0.25)),
   pick: () => [784, 988, 1319].forEach((n, i) => bell(n, i * 0.05, 0.075, 0.2)),
-  shield: () => { for (const n of [523, 784]) bell(n, 0, 0.09, 0.5); hiss({ from: 2500, to: 6000, length: 0.25, volume: 0.03, filter: 'bandpass' }); },
   hit: () => { tone({ from: 420, to: 90, length: 0.25, volume: 0.18, type: 'triangle' }); hiss({ from: 1200, to: 300, length: 0.12, volume: 0.1 }); },
   knockout: (pan) => { [659, 523, 392].forEach((n, i) => tone({ from: n, to: n * 0.94, at: i * 0.07, length: 0.12, volume: 0.09, type: 'triangle', pan })); },
   out: () => { [523, 440, 349, 262].forEach((n, i) => bell(n, i * 0.13, 0.11, 0.3)); tone({ from: 200, to: 50, length: 0.5, volume: 0.16 }); },
   win: () => { [523, 659, 784, 1047, 784, 1047].forEach((n, i) => bell(n, i * 0.11, 0.11, 0.35)); for (const n of [523, 659, 784]) bell(n, 0.7, 0.06, 0.9); },
   lose: () => [440, 415, 392].forEach((n, i) => bell(n, i * 0.16, 0.08, 0.35)),
 };
-const lately = {}; // many bubbles may burst in one moment
+const lately = {}; // many shots may land in one moment
 export function play(name, pan = 0) {
   if (audio?.c.state !== 'running' || muted || !volume('effects')) return;
   const now = audio.c.currentTime;
@@ -214,7 +222,7 @@ export function play(name, pan = 0) {
 // ---------- the sound of the interface ----------
 
 const PRESSABLE = 'button, .sheet label:has(input), .panel label:has(input), select';
-const pressable = (e) => { const b = e.target.closest?.(PRESSABLE); return b && !b.disabled && !b.querySelector('input:disabled') && !b.matches('[data-key]') ? b : null; };
+const pressable = (e) => { const b = e.target.closest?.(PRESSABLE); return b && !b.disabled && !b.querySelector('input:disabled') && b.id !== 'aimPad' ? b : null; };
 let down = null;
 addEventListener('pointerdown', (e) => { wakeSound(); down = pressable(e); if (down) play('press'); }, true);
 addEventListener('pointerup', () => { if (down && !down.matches('label:has([role=switch])')) play('release'); down = null; }, true);
