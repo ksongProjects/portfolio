@@ -108,10 +108,6 @@ body { --side: 188px; }
 a.store:hover { filter: brightness(1.2); }
 #results .more { display: grid; gap: 14px; align-content: center; padding: 18px; text-align: center; background: var(--well); border-radius: 14px; box-shadow: var(--sunk); }
 #resultList li { display: flex; gap: 8px; align-items: center; min-height: 34px; padding: 4px 12px; background: var(--well); border-left: 5px solid var(--color); border-radius: 9px; box-shadow: var(--sunk); overflow-wrap: anywhere; }
-#guide { display: grid; gap: 6px 16px; margin: 0; padding: 0; list-style: none; font-size: .9rem; color: var(--soft); }
-#guide li { display: flex; gap: 10px; align-items: center; }
-#guide canvas { position: static; flex: none; width: 36px; height: 36px; }
-#guide b { display: block; color: var(--text); }
 #score { display: grid; gap: 16px; align-content: start; }
 #results { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); width: min(860px, calc(100vw - 24px)); }
 #results > .row, #results > p { grid-column: 1 / -1; }
@@ -234,7 +230,6 @@ body.flat #tip { font-size: .9rem; }
   .menu > header { flex-wrap: wrap; gap: 6px 14px; }
   .menu nav { flex-wrap: wrap; margin-left: 0; }
   .menu nav button:not(.icon) { padding: 4px 12px; }
-  #howtoBody { grid-template-columns: minmax(0, 1fr) !important; }
   #results { grid-template-columns: minmax(0, 1fr); }
   #settingGroups { grid-template-columns: minmax(0, 1fr) !important; }
 }
@@ -282,15 +277,16 @@ body.flat #tip { font-size: .9rem; }
 #keyList .empty { --top: #223358; --face: #1b2a4a; color: var(--soft); }
 #keyList .waits { --top: #7fe8ff; --face: #33c3f2; --edge: #11759c; color: #06222b; text-shadow: none; }
 
-#howto { width: min(820px, calc(100vw - 24px)); }
-#howtoBody { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 32px; padding: 18px 24px 24px; }
-#howtoBody > div { display: grid; gap: 14px; align-content: start; }
-#howtoBody h3 { margin: 0; font-size: 1.05rem; }
-#howtoBody p { font-size: 1rem; }
-#howtoBody p b { color: var(--text); }
-#keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; }
-#keys dt { color: var(--soft); }
-#keys dd { margin: 0; }
+#howto { width: min(1060px, calc(100vw - 24px)); }
+#lessons { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin: 0; padding: 18px 20px 22px; list-style: none; }
+#lessons li { position: relative; overflow: hidden; background: #0a1427; border-radius: 14px; box-shadow: inset 0 0 0 1px #ffffff14, 0 4px 0 #0a1224; }
+#lessons canvas { position: static; display: block; width: 100%; height: auto; aspect-ratio: 6 / 3.6; }
+#lessons p { padding: 9px 10px 11px; font-size: 1rem; line-height: 1.3; text-align: center; color: var(--text); }
+#lessons .price { position: absolute; top: 8px; left: 8px; display: flex; align-items: center; gap: 4px; padding: 3px 9px 3px 6px; font-weight: 700; color: #ffd23f; background: #0a1427e0; border-radius: 9px; }
+#lessons .price canvas { width: 24px; height: 24px; aspect-ratio: 1; }
+#lessons kbd { position: absolute; top: 9px; right: 9px; }
+.thumb { display: none; }
+@media (pointer: coarse) { .thumb { display: block; } .mouse, #lessons kbd { display: none; } }
 /* On a big screen the menus grow with it, instead of floating as a small card. */
 @media (min-width: 1500px) and (min-height: 1000px) { .menu, #results, .sheet { zoom: 1.3; } }
 @media (pointer: coarse) { #settingGroups { grid-template-columns: 1fr 1fr; } } /* no keys to set */
@@ -298,6 +294,8 @@ body.flat #tip { font-size: .9rem; }
 @media (max-height: 520px) and (orientation: landscape) {
   .sheet > header { padding: 6px 16px 9px; }
   .sheet > header h2 { font-size: 1.15rem; }
+  #lessons { grid-template-columns: repeat(4, 1fr); gap: 9px; padding: 10px 14px 14px; }
+  #lessons p { padding: 6px 6px 8px; font-size: .85rem; }
   #demo > div { gap: 8px; padding: 10px 14px 14px; }
   #demo .main { min-height: 46px; }
   #results { gap: 10px 16px; padding: 10px 14px 0; }
