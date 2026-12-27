@@ -26,7 +26,7 @@ const shortHelp = () => `${touch ? 'Drag the round button' : 'Hold the mouse but
 let ws = null;
 let seat = -1;
 let lobby = null;
-let board = null; // { size, grid, walls, roofs } from the server
+let board = null; // { wide, tall, grid, walls, roofs } from the server
 let game = null; // the newest state, with our own newest steps already added
 const flow = createFlow(); // moves the others smoothly
 let sent = 0;
@@ -277,9 +277,9 @@ function tell(text) {
 }
 function notices(a, b) {
   for (let i = 0; i < b.grid.length; i += 1) {
-    if (isBox(a.grid[i]) && a.grid[i] !== b.grid[i] && b.grid[i] !== '~') scatter(i % b.size, Math.floor(i / b.size), debris, isBox(b.grid[i]) ? 3 : 7, 2.6);
+    if (isBox(a.grid[i]) && a.grid[i] !== b.grid[i] && b.grid[i] !== '~') scatter(i % b.wide, Math.floor(i / b.wide), debris, isBox(b.grid[i]) ? 3 : 7, 2.6);
   }
-  const side = (x) => (x / (b.size - 1)) * 2 - 1; // where on the board, for the ears
+  const side = (x) => (x / (b.wide - 1)) * 2 - 1; // where on the board, for the ears
   const known = new Set(a.shots.map((o) => o.id));
   const flying = new Set(b.shots.map((o) => o.id));
   const mine = b.players[seat];
@@ -298,7 +298,7 @@ function notices(a, b) {
     for (const i of new Set([...a[list].keys(), ...b[list].keys()])) {
       const [was, is] = [a[list].get(i)?.hits ?? 0, b[list].get(i)?.hits ?? 0];
       if (was === is || b.grid[i] === '~') continue;
-      const [x, y] = [i % b.size, Math.floor(i / b.size)];
+      const [x, y] = [i % b.wide, Math.floor(i / b.wide)];
       scatter(x, y, is > was ? ['#ffffff', '#e8d9c4'] : ['#d9704a', '#8f3d25', '#f08a5c'], is ? 5 : 11, is > was ? 1.6 : 3);
       play(is > was ? 'build' : 'crack', side(x));
     }
@@ -306,7 +306,7 @@ function notices(a, b) {
   const old = a.players[seat];
   if (mine?.alive && old?.alive && mine.bricks > old.bricks) { play('brick'); add({ x: mine.x + 0.5, y: mine.y - 0.4, text: '+1 brick', color: '#ffc27d', life: 0.8 }); }
   const broken = [...b.grid].findIndex((c, i) => isBox(a.grid[i]) && a.grid[i] !== c && c !== '~');
-  if (broken >= 0) play('crack', side(broken % b.size));
+  if (broken >= 0) play('crack', side(broken % b.wide));
   b.players.forEach((p, i) => {
     const old = a.players[i];
     if (!p || !old?.alive || p.alive) return;
@@ -409,7 +409,7 @@ function endAim(fire) {
   if (loadLeft() > 0.02) { if (loadLeft() * PISTOL.reload > 0.25) play('empty'); return; }
   shotAt = performance.now();
   me.aim = angleTo(me, to);
-  muzzle(seat, me.x, me.y, (me.x / (game.size - 1)) * 2 - 1);
+  muzzle(seat, me.x, me.y, (me.x / (game.wide - 1)) * 2 - 1);
 }
 
 function press(code, what) {
@@ -546,7 +546,7 @@ let lastLeft = null;
 function updateText() {
   const t = seconds(game);
   const me = game.players[seat];
-  const target = t < TIDE.start ? TIDE.start : TIDE.start + tideOf(0, game.size).last * TIDE.every + TIDE.end;
+  const target = t < TIDE.start ? TIDE.start : TIDE.start + tideOf(0, game.wide).last * TIDE.every + TIDE.end;
   const left = Math.max(0, Math.ceil(target - Math.max(0, t)));
   set('clock', `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
   $('times').classList.toggle('soon', left <= 10 && t > 0);
@@ -636,20 +636,20 @@ function frame(now) {
   if (!playing() || !board) return;
 
   updateText();
-  const { size } = game;
+  const { wide, tall } = game;
   const me = game.players[seat];
   // The whole board when it fits, or else a window that follows you. `area` is where it may be.
   const flat = touch && innerWidth > innerHeight && innerHeight < 560; // a phone on its side: thumbs on both sides of the board
-  const roomy = flat || innerWidth - 2 * (PANEL + 16) >= size * 22;
-  const thumbs = Math.max(150, Math.min(190, innerWidth * 0.21));
+  const roomy = flat || innerWidth - 2 * (PANEL + 16) >= wide * 22;
+  const thumbs = Math.max(122, Math.min(150, innerWidth * 0.145));
   const area = flat ? { x: thumbs, y: 8, w: innerWidth - 2 * thumbs, h: innerHeight - 16 } : roomy
     ? { x: PANEL + 16, y: 14, w: innerWidth - 2 * (PANEL + 16), h: innerHeight - 28 }
     : { x: 10, y: 92, w: innerWidth - 20, h: innerHeight - 92 - (touch ? 172 : 72) }; // thumbs need room below the board
-  const across = size + 2 * PIT.side;
-  const down = size + PIT.top + PIT.bottom;
+  const across = wide + 2 * PIT.side;
+  const down = tall + PIT.top + PIT.bottom;
   const fit = Math.min(area.w / across, area.h / down);
-  const near = Math.min(area.w, area.h) / 11; // eleven blocks, when someone wants to be close
-  const close = options.view === 'close' && near > fit && me?.alive;
+  const near = fit * 1.5; // when someone wants to be close
+  const close = options.view === 'close' && me?.alive;
   const follow = close || (fit < 20 && me?.alive);
   const px = Math.max(1, Math.floor((follow ? Math.max(flat ? 26 : 34, close ? near : fit) : fit) * dpr));
   const hole = { w: Math.min(area.w * dpr, across * px), h: Math.min(area.h * dpr, down * px) };
@@ -679,7 +679,7 @@ function frame(now) {
   Object.assign(view, { x: Math.round(place(hole.x, hole.w, across, PIT.side, eye.x)), y: Math.round(place(hole.y, hole.h, down, PIT.top, eye.y)), px, dpr });
   ctx.translate(view.x + Math.round(jolt()), view.y + Math.round(jolt()));
   ctx.scale(px, px);
-  const { rings, warn } = tideOf(seconds(game), size);
+  const { rings, warn } = tideOf(seconds(game), wide);
   let plan = null; // where a wall would go, shown only while the mouse points close by
   if (!touch && me?.alive && me.bricks && !to && game.tick >= 0 && mousePoint()) {
     const [x, y] = buildCell(me, 'wall', mousePoint());
@@ -688,7 +688,7 @@ function frame(now) {
   }
   drawBoard(ctx, {
     calm,
-    size, grid: board.grid, walls: board.walls, roofs: board.roofs, plan, t: now / 1000, shots, blasts: game.blasts, players, seat, rings, warn,
+    wide, tall, grid: board.grid, walls: board.walls, roofs: board.roofs, plan, t: now / 1000, shots, blasts: game.blasts, players, seat, rings, warn,
     effects,
     aim: aimed,
     loaded: 1 - left,

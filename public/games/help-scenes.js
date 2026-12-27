@@ -112,7 +112,7 @@ function hand(c, { press = false, cancel = false, pull = 0 }, touch) {
 /** Paints a scene at a moment, `width` pixels wide. `drawBoard` paints it, `splashOf` knows what gets wet. */
 export function paintScene(c, scene, time, width, { drawBoard, splashOf, touch, more = {} }) {
   const { grid, walls = [], roofs = [], players, shots = [], splashes = [], top = 0.95, hand: held, ...rest } = scene.at(time % scene.long);
-  const world = { size: SIZE, grid, walls: new Map(walls), roofs: new Map(roofs) };
+  const world = { wide: SIZE, tall: SIZE, grid, walls: new Map(walls), roofs: new Map(roofs) };
   const blasts = splashes.flatMap(({ x, y, left }) => splashOf(world, { x, y, splash: 1 }).map((cell) => ({ i: cell.y * SIZE + cell.x, sides: cell.sides, left })));
   const px = width / VIEW.w;
   c.save();
