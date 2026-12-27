@@ -34,6 +34,8 @@ export const CHEST = { first: 35, every: 50, hits: 8, bricks: 3 };
 export const CROWN = { open: 6, points: 30, back: 4, time: 150 };
 const TOWER_SAFE = ticks(0.2); // so the three bombs of one blaster shot count once
 const BACK_SAFE = ticks(2);
+const WARN = 3; // seconds before a map changes
+const SOAK = ticks(2); // whoever stays in a flood loses a heart this often
 
 const FRONT = 0.5; // from the middle of a player to the front, in cells: against a wall you stand right in the middle of your cell
 const BODY = 0.35; // and to each side; less, so an opening is easy to walk into
@@ -66,6 +68,9 @@ export const EMOTES = ['😂', '😱', '😡', '👍'];
  * # wall   x box   3 tough box   ? maybe a box   . floor   % tall corn, which hides you   ^ > v < belts, which carry you
  * Only on maps for Core Siege: C tower   S where a player starts and comes back
  * Maps for Crown Hill keep the 3 by 3 cells in the middle free.
+ * Some maps have a `surprise`, which comes at `first` seconds, again `every` so many and `lasts` a while:
+ * flood (the middle is under water), belts (they run the other way), ice (it breaks) and gates (they shut).
+ * `cells` says where, one list for each time, over and over; also only for the top left quarter.
  */
 export const MAPS = {
   town: {
@@ -91,7 +96,9 @@ export const MAPS = {
     ],
   },
   harbor: {
-    name: 'Old Harbor', about: 'The biggest map, with storehouses', fill: 0.46,
+    name: 'Old Harbor', about: 'The middle floods and dries again', fill: 0.46,
+    tip: 'Now and then the middle floods. Get out when it blinks.',
+    surprise: { kind: 'flood', first: 25, every: 28, lasts: 6, cells: [[[6, 3], [7, 3], [8, 3], [10, 3], [7, 4], [8, 4], [9, 4], [6, 5], [7, 5], [9, 5], [10, 5]]] },
     quarter: [
       '???????????',
       '??##?##???#',
@@ -102,7 +109,9 @@ export const MAPS = {
     ],
   },
   ice: {
-    name: 'Ice Lake', about: 'Few walls, so there is little cover', fill: 0.36,
+    name: 'Ice Lake', about: 'Thin ice that breaks and freezes again', fill: 0.36,
+    tip: 'Ice breaks where you see cracks. Boxes sink too.',
+    surprise: { kind: 'ice', first: 22, every: 24, lasts: 8, cells: [[[4, 0], [4, 1], [5, 2], [6, 4], [6, 5]], [[3, 2], [4, 2], [5, 2], [7, 3], [8, 3], [9, 3]]] },
     quarter: [
       '??????????',
       '??#???#???',
@@ -124,20 +133,21 @@ export const MAPS = {
     ],
   },
   corn: {
-    name: 'Corn Field', about: 'Tall corn hides whoever stands in it', fill: 0.52,
+    name: 'Corn Field', about: 'Tall corn hides whoever stands in it', fill: 0.46,
     tip: 'Corn hides you until a rival is right beside you. It shakes when someone walks through.',
     quarter: [
       '??????????',
       '?#?#??#??#',
-      '??%%%?????',
-      '?#%%%#?%%?',
+      '??%%??????',
+      '?#%%?#?.%?',
       '????#?%%#?',
-      '??#?%%%??.',
+      '??#?.?%??.',
     ],
   },
   factory: {
-    name: 'Robo Factory', about: 'Belts carry along whoever stands on them', fill: 0.52,
-    tip: 'Belts carry you along. Walk with them to go faster.',
+    name: 'Robo Factory', about: 'Belts carry you, and change direction', fill: 0.52,
+    tip: 'Belts carry you along. When they blink they turn around.',
+    surprise: { kind: 'belts', first: 20, every: 40, lasts: 20 },
     quarter: [
       '??????????',
       '?#?#?#?#??',
@@ -159,7 +169,9 @@ export const MAPS = {
     ],
   },
   castle: {
-    name: 'Castle Yard', about: 'Three lanes between two towers', fill: 0.55, siege: true,
+    name: 'Castle Yard', about: 'Gates shut the lane in the middle', fill: 0.55, siege: true,
+    tip: 'Gates in the middle lane open and shut.',
+    surprise: { kind: 'gates', first: 20, every: 24, lasts: 10, cells: [[[8, 5]]] },
     quarter: [
       '....?.x.?.?',
       '.....?.x?.?',
@@ -171,7 +183,8 @@ export const MAPS = {
   },
   volcano: {
     name: 'Volcano Keep', about: 'Belts carry you to the middle', fill: 0.6, siege: true,
-    tip: 'Belts on both sides carry you to the middle.',
+    tip: 'Belts carry you to the middle. When they blink they turn around.',
+    surprise: { kind: 'belts', first: 20, every: 40, lasts: 20 },
     quarter: [
       '....x#?x?.?',
       '.....>>>>v?',
@@ -194,7 +207,9 @@ export const MAPS = {
     ],
   },
   frost: {
-    name: 'Frost Fort', about: 'Every side has a gate to defend', fill: 0.55, siege: true,
+    name: 'Frost Fort', about: 'Thin ice breaks open new ways', fill: 0.55, siege: true,
+    tip: 'Ice breaks where you see cracks. Boxes sink too.',
+    surprise: { kind: 'ice', first: 25, every: 30, lasts: 8, cells: [[[7, 0], [7, 1], [7, 2], [7, 3], [7, 4]], [[8, 2], [8, 3], [8, 4], [8, 5]]] },
     quarter: [
       '....x?#x?.x',
       '...?.?#x?x#',
@@ -206,7 +221,8 @@ export const MAPS = {
   },
   palace: {
     name: 'Royal Palace', about: 'Four doors lead to the crown', fill: 0.5, crown: true,
-    tip: 'Four walls close the hall of the crown.',
+    tip: 'The doors to the crown shut two at a time.',
+    surprise: { kind: 'gates', first: 14, every: 20, lasts: 10, cells: [[[9, 2]], [[6, 5]]] },
     quarter: [
       '..?x?.??.?',
       '.#?#?#?x.?',
@@ -237,6 +253,41 @@ export const mapsFor = (mode) => Object.keys(MAPS).filter((m) => modeOf(m) === m
 /** How many cells a map is wide and tall. */
 export const sizeOf = (map) => ({ wide: MAPS[map].quarter[0].length * 2 - 1, tall: MAPS[map].quarter.length * 2 - 1 });
 
+/**
+ * What the map is up to at this moment: { kind, round, on, warn }, or null on a quiet map. Everyone can work it out from the time.
+ * `round` counts how often it has come, or the one that is next while it is not `on`. `next` is the seconds until that changes.
+ */
+export function surpriseOf(map, t) {
+  const s = MAPS[map]?.surprise;
+  if (!s) return null;
+  const since = t - s.first;
+  const n = Math.max(-1, Math.floor(since / s.every));
+  const into = since - n * s.every;
+  const last = comesBack(map) || s.kind === 'belts' ? Infinity : TIDE.start; // over before the tide comes in
+  const ends = (k) => s.first + k * s.every + s.lasts <= last;
+  if (n >= 0 && into < s.lasts && ends(n)) return { kind: s.kind, round: n, on: true, next: s.lasts - into, warn: s.kind === 'belts' && s.lasts - into <= WARN };
+  const next = s.every - into;
+  return ends(n + 1) ? { kind: s.kind, round: n + 1, on: false, next, warn: next <= WARN } : null;
+}
+export const surpriseNow = (w) => surpriseOf(w.map, (w.tick ?? 0) * DT);
+const places = {};
+/** The cells of a surprise the so many-th time. */
+export function surpriseCells(map, n) {
+  const lists = MAPS[map]?.surprise?.cells;
+  if (!lists) return NOWHERE;
+  const { wide, tall } = sizeOf(map);
+  places[map] ??= lists.map((list) => new Set(list.flatMap(([x, y]) => [y, tall - 1 - y].flatMap((cy) => [cy * wide + x, cy * wide + wide - 1 - x]))));
+  return places[map][n % lists.length];
+}
+const NOWHERE = new Set();
+/** Is this cell a gate, open or shut? */
+export const isGate = (map, i) => MAPS[map].surprise?.kind === 'gates' && MAPS[map].surprise.cells.some((_, n) => surpriseCells(map, n).has(i));
+/** Is this cell under water for a while? You can walk there, but it costs hearts. */
+export function isFlooded(w, i) {
+  const s = surpriseNow(w);
+  return s?.kind === 'flood' && s.on && surpriseCells(w.map, s.round).has(i);
+}
+
 const FLIP_X = { '<': '>', '>': '<' };
 const FLIP_Y = { '^': 'v', v: '^' };
 const BELTS = { '^': 1, '>': 2, v: 3, '<': 4 }; // as in DIRS
@@ -258,7 +309,10 @@ export function groundOf(map) {
 }
 const groundAt = (w, x, y) => (at(w, x, y) === '#' ? '' : groundOf(w.map)[y * w.wide + x] ?? '');
 /** The direction in which a belt in this cell runs, or 0. */
-export const beltAt = (w, x, y) => BELTS[groundAt(w, x, y)] ?? 0;
+export const beltAt = (w, x, y) => {
+  const belt = BELTS[groundAt(w, x, y)] ?? 0;
+  return belt && surpriseNow(w)?.on ? ((belt + 1) % 4) + 1 : belt; // the other way around
+};
 /** Corn hides a player from everyone who is not right beside them. Whoever is out sees all. */
 export function canSee(w, me, other) {
   if (!me?.alive || groundAt(w, ...cellOf(other)) !== '%') return true;
@@ -779,23 +833,25 @@ export function step(w, inputs) {
     const hits = w.players.map((p, seat) => {
       if (!p?.alive || p.safe) return null;
       const wet = w.blasts.get(Math.round(p.y) * w.wide + Math.round(p.x))?.wet.filter((o) => !mates(w, o.owner, seat)); // water from a mate is harmless
-      return wet?.length ? wet.reduce((a, b) => (b.damage > a.damage ? b : a)) : null;
+      if (wet?.length) return wet.reduce((a, b) => (b.damage > a.damage ? b : a));
+      return isFlooded(w, Math.round(p.y) * w.wide + Math.round(p.x)) ? { owner: -1, damage: 1, safe: SOAK } : null;
     });
     hits.forEach((hit, seat) => {
       if (!hit) return;
       const p = w.players[seat];
       p.lost += Math.min(p.hearts, hit.damage);
       p.hearts -= hit.damage;
-      p.safe = SAFE;
+      p.safe = hit.safe ?? SAFE;
       if (hit.cold) p.cold = COLD;
       if (p.hearts > 0) return;
       knockOut(w, p, hit.owner);
-      if (hit.owner === seat) return;
+      if (hit.owner === seat || hit.owner < 0) return;
       const by = w.players[hit.owner];
       by.kos += 1;
       if (by.alive && by.hearts > 0 && statsOf(by).heals) by.hearts = Math.min(by.most, by.hearts + 1);
     });
     flood(w);
+    changeMap(w);
     growBox(w);
     placeChest(w);
     if (w.crown) crownThem(w);
@@ -825,6 +881,40 @@ function flood(w) {
   for (const list of [w.walls, w.roofs]) for (const i of list.keys()) if (w.grid[i] === '~') list.delete(i);
   w.version += 1;
   for (const p of w.players) if (p?.alive && at(w, ...cellOf(p)) === '~') knockOut(w, p, -1);
+}
+
+/** Clears a cell and puts something else there, whatever was built in it. */
+function become(w, i, c) {
+  for (const list of [w.walls, w.roofs]) list.delete(i);
+  change(w, i, c);
+}
+/** Gates shut like walls, but never on anybody. Ice breaks into open water, and freezes again. */
+function changeMap(w) {
+  const s = surpriseNow(w);
+  const kind = MAPS[w.map].surprise?.kind;
+  if ((kind !== 'gates' && kind !== 'ice') || tideNow(w).rings) return;
+  const shut = kind === 'gates' ? '#' : '~';
+  const now = s?.on ? surpriseCells(w.map, s.round) : NOWHERE;
+  MAPS[w.map].surprise.cells.forEach((_, n) => { for (const i of surpriseCells(w.map, n)) if (w.grid[i] === shut && !now.has(i)) change(w, i, '.'); });
+  for (const i of now) {
+    if (w.grid[i] === shut || (kind === 'gates' && w.players.some((p) => p?.alive && Math.hypot(p.x - (i % w.wide), p.y - Math.floor(i / w.wide)) < 1))) continue;
+    become(w, i, shut);
+  }
+  if (kind === 'ice') for (const p of w.players) if (p?.alive && at(w, ...cellOf(p)) === '~') fallIn(w, p);
+}
+/** Into the cold water: that costs a heart, and you climb out at the nearest free cell. */
+function fallIn(w, p) {
+  if (!p.safe) {
+    p.lost += 1;
+    p.hearts -= 1;
+    Object.assign(p, { safe: SAFE, cold: COLD });
+    if (p.hearts <= 0) { knockOut(w, p, -1); return; }
+  }
+  const far = (i) => Math.hypot(p.x - (i % w.wide), p.y - Math.floor(i / w.wide));
+  const free = w.grid.flatMap((c, i) => (isFree(w, i % w.wide, Math.floor(i / w.wide), p) ? [i] : []));
+  if (!free.length) return;
+  const i = free.reduce((a, b) => (far(b) < far(a) ? b : a));
+  Object.assign(p, { x: i % w.wide, y: Math.floor(i / w.wide) });
 }
 
 /** Best first: who held the crown longest, or stayed in longest, then who knocked out more. Equal players share a place, and so does a team. */

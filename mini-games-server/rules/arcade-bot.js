@@ -1,4 +1,4 @@
-import { BLAST, BRICKS, BUILDS, DIRS, DT, TIDE, at, canBuild, canSee, cellOf, comesBack, friends, hopOf, inRush, isBox, isCrown, isFree, isSiege, landings, mates, onHill, ringOf, rollAt, seconds, secondsToCross, speedOf, splashOf, teamOf, tideOf, towerAt } from './arcade.js';
+import { BLAST, BRICKS, BUILDS, DIRS, DT, TIDE, at, canBuild, canSee, cellOf, comesBack, friends, hopOf, inRush, isBox, isCrown, isFree, isSiege, landings, mates, onHill, ringOf, rollAt, seconds, secondsToCross, speedOf, splashOf, surpriseCells, surpriseNow, teamOf, tideOf, towerAt } from './arcade.js';
 import { AMMO, AMMO_SLOTS, GUNS, STARTER, statsOf } from './arcade-gear.js';
 
 const MARGIN = 0.12; // seconds kept free before and after a splash
@@ -33,6 +33,8 @@ function dangers(w, seat) {
     if (on) splash(on.x, on.y, s, (s.left + on.time) * DT);
   }
   for (const [i, blast] of w.blasts) if (blast.wet.some((o) => !mates(w, o.owner, seat))) mark(i, 0, blast.left * DT);
+  const s = surpriseNow(w);
+  if (s && (s.on || s.warn) && (s.kind === 'flood' || s.kind === 'ice')) for (const i of surpriseCells(w.map, s.round)) mark(i, s.on ? 0 : s.next, s.on ? s.next : Infinity);
   const { last } = tideOf(0, w.wide);
   const now = seconds(w);
   if (now > TIDE.start - TIDE_AHEAD && !comesBack(w.map)) {
@@ -178,7 +180,7 @@ export function createArcadeBot(skill, random = Math.random) {
     return best;
   }
 
-  function think(w, seat, foes) {
+  function think(w, seat, foes, lost) {
     const p = w.players[seat];
     const [x, y] = cellOf(p);
     const here = y * w.wide + x;
@@ -209,8 +211,8 @@ export function createArcadeBot(skill, random = Math.random) {
         const close = Math.min(9, ...foes.map(({ f }) => Math.hypot(f.x - c.x, f.y - c.y)));
         return -route[c.i] * 1.2 - Math.max(0, 3.5 - close) * (w.crown ? 0.4 : 1.5) - c.n * 0.1 + wants(c) + random() * 2.5;
       }
-      const far = Math.min(...foes.map(({ f }) => Math.hypot(f.x - c.x, f.y - c.y)));
-      return -Math.abs(far - range * 0.65) * (foes.length ? 1 : 0) - c.n * 0.2 + Math.min(late * ringOf(c.x, c.y, w), 9) + wants(c) + random() * 2.5;
+      const far = Math.min(...(foes.length ? foes.map(({ f }) => f) : lost).map((f) => Math.hypot(f.x - c.x, f.y - c.y)));
+      return -(foes.length ? Math.abs(far - range * 0.65) : lost.length ? far : 0) - c.n * 0.2 + Math.min(late * ringOf(c.x, c.y, w), 9) + wants(c) + random() * 2.5;
     };
     let best = null;
     let most = -Infinity;
@@ -251,15 +253,18 @@ export function createArcadeBot(skill, random = Math.random) {
     if (!p?.alive || w.tick < 0) return null;
     const foes = w.players.flatMap((f, i) => {
       if (!f?.alive || i === seat) return [];
+      if (!mates(w, i, seat) && !canSee(w, p, f)) { if (!seen.has(i)) seen.set(i, { x: f.x, y: f.y }); return []; } // it remembers where they were
       const old = seen.get(i) ?? f;
       const pace = speedOf(f) / Math.max(speedOf(f), Math.hypot(f.x - old.x, f.y - old.y) / DT);
       seen.set(i, { x: f.x, y: f.y });
-      return mates(w, i, seat) || !canSee(w, p, f) ? [] : [{ f, vx: ((f.x - old.x) / DT) * pace, vy: ((f.y - old.y) / DT) * pace }];
+      return mates(w, i, seat) ? [] : [{ f, vx: ((f.x - old.x) / DT) * pace, vy: ((f.y - old.y) / DT) * pace }];
     });
     wait -= 1;
     if (wait <= 0) {
       wait = Math.round(4 + (1 - skill) * 18 + random() * 6);
-      think(w, seat, foes);
+      // Nobody in sight? Then look where the nearest one went into the corn.
+      const lost = foes.length ? [] : w.players.flatMap((f, i) => (f?.alive && i !== seat && !mates(w, i, seat) ? [seen.get(i)] : []));
+      think(w, seat, foes, lost);
     }
 
     let aim = null;
