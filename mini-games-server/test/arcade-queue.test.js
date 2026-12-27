@@ -11,23 +11,23 @@ import { seeded } from './seeded.js';
 
 const full = (teams, map = teams ? 'castle' : 'town', seed = 3) => createWorld({ map, teams, kits: Array.from({ length: seatsOf(teams ? 'teams' : 'solo') }, () => ({ gun: 'pistol', ammo: [] })), random: seeded(seed) });
 
-test('a team starts together, at the top or at the bottom', () => {
-  const tops = new Set();
+test('a team starts together, at the left or at the right', () => {
+  const lefts = new Set();
   for (let seed = 1; seed < 12; seed += 1) {
-    const { players, size } = full(true, 'castle', seed);
-    const rows = players.map((p) => p.y < size / 2);
-    assert.deepEqual([new Set(rows.slice(0, 3)).size, new Set(rows.slice(3)).size], [1, 1]);
-    assert.notEqual(rows[0], rows[3]);
+    const { players, wide } = full(true, 'castle', seed);
+    const sides = players.map((p) => p.x < wide / 2);
+    assert.deepEqual([new Set(sides.slice(0, 3)).size, new Set(sides.slice(3)).size], [1, 1]);
+    assert.notEqual(sides[0], sides[3]);
     assert.equal(new Set(players.map((p) => `${p.x},${p.y}`)).size, SEATS);
-    tops.add(rows[0]);
+    lefts.add(sides[0]);
   }
-  assert.equal(tops.size, 2);
+  assert.equal(lefts.size, 2);
 });
 
 test('water from a mate is harmless; your own and that of the other team is not', () => {
   const soak = (teams, ...owners) => {
     const w = full(teams);
-    Object.assign(w, { map: 'town', cores: null, size: 21, grid: Array(21 * 21).fill('.'), tick: 0 }); // so that nobody comes back
+    Object.assign(w, { map: 'town', cores: null, wide: 21, tall: 21, grid: Array(21 * 21).fill('.'), tick: 0 }); // so that nobody comes back
     w.players.forEach((p, i) => Object.assign(p, { x: i * 3, y: 20 }));
     Object.assign(w.players[0], { x: 5, y: 5, hearts: 1 });
     owners.forEach((owner, n) => w.shots.push({ id: n, x: 5, y: 6 - 2 * n, owner, splash: 2, left: 1, time: 1, fx: 5, fy: 6, damage: 1, cold: false, hops: 0 }));

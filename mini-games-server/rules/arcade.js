@@ -61,6 +61,7 @@ export const LEVELS = { easy: { name: 'Easy', skill: [0, 0.2] }, normal: { name:
 export const EMOTES = ['😂', '😱', '😡', '👍'];
 
 /**
+ * Every map is wide and eleven cells tall, so all of it fits on a phone on its side, with big cells.
  * Only the top left quarter of each map is written down; the rest mirrors it.
  * # wall   x box   3 tough box   ? maybe a box   . floor   % tall corn, which hides you   ^ > v < belts, which carry you
  * Only on maps for Core Siege: C tower   S where a player starts and comes back
@@ -70,204 +71,160 @@ export const MAPS = {
   town: {
     name: 'Toy Town', about: 'Straight streets between pillars', fill: 0.52,
     quarter: [
-      '????????',
-      '?#?#?#??',
-      '????????',
-      '?#?#?#?#',
-      '????????',
-      '?#?#?#?#',
-      '????????',
-      '???#?#?.',
+      '??????????',
+      '?#?#?#?#??',
+      '??????????',
+      '?#?#?#?#?#',
+      '??????????',
+      '???#?#?#?.',
     ],
   },
   forest: {
     name: 'Pine Forest', about: 'Crooked paths and many corners', fill: 0.5,
     quarter: [
-      '?????????',
-      '??#?#?#??',
-      '?#????#??',
-      '???#?#???',
-      '?#?#????#',
-      '????#?#??',
-      '?##??#?#?',
-      '????#????',
-      '??#???#?.',
+      '??????????',
+      '??#?#?#?#?',
+      '?#????#???',
+      '???#?#???#',
+      '?#?#????#?',
+      '????#?#??.',
     ],
   },
   harbor: {
     name: 'Old Harbor', about: 'The biggest map, with storehouses', fill: 0.46,
     quarter: [
-      '??????????',
-      '??????????',
-      '??##?##???',
-      '??#????#??',
-      '????xx?#??',
-      '??#?xx????',
-      '??#????#??',
-      '???##?##??',
-      '?????????#',
-      '????#????.',
+      '???????????',
+      '??##?##???#',
+      '??#xxx#????',
+      '?????????#?',
+      '??##?##???#',
+      '????????#?.',
     ],
   },
   ice: {
     name: 'Ice Lake', about: 'Few walls, so there is little cover', fill: 0.36,
     quarter: [
-      '?????????',
-      '?????????',
-      '??#??#???',
-      '???????#?',
-      '???#?????',
-      '??#???#??',
-      '?????#???',
-      '???#?????',
-      '???????#.',
+      '??????????',
+      '??#???#???',
+      '?????????#',
+      '?#??#?????',
+      '???????#??',
+      '??#??#???.',
     ],
   },
   candy: {
     name: 'Candy Shop', about: 'The smallest map, so rivals meet early', fill: 0.49,
     quarter: [
-      '???????',
-      '?##????',
-      '?#???#?',
-      '????#??',
-      '???#???',
-      '??#???#',
-      '??????.',
+      '?????????',
+      '?##??#???',
+      '?#????#?#',
+      '????#????',
+      '??#???#??',
+      '?#??#???.',
     ],
   },
   corn: {
     name: 'Corn Field', about: 'Tall corn hides whoever stands in it', fill: 0.52,
     tip: 'Corn hides you until a rival is right beside you. It shakes when someone walks through.',
     quarter: [
-      '?????????',
-      '?#?#??#??',
-      '??%%%????',
-      '?#%%?#?#?',
-      '??%???%%?',
-      '???#?%%#?',
-      '?#??%%%??',
-      '???#%#???',
-      '????????.',
+      '??????????',
+      '?#?#??#??#',
+      '??%%%?????',
+      '?#%%%#?%%?',
+      '????#?%%#?',
+      '??#?%%%??.',
     ],
   },
   factory: {
     name: 'Robo Factory', about: 'Belts carry along whoever stands on them', fill: 0.52,
     tip: 'Belts carry you along. Walk with them to go faster.',
     quarter: [
-      '?????????',
-      '?#?#?#???',
-      '??>>>>v??',
-      '?#?#?#v#?',
-      '??????v??',
-      '?#<<<?v#?',
-      '???#??v??',
-      '?#?#?#??#',
-      '????<<<?.',
+      '??????????',
+      '?#?#?#?#??',
+      '??>>>>>v??',
+      '?#?#?#?v#?',
+      '???????v??',
+      '?#<<<<<??.',
     ],
   },
   moon: {
     name: 'Moon Base', about: 'Rooms with narrow doors', fill: 0.46,
     quarter: [
-      '?????????',
-      '?????#???',
-      '??#??#?#?',
-      '?????????',
-      '?????#??#',
-      '?##?##???',
-      '???????#?',
-      '??#???#??',
-      '????#???.',
+      '??????????',
+      '??##?##?#?',
+      '?????#????',
+      '??#????#?#',
+      '?##?#??#??',
+      '????#????.',
     ],
   },
   castle: {
     name: 'Castle Yard', about: 'Three lanes between two towers', fill: 0.55, siege: true,
     quarter: [
-      '..........',
-      '.....S..CC',
-      '..?.....CC',
-      '.??.##....',
-      '?..?##?..S',
-      '?x..#..?..',
-      '..?3#x?..?',
-      '?..?#?..x?',
-      '.?..#..?#.',
-      '.x?...?..3',
+      '....?.x.?.?',
+      '.....?.x?.?',
+      '....S..?.x.',
+      '......?##.?',
+      '.CCC...##x?',
+      '.CCC.S.?.?.',
     ],
   },
   volcano: {
     name: 'Volcano Keep', about: 'Belts carry you to the middle', fill: 0.6, siege: true,
     tip: 'Belts on both sides carry you to the middle.',
     quarter: [
-      '..........',
-      '.....S..CC',
-      '?.......CC',
-      '#.v#?..#..',
-      '#?v##?...S',
-      '?.v?#..?..',
-      '?.v.?.#x..',
-      '#?v##.??.?',
-      '?.v?#?..#?',
-      '.x.3.?..x.',
+      '....x#?x?.?',
+      '.....>>>>v?',
+      '....S.#x#v?',
+      '.....?x?#v?',
+      '.CCC..x?xv?',
+      '.CCC.S.#x..',
     ],
   },
   jungle: {
     name: 'Jungle Ruins', about: 'Tall grass hides whoever sneaks by', fill: 0.55, siege: true,
     tip: 'Tall grass hides you from afar.',
     quarter: [
-      '..........',
-      '.....S..CC',
-      '.?......CC',
-      '%%?#.?....',
-      '%%#?.#?..S',
-      '?.x?%%..?.',
-      '.#?.%%#.?.',
-      '??.#.?x?..',
-      'x#?..#?.?#',
-      '.?..?..?..',
+      '...x?%%x.?x',
+      '..?.?%%#?xx',
+      '....S.x.%%?',
+      '.....#xx%%#',
+      '.CCC..?xx?.',
+      '.CCC.S%%#..',
     ],
   },
   frost: {
     name: 'Frost Fort', about: 'Every side has a gate to defend', fill: 0.55, siege: true,
     quarter: [
-      '..........',
-      '.....S..CC',
-      '?.?.....CC',
-      '##.###....',
-      '?x.x?#.?.S',
-      '.?.?.#x?..',
-      '?#.#?#.?#.',
-      'x..?.3.#..',
-      '?#?.?..?..',
-      '..?x.?..?.',
+      '....x?#x?.x',
+      '...?.?#x?x#',
+      '....S.x?x?.',
+      '.....?#?x#x',
+      '.CCC..#xx?x',
+      '.CCC.S3.x..',
     ],
   },
   palace: {
     name: 'Royal Palace', about: 'Four doors lead to the crown', fill: 0.5, crown: true,
     tip: 'Four walls close the hall of the crown.',
     quarter: [
-      '..?x?..?.',
-      '.#?#?#?#?',
-      '??..?.x.?',
-      'x#.#?#?#.',
-      '?.?.3.?..',
-      '.#.#.?...',
-      '.?x?.?##.',
-      '?#..?.#..',
-      '.??......',
+      '..?x?.??.?',
+      '.#?#?#?x.?',
+      '?.x?.?###.',
+      'x#?#.?#...',
+      '?.?.#?#...',
+      '.?x?.?....',
     ],
   },
   beach: {
     name: 'Sandcastle Bay', about: 'The crown lies in the open', fill: 0.5, crown: true,
     quarter: [
-      '..?..?x?.',
-      '..#?.#??.',
-      '?#x?..?#.',
-      '.??#..?..',
-      '?.?.3?.?.',
-      '.#..?#...',
-      'x??#.....',
-      '?.?#?....',
-      '.??......',
+      '..?.x?.?x.',
+      '..#?.#?.#?',
+      '?#x?.?x...',
+      '.?.3#?.?#.',
+      '?.#?.?....',
+      'x?.?#.?...',
     ],
   },
 };
@@ -277,7 +234,8 @@ export const isCrown = (map) => !!MAPS[map]?.crown;
 export const comesBack = (map) => isSiege(map) || isCrown(map);
 export const modeOf = (map) => (isSiege(map) ? 'teams' : isCrown(map) ? 'crown' : 'solo');
 export const mapsFor = (mode) => Object.keys(MAPS).filter((m) => modeOf(m) === mode);
-export const sizeOf = (map) => MAPS[map].quarter.length * 2 - 1;
+/** How many cells a map is wide and tall. */
+export const sizeOf = (map) => ({ wide: MAPS[map].quarter[0].length * 2 - 1, tall: MAPS[map].quarter.length * 2 - 1 });
 
 const FLIP_X = { '<': '>', '>': '<' };
 const FLIP_Y = { '^': 'v', v: '^' };
@@ -287,19 +245,18 @@ const grounds = {};
 /** What never changes during a game: '%' corn, '^>v<' belts, or '' for each cell. */
 export function groundOf(map) {
   const { quarter } = MAPS[map];
-  const size = sizeOf(map);
-  const mid = (size - 1) / 2;
-  grounds[map] ??= Array.from({ length: size * size }, (_, i) => {
-    const x = i % size;
-    const y = Math.floor(i / size);
-    let c = quarter[Math.min(y, size - 1 - y)][Math.min(x, size - 1 - x)];
-    if (x > mid) c = FLIP_X[c] ?? c;
-    if (y > mid) c = FLIP_Y[c] ?? c;
+  const { wide, tall } = sizeOf(map);
+  grounds[map] ??= Array.from({ length: wide * tall }, (_, i) => {
+    const x = i % wide;
+    const y = Math.floor(i / wide);
+    let c = quarter[Math.min(y, tall - 1 - y)][Math.min(x, wide - 1 - x)];
+    if (x > (wide - 1) / 2) c = FLIP_X[c] ?? c;
+    if (y > (tall - 1) / 2) c = FLIP_Y[c] ?? c;
     return c === '%' || BELTS[c] ? c : '';
   });
   return grounds[map];
 }
-const groundAt = (w, x, y) => (at(w, x, y) === '#' ? '' : groundOf(w.map)[y * w.size + x] ?? '');
+const groundAt = (w, x, y) => (at(w, x, y) === '#' ? '' : groundOf(w.map)[y * w.wide + x] ?? '');
 /** The direction in which a belt in this cell runs, or 0. */
 export const beltAt = (w, x, y) => BELTS[groundAt(w, x, y)] ?? 0;
 /** Corn hides a player from everyone who is not right beside them. Whoever is out sees all. */
@@ -315,25 +272,24 @@ export const secondsToCross = (w, p, x, y, dir) => {
 
 /** The corners, opposite ones next to each other. For Core Siege: three at each tower. */
 export function spawnsOf(map) {
-  const size = sizeOf(map);
-  const end = size - 1;
-  if (!isSiege(map)) return [[0, 0], [end, end], [end, 0], [0, end]];
+  const { wide, tall } = sizeOf(map);
+  const [right, bottom] = [wide - 1, tall - 1];
+  if (!isSiege(map)) return [[0, 0], [right, bottom], [right, 0], [0, bottom]];
   const list = [];
-  MAPS[map].quarter.forEach((row, y) => [...row].forEach((c, x) => { if (c === 'S') for (const sx of new Set([x, end - x])) list.push([sx, y], [sx, end - y]); }));
+  MAPS[map].quarter.forEach((row, y) => [...row].forEach((c, x) => { if (c === 'S') for (const sy of new Set([y, bottom - y])) list.push([x, sy], [right - x, sy]); }));
   return list;
 }
 
 export function createGrid(map, random = Math.random) {
   const { quarter, fill } = MAPS[map];
-  const size = sizeOf(map);
+  const { wide, tall } = sizeOf(map);
   const spawns = spawnsOf(map);
-  const fold = (n) => Math.min(n, size - 1 - n);
   const grid = [];
-  for (let i = 0; i < size * size; i += 1) {
-    const x = i % size;
-    const y = Math.floor(i / size);
-    const kind = quarter[fold(y)][fold(x)];
-    if (isSiege(map) && y > fold(y)) grid.push(grid[fold(y) * size + x]); // the same for both teams
+  for (let i = 0; i < wide * tall; i += 1) {
+    const x = i % wide;
+    const y = Math.floor(i / wide);
+    const kind = quarter[Math.min(y, tall - 1 - y)][Math.min(x, wide - 1 - x)];
+    if (isSiege(map) && x > wide - 1 - x) grid.push(grid[y * wide + wide - 1 - x]); // the same for both teams
     else if ('#.C3'.includes(kind)) grid.push(kind);
     else if (!'?x'.includes(kind) || spawns.some(([sx, sy]) => Math.abs(sx - x) + Math.abs(sy - y) <= 2)) grid.push('.'); // room to dodge the first shot
     else grid.push(kind === 'x' || random() < fill ? (random() < TOUGH ? '3' : 'x') : '.');
@@ -352,12 +308,12 @@ function shuffle(list, random) {
 /** `kits` has one entry per seat: { gun, ammo }, or null for an empty seat. */
 /** For the story: in a `gang` the seats of team 1 stand together, `until` ends the game after so many seconds, and a kit may bring its own `hearts`. */
 export function createWorld({ map, kits, teams = false, gang = false, until = 0, random = Math.random }) {
-  const size = sizeOf(map);
+  const { wide, tall } = sizeOf(map);
   const spawns = spawnsOf(map);
-  const mid = (size - 1) / 2;
-  // Alone everyone gets any place. A team starts together, at the top or at the bottom.
+  const mid = (wide - 1) / 2;
+  // Alone everyone gets any place. A team starts together, at the left or at the right.
   const any = shuffle(spawns.slice(0, kits.filter(Boolean).length), random);
-  const sides = teams ? shuffle([spawns.filter(([, y]) => y < mid), spawns.filter(([, y]) => y > mid)], random).map((side) => shuffle(side, random)) : [];
+  const sides = teams ? shuffle([spawns.filter(([x]) => x < mid), spawns.filter(([x]) => x > mid)], random).map((side) => shuffle(side, random)) : [];
   const players = kits.map((kit, seat) => {
     if (!kit) return null;
     const [x, y] = (teams ? sides[teamOf(seat)] : any).pop();
@@ -368,7 +324,7 @@ export function createWorld({ map, kits, teams = false, gang = false, until = 0,
   });
   const grid = createGrid(map, random);
   return {
-    map, size, teams, gang, until, random, tick: -COUNTDOWN, grid, version: 1, players, shots: [], blasts: new Map(), nextId: 1, over: null,
+    map, wide, tall, teams, gang, until, random, tick: -COUNTDOWN, grid, version: 1, players, shots: [], blasts: new Map(), nextId: 1, over: null,
     walls: new Map(), roofs: new Map(), // by cell: { owner, hits }
     boxes: grid.flatMap((c, i) => (isBox(c) ? [i] : [])), // where they can come back
     crown: isCrown(map) ? { king: -1, points: players.map(() => 0) } : null, // points in ticks
@@ -376,22 +332,22 @@ export function createWorld({ map, kits, teams = false, gang = false, until = 0,
     chestAt: 0, // when the next one may come
     chests: [0, 0], // opened by each team
     cores: isSiege(map) ? [0, 1].map(() => ({ hearts: SIEGE.hearts, safe: 0 })) : null,
-    top: players.findIndex((p) => p && p.y < mid) < SEATS / 2 ? 0 : 1, // the team at the top
+    left: players.findIndex((p) => p && p.x < mid) < SEATS / 2 ? 0 : 1, // the team at the left
   };
 }
 
 export const seconds = (w) => w.tick * DT;
 export const speedOf = (p) => WALK * (p.cold ? 0.55 : 1);
 export const cellOf = (p) => [Math.round(p.x), Math.round(p.y)];
-const inside = (w, x, y) => x >= 0 && y >= 0 && x < w.size && y < w.size;
-export const at = (w, x, y) => (inside(w, x, y) ? w.grid[y * w.size + x] : '#');
+const inside = (w, x, y) => x >= 0 && y >= 0 && x < w.wide && y < w.tall;
+export const at = (w, x, y) => (inside(w, x, y) ? w.grid[y * w.wide + x] : '#');
 const solid = (c) => '#x123~CT'.includes(c);
 export const isBox = (c) => 'x123'.includes(c);
 /** On the same side: yourself and your mates. */
 export const friends = (w, a, b) => a === b || mates(w, a, b);
-const wallAt = (w, x, y) => (inside(w, x, y) ? w.walls.get(y * w.size + x) : undefined);
+const wallAt = (w, x, y) => (inside(w, x, y) ? w.walls.get(y * w.wide + x) : undefined);
 /** The team whose tower stands in this cell, or -1. */
-export const towerAt = (w, x, y) => (at(w, x, y) !== 'C' ? -1 : y < w.size / 2 ? w.top : 1 - w.top);
+export const towerAt = (w, x, y) => (at(w, x, y) !== 'C' ? -1 : x < w.wide / 2 ? w.left : 1 - w.left);
 
 /** Can this player walk into this cell? Walls of your own side let you through. */
 export function isFree(w, x, y, p) {
@@ -401,16 +357,20 @@ export function isFree(w, x, y, p) {
 }
 
 /** The tide now. There is none where players come back. */
-export const tideNow = (w) => (comesBack(w.map) ? { rings: 0, warn: false, last: 0 } : tideOf(seconds(w), w.size));
+export const tideNow = (w) => (comesBack(w.map) ? { rings: 0, warn: false, last: 0 } : tideOf(seconds(w), w.wide));
 /** How far the tide has come in: whole rings under water, and whether the next one is about to go. */
-export function tideOf(t, size) {
-  const last = (size - 1) / 2 - TIDE.island;
+export function tideOf(t, wide) {
+  const last = (wide - 1) / 2 - TIDE.island;
   const since = t - TIDE.start;
   if (since < 0) return { rings: 0, warn: false, last };
   const rings = Math.min(last, Math.floor(since / TIDE.every));
   return { rings, warn: rings < last && since % TIDE.every >= TIDE.every - TIDE.warn, last };
 }
-export const ringOf = (x, y, size) => Math.min(x, y, size - 1 - x, size - 1 - y);
+/** After how many rings a cell is under water. The water has further to go from the sides than from above and below, and comes in evenly. */
+export function ringOf(x, y, { wide, tall }) {
+  const steps = ((wide - 1) / 2 - TIDE.island) / ((tall - 1) / 2 - TIDE.island);
+  return Math.min(x, wide - 1 - x, Math.ceil((Math.min(y, tall - 1 - y) + 1) * steps) - 1);
+}
 
 /**
  * Goes up to `dist` along one axis and returns how far it got. Only stepping into a closed
@@ -547,7 +507,7 @@ export function reach(w, bx, by, { splash, round = false }) {
 /** What gets wet when a shot comes down at x, y: a roof or a wall there takes all of it,
  * unless it rolls under the roof or breaks right through. */
 export function splashOf(w, shot) {
-  const i = shot.y * w.size + shot.x;
+  const i = shot.y * w.wide + shot.x;
   if (w.roofs.has(i) && !shot.roll && !shot.pierce) return [];
   return w.walls.has(i) ? [{ x: shot.x, y: shot.y, sides: 0 }] : reach(w, shot.x, shot.y, shot);
 }
@@ -556,9 +516,9 @@ export function splashOf(w, shot) {
 
 /** Along a line from x, y: the furthest cell up to `far` where a bomb can come down. It flies over walls but never lands on one. */
 function landing(w, x, y, ux, uy, far) {
-  const within = (n) => Math.max(0, Math.min(w.size - 1, Math.round(n))); // pointing out of the map means its edge, not your own feet
+  const within = (n, end) => Math.max(0, Math.min(end - 1, Math.round(n))); // pointing out of the map means its edge, not your own feet
   for (let d = far; d > 0; d -= 0.25) {
-    const [cx, cy] = [within(x + ux * d), within(y + uy * d)];
+    const [cx, cy] = [within(x + ux * d, w.wide), within(y + uy * d, w.tall)];
     if (at(w, cx, cy) !== '#') return [cx, cy];
   }
   return [Math.round(x), Math.round(y)];
@@ -608,7 +568,7 @@ function shoot(w, seat, to) {
 /** Where a bouncing bomb comes down the second time, or null if it has nowhere to go. */
 export function hopOf(w, { fx, fy, x, y, hops, roll, pierce }) {
   const far = Math.hypot(x - fx, y - fy);
-  if (!hops || far < 0.5 || (w.roofs.has(y * w.size + x) && !roll && !pierce) || w.walls.has(y * w.size + x)) return null;
+  if (!hops || far < 0.5 || (w.roofs.has(y * w.wide + x) && !roll && !pierce) || w.walls.has(y * w.wide + x)) return null;
   const [cx, cy] = landing(w, x, y, (x - fx) / far, (y - fy) / far, HOP.cells);
   return cx === x && cy === y ? null : { x: cx, y: cy, time: HOP.time };
 }
@@ -650,7 +610,7 @@ function placeChest(w) {
   const since = seconds(w) - CHEST.first;
   const i = (w.grid.length - 1) / 2;
   if (!isSiege(w.map) || since < 0 || w.chest || since < w.chestAt) return;
-  const [x, y] = [i % w.size, Math.floor(i / w.size)];
+  const [x, y] = [i % w.wide, Math.floor(i / w.wide)];
   if (w.players.some((p) => p?.alive && Math.hypot(p.x - x, p.y - y) < 1)) return;
   for (const list of [w.walls, w.roofs]) list.delete(i);
   w.chest = CHEST.hits;
@@ -663,10 +623,10 @@ function burst(w, shot) {
   const { x: sx, y: sy, owner, damage, soft = 1, cold } = shot;
   const cells = splashOf(w, shot);
   const on = hopOf(w, shot);
-  if (!shot.roll) hitBuild(w, w.roofs, sy * w.size + sx, { owner, damage });
+  if (!shot.roll) hitBuild(w, w.roofs, sy * w.wide + sx, { owner, damage });
   const towers = new Set();
   for (const { x, y, sides } of cells) {
-    const i = y * w.size + x;
+    const i = y * w.wide + x;
     const old = w.blasts.get(i);
     w.blasts.set(i, { left: BLAST, sides: old?.left === BLAST ? old.sides | sides : sides, wet: [{ owner, damage, cold }, ...(old?.wet ?? [])] }); // newest first
     if (isBox(w.grid[i])) hitBox(w, i, shot);
@@ -692,7 +652,7 @@ export function buildCell(p, what, to) {
 }
 export function canBuild(w, seat, what, x, y) {
   const p = w.players[seat];
-  const i = y * w.size + x;
+  const i = y * w.wide + x;
   const c = at(w, x, y);
   if (!p.alive || p.bricks < BUILDS[what].cost) return false;
   if (what === 'turret' && [...w.walls.values()].some((b) => b.turret && b.owner === seat)) return false;
@@ -704,7 +664,7 @@ function build(w, seat, what, to) {
   const [x, y] = buildCell(p, what, to);
   if (!canBuild(w, seat, what, x, y)) return;
   p.bricks -= BUILDS[what].cost;
-  const i = y * w.size + x;
+  const i = y * w.wide + x;
   (what === 'roof' ? w.roofs : w.walls).set(i, { owner: seat, hits: BUILDS[what].hits, ...(what === 'turret' && { turret: true, load: TURRET.first }) });
   change(w, i, w.grid[i] === 'b' ? '.' : w.grid[i]);
 }
@@ -712,7 +672,7 @@ function build(w, seat, what, to) {
 function runTurrets(w) {
   for (const [i, b] of w.walls) {
     if (!b.turret || (b.load = Math.max(0, b.load - 1))) continue;
-    const me = { alive: true, x: i % w.size, y: Math.floor(i / w.size) };
+    const me = { alive: true, x: i % w.wide, y: Math.floor(i / w.wide) };
     const far = (p) => Math.hypot(p.x - me.x, p.y - me.y);
     const owner = w.players[b.owner];
     const foe = w.players.filter((p, seat) => p?.alive && !p.safe && !friends(w, b.owner, seat) && far(p) <= TURRET.range && canSee(w, me, p) && !(owner.alive && Math.hypot(owner.x - p.x, owner.y - p.y) < TURRET.away)).sort((p, q) => far(p) - far(q))[0];
@@ -728,13 +688,13 @@ function pickUp(w, p) {
   const [x, y] = cellOf(p);
   if (at(w, x, y) !== 'b' || p.bricks >= BRICKS.most) return;
   p.bricks += 1;
-  change(w, y * w.size + x, '.');
+  change(w, y * w.wide + x, '.');
 }
 /** Now and then a box comes back where one was, so there are always bricks to find. */
 function growBox(w) {
   if (w.tick % GROW.every || tideNow(w).rings) return;
   if (w.boxes.filter((i) => isBox(w.grid[i])).length >= w.boxes.length * GROW.upTo) return;
-  const free = w.boxes.filter((i) => w.grid[i] === '.' && !w.walls.has(i) && !w.roofs.has(i) && !w.players.some((p) => p?.alive && Math.hypot(p.x - (i % w.size), p.y - Math.floor(i / w.size)) < GROW.away));
+  const free = w.boxes.filter((i) => w.grid[i] === '.' && !w.walls.has(i) && !w.roofs.has(i) && !w.players.some((p) => p?.alive && Math.hypot(p.x - (i % w.wide), p.y - Math.floor(i / w.wide)) < GROW.away));
   if (free.length) change(w, free[Math.floor(w.random() * free.length)], 'x');
 }
 
@@ -759,7 +719,7 @@ export const rollAt = ({ fx, fy, x, y, left, time }) => { const k = 1 - Math.max
 function meets(w, s) {
   const now = rollAt(s);
   const [x, y] = cellOf(now);
-  if (isBox(at(w, x, y))) hitBox(w, y * w.size + x, s);
+  if (isBox(at(w, x, y))) hitBox(w, y * w.wide + x, s);
   const foe = w.players.some((p, seat) => p?.alive && !friends(w, s.owner, seat) && Math.hypot(p.x - now.x, p.y - now.y) < 0.6);
   if (!foe && isFree(w, x, y, w.players[s.owner])) return false;
   Object.assign(s, { x, y });
@@ -767,7 +727,7 @@ function meets(w, s) {
 }
 
 /** Is this player on the 3 by 3 cells in the middle? */
-export const onHill = (w, p) => Math.max(Math.abs(Math.round(p.x) - (w.size - 1) / 2), Math.abs(Math.round(p.y) - (w.size - 1) / 2)) <= 1;
+export const onHill = (w, p) => Math.max(Math.abs(Math.round(p.x) - (w.wide - 1) / 2), Math.abs(Math.round(p.y) - (w.tall - 1) / 2)) <= 1;
 /** The first on the hill wears the crown until they leave it or are knocked out. Every second of that is a point. */
 function crownThem(w) {
   if (seconds(w) < CROWN.open) return;
@@ -818,7 +778,7 @@ export function step(w, inputs) {
     // Look at everyone before anyone is out, so two players can go in the same moment.
     const hits = w.players.map((p, seat) => {
       if (!p?.alive || p.safe) return null;
-      const wet = w.blasts.get(Math.round(p.y) * w.size + Math.round(p.x))?.wet.filter((o) => !mates(w, o.owner, seat)); // water from a mate is harmless
+      const wet = w.blasts.get(Math.round(p.y) * w.wide + Math.round(p.x))?.wet.filter((o) => !mates(w, o.owner, seat)); // water from a mate is harmless
       return wet?.length ? wet.reduce((a, b) => (b.damage > a.damage ? b : a)) : null;
     });
     hits.forEach((hit, seat) => {
@@ -839,7 +799,7 @@ export function step(w, inputs) {
     growBox(w);
     placeChest(w);
     if (w.crown) crownThem(w);
-    const end = w.until ? w.until : isSiege(w.map) ? SIEGE.time : w.crown ? CROWN.time : TIDE.start + tideOf(0, w.size).last * TIDE.every + TIDE.end;
+    const end = w.until ? w.until : isSiege(w.map) ? SIEGE.time : w.crown ? CROWN.time : TIDE.start + tideOf(0, w.wide).last * TIDE.every + TIDE.end;
     const won = w.crown ? w.players.some((p, seat) => p && pointsOf(w, seat) >= CROWN.points) : sidesLeft(w).size <= 1;
     if (won || seconds(w) >= end) w.over = w.tick;
   }
@@ -858,9 +818,9 @@ export function siegeLead(w) {
 
 function flood(w) {
   const { rings } = tideNow(w);
-  if (!rings || w.grid[(rings - 1) * (w.size + 1)] === '~') return;
+  if (!rings || w.grid[((w.tall - 1) / 2) * w.wide + rings - 1] === '~') return; // this ring is in already
   for (let i = 0; i < w.grid.length; i += 1) {
-    if (ringOf(i % w.size, Math.floor(i / w.size), w.size) < rings) w.grid[i] = '~';
+    if (ringOf(i % w.wide, Math.floor(i / w.wide), w) < rings) w.grid[i] = '~';
   }
   for (const list of [w.walls, w.roofs]) for (const i of list.keys()) if (w.grid[i] === '~') list.delete(i);
   w.version += 1;
@@ -924,5 +884,5 @@ export function unpack(s) {
   };
 }
 /** What only changes now and then: the grid, and what players built. */
-export const packBoard = (w) => ({ map: w.map, size: w.size, top: w.top, grid: w.grid.join(''), walls: [...w.walls].map(([i, b]) => [i, b.owner, b.hits, b.turret ? 1 : 0]), roofs: [...w.roofs].map(([i, b]) => [i, b.owner, b.hits, b.turret ? 1 : 0]) });
-export const unpackBoard = ({ map, size, top, grid, walls, roofs }) => ({ map, size, top, grid, ...Object.fromEntries(Object.entries({ walls, roofs }).map(([key, list]) => [key, new Map(list.map(([i, owner, hits, turret]) => [i, { owner, hits, ...(turret && { turret: true }) }]))])) });
+export const packBoard = (w) => ({ map: w.map, wide: w.wide, tall: w.tall, left: w.left, grid: w.grid.join(''), walls: [...w.walls].map(([i, b]) => [i, b.owner, b.hits, b.turret ? 1 : 0]), roofs: [...w.roofs].map(([i, b]) => [i, b.owner, b.hits, b.turret ? 1 : 0]) });
+export const unpackBoard = ({ map, wide, tall, left, grid, walls, roofs }) => ({ map, wide, tall, left, grid, ...Object.fromEntries(Object.entries({ walls, roofs }).map(([key, list]) => [key, new Map(list.map(([i, owner, hits, turret]) => [i, { owner, hits, ...(turret && { turret: true }) }]))])) });

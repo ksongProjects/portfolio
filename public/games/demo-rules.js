@@ -29,10 +29,10 @@ export const DIRS = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]]; // still, up, ri
 // ---------- the board: # wall   x box   1 2 3 tough box   . floor   b brick   ~ water ----------
 
 export const seconds = (w) => w.tick * DT;
-const inside = (w, x, y) => x >= 0 && y >= 0 && x < w.size && y < w.size;
-const at = (w, x, y) => (inside(w, x, y) ? w.grid[y * w.size + x] : '#');
+const inside = (w, x, y) => x >= 0 && y >= 0 && x < w.wide && y < w.tall;
+const at = (w, x, y) => (inside(w, x, y) ? w.grid[y * w.wide + x] : '#');
 export const isBox = (c) => 'x123'.includes(c);
-const wallAt = (w, x, y) => (inside(w, x, y) ? w.walls.get(y * w.size + x) : undefined);
+const wallAt = (w, x, y) => (inside(w, x, y) ? w.walls.get(y * w.wide + x) : undefined);
 /** Can this player walk into this cell? Your own walls let you through. */
 function isFree(w, x, y, p) {
   if ('#x123~'.includes(at(w, x, y))) return false;
@@ -41,14 +41,18 @@ function isFree(w, x, y, p) {
 }
 
 /** How far the tide has come in: whole rings under water, and whether the next one is about to go. */
-export function tideOf(t, size) {
-  const last = (size - 1) / 2 - TIDE.island;
+export function tideOf(t, wide) {
+  const last = (wide - 1) / 2 - TIDE.island;
   const since = t - TIDE.start;
   if (since < 0) return { rings: 0, warn: false, last };
   const rings = Math.min(last, Math.floor(since / TIDE.every));
   return { rings, warn: rings < last && since % TIDE.every >= TIDE.every - TIDE.warn, last };
 }
-export const ringOf = (x, y, size) => Math.min(x, y, size - 1 - x, size - 1 - y);
+/** After how many rings a cell is under water. The water has further to go from the sides than from above and below, and comes in evenly. */
+export function ringOf(x, y, { wide, tall }) {
+  const steps = ((wide - 1) / 2 - TIDE.island) / ((tall - 1) / 2 - TIDE.island);
+  return Math.min(x, wide - 1 - x, Math.ceil((Math.min(y, tall - 1 - y) + 1) * steps) - 1);
+}
 
 // ---------- walking ----------
 
@@ -146,7 +150,7 @@ export function move(w, p, dir, also = 0) {
 
 /** Every cell that a shot makes wet, with the sides where the water goes on (1 up, 2 right, 4 down, 8 left). */
 export function splashOf(w, { x: bx, y: by, splash }) {
-  const i = by * w.size + bx;
+  const i = by * w.wide + bx;
   if (w.roofs.has(i)) return []; // it takes all of it
   if (w.walls.has(i)) return [{ x: bx, y: by, sides: 0 }];
   const cells = [{ x: bx, y: by, sides: 15 }];
@@ -176,10 +180,10 @@ export function landingOf(w, p, to) {
   const { range, flight } = PISTOL;
   const far = Math.hypot(to.x - p.x, to.y - p.y);
   const [ux, uy] = far > 0.05 ? [(to.x - p.x) / far, (to.y - p.y) / far] : DIRS[p.dir];
-  const within = (n) => Math.max(0, Math.min(w.size - 1, Math.round(n))); // pointing out of the map means its edge, not your own feet
+  const within = (n, end) => Math.max(0, Math.min(end - 1, Math.round(n))); // pointing out of the map means its edge, not your own feet
   let [x, y] = [Math.round(p.x), Math.round(p.y)];
   for (let d = Math.min(far, range); d > 0; d -= 0.25) {
-    const [cx, cy] = [within(p.x + ux * d), within(p.y + uy * d)];
+    const [cx, cy] = [within(p.x + ux * d, w.wide), within(p.y + uy * d, w.tall)];
     if (at(w, cx, cy) !== '#') { [x, y] = [cx, cy]; break; }
   }
   return { x, y, time: ticks(flight[0] + flight[1] * Math.hypot(x - p.x, y - p.y)) };
@@ -195,7 +199,7 @@ export function buildCell(p, what, to) {
 }
 export function canBuild(w, seat, what, x, y) {
   const p = w.players[seat];
-  const i = y * w.size + x;
+  const i = y * w.wide + x;
   if (!p.alive || p.bricks < BUILDS[what].cost || !'.b'.includes(at(w, x, y)) || w.walls.has(i)) return false;
   if (what === 'turret' && [...w.walls.values()].some((b) => b.turret && b.owner === seat)) return false;
   if (what === 'roof') return !w.roofs.has(i);
@@ -214,4 +218,4 @@ export function unpack(s) {
   };
 }
 const builds = (list) => new Map(list.map(([i, owner, hits, turret]) => [i, { owner, hits, ...(turret && { turret: true }) }]));
-export const unpackBoard = ({ size, grid, walls, roofs }) => ({ size, grid, walls: builds(walls), roofs: builds(roofs) });
+export const unpackBoard = ({ wide, tall, grid, walls, roofs }) => ({ wide, tall, grid, walls: builds(walls), roofs: builds(roofs) });

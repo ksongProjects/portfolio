@@ -16,28 +16,28 @@ export function botKit(skill, random = Math.random) {
 
 /** For each cell: when water first comes and when it is gone, in seconds from now. */
 function dangers(w, seat) {
-  const from = new Float32Array(w.size * w.size).fill(Infinity);
-  const to = new Float32Array(w.size * w.size).fill(-Infinity);
+  const from = new Float32Array(w.grid.length).fill(Infinity);
+  const to = new Float32Array(w.grid.length).fill(-Infinity);
   const mark = (i, a, b) => { from[i] = Math.min(from[i], a); to[i] = Math.max(to[i], b); };
-  const splash = (x, y, shot, t) => { for (const c of splashOf(w, { ...shot, x, y })) mark(c.y * w.size + c.x, t, t + BLAST * DT); };
+  const splash = (x, y, shot, t) => { for (const c of splashOf(w, { ...shot, x, y })) mark(c.y * w.wide + c.x, t, t + BLAST * DT); };
   for (const s of w.shots) {
     if (mates(w, s.owner, seat)) continue;
     splash(s.x, s.y, s, s.left * DT);
     if (s.roll) { // it bursts at the first one it meets, so its whole way is dangerous
       for (let left = s.left; left > 0; left -= 3) {
         const now = rollAt({ ...s, left });
-        mark(Math.round(now.y) * w.size + Math.round(now.x), 0, (s.left - left) * DT + 0.2);
+        mark(Math.round(now.y) * w.wide + Math.round(now.x), 0, (s.left - left) * DT + 0.2);
       }
     }
     const on = hopOf(w, s);
     if (on) splash(on.x, on.y, s, (s.left + on.time) * DT);
   }
   for (const [i, blast] of w.blasts) if (blast.wet.some((o) => !mates(w, o.owner, seat))) mark(i, 0, blast.left * DT);
-  const { last } = tideOf(0, w.size);
+  const { last } = tideOf(0, w.wide);
   const now = seconds(w);
   if (now > TIDE.start - TIDE_AHEAD && !comesBack(w.map)) {
     for (let i = 0; i < from.length; i += 1) {
-      const ring = ringOf(i % w.size, Math.floor(i / w.size), w.size);
+      const ring = ringOf(i % w.wide, Math.floor(i / w.wide), w);
       const comes = TIDE.start + (ring + 1) * TIDE.every - now;
       if (ring < last && comes < TIDE_AHEAD) mark(i, comes, Infinity);
     }
@@ -55,7 +55,7 @@ function anyOrder(random) {
 /** Every cell the player can walk to without getting wet on the way, nearest first. */
 function walk(w, p, { from, to }, ways) {
   const [sx, sy] = cellOf(p);
-  const start = sy * w.size + sx;
+  const start = sy * w.wide + sx;
   const steps = new Map([[start, { i: start, x: sx, y: sy, n: 0, t: 0, back: null }]]);
   for (const here of steps.values()) { // grows while it runs
     if (here.n >= FAR) break;
@@ -64,7 +64,7 @@ function walk(w, p, { from, to }, ways) {
       const t = here.t + perCell;
       const x = here.x + DIRS[d][0];
       const y = here.y + DIRS[d][1];
-      const i = y * w.size + x;
+      const i = y * w.wide + x;
       if (steps.has(i) || !isFree(w, x, y, p)) continue;
       if (t + perCell / 2 + MARGIN > from[i] && t - perCell / 2 - MARGIN < to[i]) continue;
       steps.set(i, { i, x, y, n: here.n + 1, t, back: here });
@@ -75,18 +75,18 @@ function walk(w, p, { from, to }, ways) {
 
 /** For each cell how far it is from there to a cell where `isGoal`, with a detour for each box or wall that has to be shot away. */
 function distances(w, p, isGoal) {
-  const far = new Float32Array(w.size * w.size).fill(Infinity);
+  const far = new Float32Array(w.grid.length).fill(Infinity);
   const rounds = [[]]; // cells by distance
   for (let i = 0; i < far.length; i += 1) if (isGoal(i)) { far[i] = 0; rounds[0].push(i); }
   for (let n = 0; n < rounds.length; n += 1) {
     for (const i of rounds[n] ?? []) {
       if (far[i] < n) continue;
       for (let d = 1; d <= 4; d += 1) {
-        const x = (i % w.size) + DIRS[d][0];
-        const y = Math.floor(i / w.size) + DIRS[d][1];
+        const x = (i % w.wide) + DIRS[d][0];
+        const y = Math.floor(i / w.wide) + DIRS[d][1];
         if ('#~CT'.includes(at(w, x, y))) continue;
         const next = n + (isFree(w, x, y, p) ? 1 : 5);
-        const j = y * w.size + x;
+        const j = y * w.wide + x;
         if (next < far[j]) { far[j] = next; (rounds[next] ??= []).push(j); }
       }
     }
@@ -127,7 +127,7 @@ export function createArcadeBot(skill, random = Math.random) {
 
   let route = null; // where players come back: how far every cell is from where this bot wants to go
   const guards = (w, seat) => seat % 3 === 0 && !inRush(w);
-  const towerOf = (w, team) => ({ x: (w.size - 1) / 2, y: team === w.top ? 1.5 : w.size - 2.5 });
+  const towerOf = (w, team) => ({ x: team === w.left ? 2 : w.wide - 3, y: (w.tall - 1) / 2 });
 
   function pickTarget(w, seat, foes) {
     const p = w.players[seat];
@@ -136,11 +136,11 @@ export function createArcadeBot(skill, random = Math.random) {
       const tower = towerOf(w, 1 - teamOf(seat));
       const close = foes.some(({ f }) => Math.hypot(f.x - p.x, f.y - p.y) < stats.range);
       if (Math.hypot(tower.x - p.x, tower.y - p.y) < stats.range && random() < (close ? 0.25 : 0.85)) {
-        const to = { x: tower.x + random() * 2 - 1, y: tower.y + random() - 0.5 };
+        const to = { x: tower.x + random() * 2 - 1, y: tower.y + random() * 2 - 1 };
         if (!risky(w, p, to) && gets(w, p, to)) return to;
       }
-      const middle = (w.size - 1) / 2;
-      if (w.chest && Math.hypot(middle - p.x, middle - p.y) < stats.range && random() < 0.3 && !risky(w, p, { x: middle, y: middle })) return { x: middle, y: middle };
+      const middle = { x: (w.wide - 1) / 2, y: (w.tall - 1) / 2 };
+      if (w.chest && Math.hypot(middle.x - p.x, middle.y - p.y) < stats.range && random() < 0.3 && !risky(w, p, middle)) return middle;
     }
     const near = foes.filter(({ f }) => !f.safe && Math.hypot(f.x - p.x, f.y - p.y) < stats.range + 1 && Math.hypot(f.x - p.x, f.y - p.y) > (stats.near ?? (stats.roll ? 3.2 : 0)) - 1 && gets(w, p, f));
     if (near.length) {
@@ -155,7 +155,7 @@ export function createArcadeBot(skill, random = Math.random) {
       let [x, y] = cellOf(p);
       const ways = anyOrder(random).map((d) => DIRS[d]);
       for (let n = 0; n < 6; n += 1) {
-        const [nx, ny] = ways.map(([dx, dy]) => [x + dx, y + dy]).reduce((a, b) => (at(w, ...b) !== '#' && route[b[1] * w.size + b[0]] < (at(w, ...a) === '#' ? Infinity : route[a[1] * w.size + a[0]]) ? b : a));
+        const [nx, ny] = ways.map(([dx, dy]) => [x + dx, y + dy]).reduce((a, b) => (at(w, ...b) !== '#' && route[b[1] * w.wide + b[0]] < (at(w, ...a) === '#' ? Infinity : route[a[1] * w.wide + a[0]]) ? b : a));
         [x, y] = [nx, ny];
         if (at(w, x, y) === '#') break;
         if (!isFree(w, x, y, p)) return risky(w, p, { x, y }) || towerAt(w, x, y) >= 0 ? null : { x, y };
@@ -167,10 +167,10 @@ export function createArcadeBot(skill, random = Math.random) {
     const { f } = foes.reduce((a, b) => (Math.hypot(b.f.x - p.x, b.f.y - p.y) < Math.hypot(a.f.x - p.x, a.f.y - p.y) ? b : a));
     let best = null;
     let least = Infinity;
-    for (let i = 0; i < w.size * w.size; i += 1) {
+    for (let i = 0; i < w.grid.length; i += 1) {
       const wall = w.walls.get(i);
       if (!isBox(w.grid[i]) && (!wall || friends(w, wall.owner, seat))) continue;
-      const to = { x: i % w.size, y: Math.floor(i / w.size) };
+      const to = { x: i % w.wide, y: Math.floor(i / w.wide) };
       const mine = Math.hypot(to.x - p.x, to.y - p.y);
       const cost = mine + Math.hypot(to.x - f.x, to.y - f.y);
       if (mine > 1.5 && mine < stats.range && cost < least && !risky(w, p, to)) { least = cost; best = to; }
@@ -181,7 +181,7 @@ export function createArcadeBot(skill, random = Math.random) {
   function think(w, seat, foes) {
     const p = w.players[seat];
     const [x, y] = cellOf(p);
-    const here = y * w.size + x;
+    const here = y * w.wide + x;
     const danger = dangers(w, seat);
     const cells = walk(w, p, danger, anyOrder(random));
     path = [];
@@ -195,14 +195,14 @@ export function createArcadeBot(skill, random = Math.random) {
     const late = seconds(w) > TIDE.start - 15 ? 1.2 : 0.05;
     const wants = (c) => (w.grid[c.i] === 'b' && p.bricks < BRICKS.most ? 2.5 : 0);
     route = null;
-    if (isCrown(w.map)) route = distances(w, p, (i) => onHill(w, { x: i % w.size, y: Math.floor(i / w.size) }) && '.b'.includes(w.grid[i]));
+    if (isCrown(w.map)) route = distances(w, p, (i) => onHill(w, { x: i % w.wide, y: Math.floor(i / w.wide) }) && '.b'.includes(w.grid[i]));
     if (isSiege(w.map)) {
       const guard = guards(w, seat);
       const tower = towerOf(w, guard ? teamOf(seat) : 1 - teamOf(seat));
       const near = guard ? 4 : range * 0.8;
       const prey = !guard && seat % 3 === 1 ? foes.map(({ f }) => f).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0] : null;
       const place = prey ?? tower;
-      route = distances(w, p, (i) => Math.hypot((i % w.size) - place.x, Math.floor(i / w.size) - place.y) < near && '.b'.includes(w.grid[i]));
+      route = distances(w, p, (i) => Math.hypot((i % w.wide) - place.x, Math.floor(i / w.wide) - place.y) < near && '.b'.includes(w.grid[i]));
     }
     const like = (c) => {
       if (route) {
@@ -210,7 +210,7 @@ export function createArcadeBot(skill, random = Math.random) {
         return -route[c.i] * 1.2 - Math.max(0, 3.5 - close) * (w.crown ? 0.4 : 1.5) - c.n * 0.1 + wants(c) + random() * 2.5;
       }
       const far = Math.min(...foes.map(({ f }) => Math.hypot(f.x - c.x, f.y - c.y)));
-      return -Math.abs(far - range * 0.65) * (foes.length ? 1 : 0) - c.n * 0.2 + Math.min(late * ringOf(c.x, c.y, w.size), 9) + wants(c) + random() * 2.5;
+      return -Math.abs(far - range * 0.65) * (foes.length ? 1 : 0) - c.n * 0.2 + Math.min(late * ringOf(c.x, c.y, w), 9) + wants(c) + random() * 2.5;
     };
     let best = null;
     let most = -Infinity;

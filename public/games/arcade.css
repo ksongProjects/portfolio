@@ -177,13 +177,13 @@ body.tight #builds { gap: 7px; }
 }
 /* ---------- a phone on its side: board in the middle, a thumb on each side ---------- */
 body.flat #cabinet { border-radius: 0; box-shadow: none; }
-body.flat #left, body.flat #right { gap: 6px; padding: 0 8px; }
+body.flat #left, body.flat #right { top: 6px; height: calc(100% - 12px); gap: 6px; padding: 0 8px; }
 body.flat #cabinet { top: 0; height: 100%; }
 body.flat.lefty #left { left: calc(var(--x) + var(--w)); }
 body.flat.lefty #right { left: calc(var(--x) - var(--side)); }
-body.flat #times { justify-content: flex-start; gap: 8px; margin-left: 48px; min-height: 40px; align-items: center; }
-body.flat #clock { font-size: 1.4rem; }
-body.flat #phase { font-size: .85rem; white-space: nowrap; }
+body.flat #times { flex-direction: column; align-items: flex-start; margin-left: 48px; min-height: 40px; }
+body.flat #clock { font-size: 1.25rem; }
+body.flat #phase { font-size: .7rem; white-space: nowrap; }
 body.flat #big { width: var(--w); font-size: 3rem; }
 body.flat #big.small { width: max-content; max-width: var(--w); font-size: 1.7rem; }
 body.flat #cabinet::after { inset: calc(var(--y) - 1px) calc(var(--side) - 1px); }
@@ -200,7 +200,8 @@ body.flat #game #tools button { flex: 1 1 0; min-width: 0; min-height: 36px; fon
 body.flat #game #tools #quit { flex: 1.5 1 0; font-size: .85rem; }
 body.flat #hearts { font-size: 1.25rem; }
 body.flat #bricks canvas { width: 22px; height: 22px; }
-body.flat #builds { gap: 5px 6px; }
+body.flat #builds { grid-template-columns: 1fr 1fr; gap: 5px 6px; }
+body.flat #builds button:last-child { grid-column: 1 / -1; }
 body.flat #game #builds button { padding: 3px 0 4px; min-height: 42px; }
 body.flat #builds button span { display: none; }
 body.flat #aimPad { right: calc((var(--side) - 122px) / 2); bottom: 12px; width: 122px; height: 122px; }
@@ -308,4 +309,3 @@ body.flat #tip { font-size: .9rem; }
   #results > .row { position: sticky; bottom: 0; margin: 0 -14px; padding: 6px 14px 13px; background: #14213d; }
   #results > .row button { min-height: 40px; padding: 4px 10px; }
 }
-@media (max-width: 740px) { body.flat #phase { display: none; } body.flat #clock { font-size: 1.2rem; } }

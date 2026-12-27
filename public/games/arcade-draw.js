@@ -203,7 +203,7 @@ const isTall = (c) => c === '#' || isBox(c);
 function wetSoon(c, scene, place, color, strong) {
   c.fillStyle = color;
   for (const { x, y } of splashOf(scene, place)) {
-    const i = y * scene.size + x;
+    const i = y * scene.wide + x;
     const lift = isBox(scene.grid[i]) ? 0.22 : scene.walls.has(i) ? 0.1 : 0;
     c.globalAlpha = strong * (x === place.x && y === place.y ? 1.3 : 1);
     c.beginPath(); c.roundRect(x + 0.07, y + 0.07 - lift, 0.86, 0.86, 0.18); c.fill();
@@ -366,14 +366,14 @@ export function drawAvatar(canvas, seat) {
 }
 
 let cached = { key: '' };
-function look(size, px) {
-  const key = `${size}:${px}`;
+function look(wide, tall, px) {
+  const key = `${wide}:${tall}:${px}`;
   if (cached.key !== key) {
     const floor = document.createElement('canvas');
-    floor.width = floor.height = Math.ceil(px * size);
+    Object.assign(floor, { width: Math.ceil(px * wide), height: Math.ceil(px * tall) });
     const c = floor.getContext('2d');
     c.scale(px, px);
-    for (let y = 0; y < size; y += 1) for (let x = 0; x < size; x += 1) { c.fillStyle = THEME.floor[(x + y) % 2]; c.fillRect(x, y, 1.02, 1.02); }
+    for (let y = 0; y < tall; y += 1) for (let x = 0; x < wide; x += 1) { c.fillStyle = THEME.floor[(x + y) % 2]; c.fillRect(x, y, 1.02, 1.02); }
     cached = { key, floor, sprites: sprites(px) };
   }
   return cached;
@@ -381,63 +381,63 @@ function look(size, px) {
 
 /** The board lies in a pit. Seen from the front, its back wall shows, and the first row stands before it. In cells. */
 export const PIT = { top: 0.8, side: 0.16, bottom: 0.22 };
-function pit(c, size) {
+function pit(c, wide, tall) {
   const [, dark] = THEME.wall;
-  c.fillStyle = dark; c.fillRect(-2, -2, size + 4, size + 4);
-  c.fillStyle = '#050b1699'; c.fillRect(-2, -2, size + 4, size + 4);
-  c.fillStyle = dark; c.fillRect(0, -PIT.top, size, PIT.top);
-  c.beginPath(); for (let x = 1; x < size; x += 1) { c.moveTo(x, -PIT.top); c.lineTo(x, 0); } line(c, '#050b1640', 0.05);
+  c.fillStyle = dark; c.fillRect(-2, -2, wide + 4, tall + 4);
+  c.fillStyle = '#050b1699'; c.fillRect(-2, -2, wide + 4, tall + 4);
+  c.fillStyle = dark; c.fillRect(0, -PIT.top, wide, PIT.top);
+  c.beginPath(); for (let x = 1; x < wide; x += 1) { c.moveTo(x, -PIT.top); c.lineTo(x, 0); } line(c, '#050b1640', 0.05);
   const shade = c.createLinearGradient(0, -PIT.top, 0, 0);
   shade.addColorStop(0, '#050b16d0');
   shade.addColorStop(1, '#050b1630');
-  c.fillStyle = shade; c.fillRect(0, -PIT.top, size, PIT.top);
+  c.fillStyle = shade; c.fillRect(0, -PIT.top, wide, PIT.top);
 }
-function pitShade(c, size) {
+function pitShade(c, wide, tall) {
   for (const [w, h] of [[0, 0.5], [0.3, 0]]) {
     const g = c.createLinearGradient(0, 0, w, h);
     g.addColorStop(0, '#0a162e70');
     g.addColorStop(1, '#0a162e00');
-    c.fillStyle = g; c.fillRect(0, 0, w || size, h || size);
+    c.fillStyle = g; c.fillRect(0, 0, w || wide, h || tall);
   }
 }
 
 /**
  * Paints the whole board with its top left corner at 0,0. `px` is how many real pixels one cell takes.
- * scene: size, grid, walls, roofs, t, shots, blasts, players, names, seat, gone, rings, warn, effects,
+ * scene: wide, tall, grid, walls, roofs, t, shots, blasts, players, names, seat, gone, rings, warn, effects,
  * the place `plan` where you would build, your own `aim`, `loaded` from 0 to 1, `kicks` of the weapons that just went off,
  * whether to `point` out your own player, and `calm` for less movement
  */
 export function drawBoard(c, scene, px) {
-  const { size, grid, t, shots, blasts, players, names, seat, gone, rings, warn, effects, aim, loaded, kicks, point, calm, walls, roofs, plan } = scene;
-  const art = look(size, px);
-  pit(c, size);
-  c.drawImage(art.floor, 0, 0, size, size);
-  pitShade(c, size);
+  const { wide, tall, grid, t, shots, blasts, players, names, seat, gone, rings, warn, effects, aim, loaded, kicks, point, calm, walls, roofs, plan } = scene;
+  const art = look(wide, tall, px);
+  pit(c, wide, tall);
+  c.drawImage(art.floor, 0, 0, wide, tall);
+  pitShade(c, wide, tall);
 
   for (let i = 0; i < grid.length; i += 1) {
-    const x = i % size;
-    const y = Math.floor(i / size);
+    const x = i % wide;
+    const y = Math.floor(i / wide);
     if (grid[i] === '~') {
       c.fillStyle = (x + y) % 2 ? '#2b86d9' : '#2f8fe4';
       c.fillRect(x, y, 1.02, 1.02);
       c.beginPath(); c.moveTo(x + 0.2, y + 0.5 + Math.sin(t * 2 + x) * 0.1); c.quadraticCurveTo(x + 0.5, y + 0.3 + Math.sin(t * 2 + x) * 0.1, x + 0.8, y + 0.5 + Math.sin(t * 2 + x + 1) * 0.1); line(c, '#8fd0ff', 0.06);
     } else {
       // Walls cast a little shade, which makes the free paths easy to read.
-      if (y > 0 && isTall(grid[i - size]) && !isTall(grid[i])) { c.fillStyle = '#2b3a5a26'; c.fillRect(x, y, 1, 0.16); }
-      if (warn && ringOf(x, y, size) === rings) { c.fillStyle = `rgba(38, 128, 226, ${0.38 + Math.sin(t * 9) * 0.2})`; c.fillRect(x, y, 1.02, 1.02); }
+      if (y > 0 && isTall(grid[i - wide]) && !isTall(grid[i])) { c.fillStyle = '#2b3a5a26'; c.fillRect(x, y, 1, 0.16); }
+      if (warn && ringOf(x, y, scene) === rings) { c.fillStyle = `rgba(38, 128, 226, ${0.38 + Math.sin(t * 9) * 0.2})`; c.fillRect(x, y, 1.02, 1.02); }
     }
   }
-  for (const layer of WATER) for (const b of blasts) water(c, b.i % size, Math.floor(b.i / size), b.sides, b.left, t, layer);
+  for (const layer of WATER) for (const b of blasts) water(c, b.i % wide, Math.floor(b.i / wide), b.sides, b.left, t, layer);
 
   for (const s of shots) wetSoon(c, scene, s, COLORS[s.owner], 0.12 + 0.3 * Math.max(0, partOf(s)));
   for (const s of shots) shotShadow(c, s);
 
-  const rows = Array.from({ length: size }, () => []);
+  const rows = Array.from({ length: tall }, () => []);
   players.forEach((p, i) => {
-    if (p && (p.alive || gone[i] < 1)) rows[Math.max(0, Math.min(size - 1, Math.round(p.y)))].push(() => person(c, { ...p, armed: true }, i, { t, mine: i === seat, gone: p.alive ? 0 : gone[i], size: GROWN, kick: kicks[i] ?? 0, loaded }));
+    if (p && (p.alive || gone[i] < 1)) rows[Math.max(0, Math.min(tall - 1, Math.round(p.y)))].push(() => person(c, { ...p, armed: true }, i, { t, mine: i === seat, gone: p.alive ? 0 : gone[i], size: GROWN, kick: kicks[i] ?? 0, loaded }));
   });
   for (const [i, { owner, hits, turret: gun }] of walls) {
-    const [x, y] = [i % size, Math.floor(i / size)];
+    const [x, y] = [i % wide, Math.floor(i / wide)];
     rows[y].unshift(() => {
       c.save(); c.translate(x, y);
       if (gun) {
@@ -448,15 +448,15 @@ export function drawBoard(c, scene, px) {
       c.restore();
     });
   }
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const block = art.sprites[grid[y * size + x]];
+  for (let y = 0; y < tall; y += 1) {
+    for (let x = 0; x < wide; x += 1) {
+      const block = art.sprites[grid[y * wide + x]];
       if (block) c.drawImage(block, x, y - 0.75, 1, 1.75);
     }
     rows[y].forEach((draw) => draw());
   }
   for (const [i, { owner }] of roofs) { // above everyone, but whoever is under it still shows
-    const [x, y] = [i % size, Math.floor(i / size)];
+    const [x, y] = [i % wide, Math.floor(i / wide)];
     c.save();
     c.globalAlpha = players.some((p) => p?.alive && Math.hypot(p.x - x, p.y - y) < 0.8) ? 0.55 : 1;
     c.translate(x, y);
@@ -473,6 +473,6 @@ export function drawBoard(c, scene, px) {
   for (const s of shots) shot(c, s, t);
   for (const e of effects) effect(c, e);
   players.forEach((p) => { if (p?.alive && p.hearts < p.most) hearts(c, p); });
-  players.forEach((p, i) => { if (p?.alive && names[i]) label(c, p, names[i], false, size); });
-  if (point && players[seat]?.alive) pointer(c, players[seat], COLORS[seat], t, size);
+  players.forEach((p, i) => { if (p?.alive && names[i]) label(c, p, names[i], false, wide); });
+  if (point && players[seat]?.alive) pointer(c, players[seat], COLORS[seat], t, wide);
 }
