@@ -43,7 +43,7 @@
 
 <div id="touch" hidden>
   <span id="stick" hidden><i></i></span>
-  <div id="aimPad" role="button" aria-label="Drag to aim, let go to shoot"><i><canvas width="96" height="96"></canvas></i></div>
+  <div id="aimPad" role="button" aria-label="Drag, aim, let go"><i><canvas width="96" height="96"></canvas></i></div>
 </div>
 
 <section id="turn" role="alert">
@@ -90,15 +90,16 @@
 
 <dialog id="howto" class="sheet" aria-labelledby="howtoTitle">
   <header><h2 id="howtoTitle">How to play</h2><button class="closeSheet main">Got it</button></header>
-  <div id="howtoBody">
-    <div>
-      <p><b>Be the last one standing.</b> <span id="tideHelp"></span></p>
-      <p>Hold the mouse button to aim, let go to shoot. Everyone has <span id="heartCount"></span> hearts. Water takes them, your own too. The rings on the floor show where shots come down.</p>
-      <p><b>Break boxes to find bricks, and build with them.</b> <span id="buildHelp"></span></p>
-      <dl id="keys"></dl>
-    </div>
-    <div><h3>Weapon and buildings</h3><ul id="guide"></ul></div>
-  </div>
+  <ul id="lessons">
+    <li><canvas data-scene="aim"></canvas><p class="mouse">Hold, aim, let go</p><p class="thumb">Drag, aim, let go</p></li>
+    <li><canvas data-scene="cancel"></canvas><p class="mouse">Right click cancels</p><p class="thumb">Middle cancels</p></li>
+    <li><canvas data-scene="rings"></canvas><p>Stay off all rings</p></li>
+    <li><canvas data-scene="boxes"></canvas><p>Boxes hide bricks</p></li>
+    <li data-price="wall"><canvas data-scene="wall"></canvas><p><b>Wall</b> stops water</p></li>
+    <li data-price="roof"><canvas data-scene="roof"></canvas><p><b>Roof</b> covers you</p></li>
+    <li data-price="turret"><canvas data-scene="turret"></canvas><p><b>Turret</b> fires alone</p></li>
+    <li><canvas data-scene="tide"></canvas><p>Last one dry wins</p></li>
+  </ul>
 </dialog>
 
 <dialog id="settings" class="sheet" aria-labelledby="settingsTitle">

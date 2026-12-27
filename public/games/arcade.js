@@ -1,13 +1,14 @@
 // The demo of Puddle Kings: one map, one weapon, three easy bots. The full game is the phone app.
-import { TRACKS, actionOf, calm, firstKey, keyName, keysOf, options, store } from './arcade-options.js';
+import { TRACKS, actionOf, calm, firstKey, options, store } from './arcade-options.js';
 import { createFlow } from './arcade-flow.js';
 import { onSettings, openSettings, openSheet, sheetOpen } from './arcade-settings.js';
 import { hurryMusic, isMuted, nextMusic, play, playMusic, setMuted, wakeSound } from './arcade-sound.js';
 import { PIT, debris, drawAvatar, drawBoard, drawIcon } from './arcade-draw.js';
 import { findServer } from './server-url.js';
+import { SCENES, VIEW, paintScene } from './help-scenes.js';
 import { storeButtons } from './stores.js';
 import { invitePath, roomCode } from './app-links.js';
-import { BRICKS, BUILDS, COLORS, DIRS, DT, HEARTS, PISTOL, TIDE, angleTo, buildCell, canBuild, isBox, landingOf, move, seconds, tideOf, unpack, unpackBoard } from './demo-rules.js';
+import { BRICKS, BUILDS, COLORS, DIRS, DT, HEARTS, PISTOL, TIDE, angleTo, buildCell, canBuild, isBox, landingOf, move, seconds, splashOf, tideOf, unpack, unpackBoard } from './demo-rules.js';
 
 // The site shows this page in a frame at /mini-games. Game links point there, not here.
 const page = window.parent;
@@ -20,13 +21,7 @@ const icon = (name, size = 96) => { const c = el('canvas', { width: size, height
 
 const avatar = (i, size = 64) => { const c = el('canvas', { width: size, height: size, className: 'avatar' }); c.setAttribute('aria-hidden', 'true'); drawAvatar(c, i); return c; };
 
-const WALK = ['up', 'left', 'down', 'right'];
-const walkKeys = () => [0, 1].map((n) => WALK.map((a) => options.keys[a][n])).filter((set) => set.every(Boolean)).map((set) => set.map(keyName).join(' ')).join(' or ') || WALK.map(firstKey).join(' ');
-const shortHelp = () => (touch ? 'Drag on the left to walk. Drag the round button to aim, let go to shoot\nBreak boxes for bricks, tap a button to build' : `${walkKeys()}: walk · hold the mouse button to aim, let go to shoot\nBreak boxes for bricks · right click builds a wall · ${keysOf('roof')} builds a roof`);
-/** What each key or touch does, for the help page. */
-const help = () => (touch
-  ? [['Walk', 'Drag on the left'], ['Aim', 'Drag the round button'], ['Shoot', 'Let go'], ['Do not shoot', 'Back to the middle, then let go'], ['Wall', 'Tap: in front of you'], ['Roof', 'Tap: over yourself'], ['Turret', 'Tap: in front of you']]
-  : [['Walk', `${walkKeys()}, two at once for diagonal`], ['Aim', `Hold the mouse button, or ${keysOf('fire')}, and point`], ['Shoot', 'Let go'], ['Do not shoot', 'Right click while you aim'], ['Wall', `Right click, or ${keysOf('wall')}`], ['Roof', keysOf('roof')], ['Turret', keysOf('turret')]]);
+const shortHelp = () => `${touch ? 'Drag the round button' : 'Hold the mouse button'} to aim, let go to shoot\nBreak boxes for bricks, then build`;
 
 let ws = null;
 let seat = -1;
@@ -159,7 +154,6 @@ const nameOf = (i) => (i === seat ? 'You' : lobby.players[i]?.name ?? `Player ${
 document.querySelectorAll('.stores').forEach((box) => box.append(...storeButtons()));
 const cost = (what) => `${BUILDS[what].cost} ${BUILDS[what].cost === 1 ? 'brick' : 'bricks'}`;
 const BUILD_HELP = { wall: { name: `Wall, ${cost('wall')}`, about: `Takes ${BUILDS.wall.hits} hits. You walk through your own` }, roof: { name: `Roof, ${cost('roof')}`, about: 'Stops one shot from above' }, turret: { name: `Turret, ${cost('turret')}`, about: `Shoots at rivals by itself. Takes ${BUILDS.turret.hits} hits, one for each player` } };
-$('guide').append(...Object.entries({ pistol: PISTOL, ...BUILD_HELP }).map(([key, { name, about }]) => el('li', {}, icon(key), el('span', {}, el('b', { textContent: name }), `${about}.`))));
 document.querySelectorAll('.crew').forEach((crew) => crew.append(...[1, 0, 2].map((i) => avatar(i, 128))));
 
 const buildButtons = [...document.querySelectorAll('[data-build]')];
@@ -175,8 +169,8 @@ for (const c of document.querySelectorAll('#weapon canvas, #aimPad canvas')) dra
 $('weapon').querySelector('b').textContent = PISTOL.name;
 /** Puts the chosen keys and switches everywhere they show. */
 function useOptions() {
-  $('keys').replaceChildren(...help().flatMap(([what, how]) => [el('dt', { textContent: what }), el('dd', { textContent: how })]));
   for (const b of buildButtons) b.querySelector('kbd').textContent = firstKey(b.dataset.build);
+  for (const li of document.querySelectorAll('[data-price]')) li.querySelector('kbd').textContent = firstKey(li.dataset.price);
   document.body.classList.toggle('lefty', options.lefty);
   keys.length = 0;
 }
@@ -221,10 +215,26 @@ function onLobby(msg) {
   show('results');
 }
 $('rematch').onclick = () => { play('start'); send({ t: 'start' }); };
-document.querySelectorAll('.openHowto').forEach((b) => { b.onclick = () => { useOptions(); openSheet($('howto')); }; });
-$('heartCount').textContent = HEARTS;
-$('tideHelp').textContent = `After ${TIDE.start} seconds the tide comes in from the sides. When time is up, most knockouts wins.`;
-$('buildHelp').textContent = `You carry up to ${BRICKS.most}. Boxes with iron bands take three hits, and boxes grow back.`;
+document.querySelectorAll('.openHowto').forEach((b) => { b.onclick = () => { useOptions(); openSheet($('howto')); requestAnimationFrame(teach); }; });
+
+// The help page moves only while it is open.
+const lessons = [...document.querySelectorAll('[data-scene]')];
+for (const li of document.querySelectorAll('[data-price]')) {
+  const what = li.dataset.price;
+  const price = el('span', { className: 'price' }, icon('brick', 48), String(BUILDS[what].cost));
+  price.setAttribute('aria-label', cost(what));
+  li.append(price, el('kbd', { textContent: firstKey(what) }));
+}
+function teach(now = 0) {
+  if (!$('howto').open) return;
+  for (const c of lessons) {
+    const scene = SCENES[c.dataset.scene];
+    const width = Math.round(lessons[0].clientWidth * Math.min(2, devicePixelRatio));
+    if (c.width !== width) Object.assign(c, { width, height: Math.round((width * VIEW.h) / VIEW.w) });
+    paintScene(c.getContext('2d'), scene, calm ? scene.still : now / 1000, width, { drawBoard, splashOf, touch });
+  }
+  if (!calm) requestAnimationFrame(teach);
+}
 
 // ---------- state ----------
 
