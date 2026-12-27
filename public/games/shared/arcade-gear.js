@@ -1,4 +1,4 @@
-// The weapons and ammo of Insane Arcade, what they cost, and how players earn them.
+// The weapons and ammo of Puddle Kings, what they cost, and how players earn them.
 // The server decides about gold and levels; the browser uses the same rules to show them.
 
 export const HEARTS = 4;
@@ -58,7 +58,7 @@ export function statsOf({ gun, ammo }) {
 export const xpFor = (level) => 50 * level * (level - 1);
 export const levelOf = (xp) => Math.floor((1 + Math.sqrt(1 + (4 * Math.max(0, xp)) / 50)) / 2);
 
-export const newProfile = () => ({ xp: 0, gold: 0, owned: [STARTER], gun: STARTER, ammo: [] });
+export const newProfile = () => ({ xp: 0, gold: 0, owned: [STARTER], gun: STARTER, ammo: [], story: {} });
 
 /** Why this cannot be bought: 'owned', 'level', 'gold', 'unknown', or '' when it can. */
 export function whyNot(profile, id) {

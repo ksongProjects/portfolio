@@ -18,8 +18,8 @@ export function MiniGamesFrame() {
     <iframe
       key={visit}
       className="mini-games__frame"
-      src="/games/index.html"
-      title="Mini games"
+      src="/games/arcade.html"
+      title="Puddle Kings"
       allowFullScreen
     />
   )

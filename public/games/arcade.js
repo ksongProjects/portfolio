@@ -4,8 +4,11 @@ import { onSettings, openSettings, openSheet, sheetOpen } from './arcade-setting
 import { hurryMusic, isMuted, nextMusic, play, playMusic, setMuted, wakeSound } from './arcade-sound.js';
 import { EMOTE_SECONDS, PIT, TALK_SECONDS, debris, drawAvatar, drawBoard, drawIcon } from './arcade-draw.js';
 import { askGear, onGear, playerKey, setGear, showGear, unlocked } from './arcade-shop.js';
-import { AMMO, GUNS, HEARTS, statsOf } from './shared/arcade-gear.js';
+import { AMMO, GUNS, HEARTS, STARTER, statsOf } from './shared/arcade-gear.js';
 import { findServer } from './server-url.js';
+import { inApp, storeButtons } from './stores.js';
+import { createChapters } from './arcade-chapters.js';
+import { CAST, STORY, rolesOf, wonLevel } from './shared/arcade-story.js';
 import { BRICKS, BUILDS, CROWN, DIRS, DT, EMOTES, LEVELS, MAPS, MODES, SEATS, SIEGE, TEAMS, TIDE, angleTo, buildCell, canBuild, colorOf, comesBack, createGrid, isBox, isCrown, isSiege, landings, mapsFor, move, pointsOf, ranking, seatsOf, seconds, sidesLeft, siegeLead, sizeOf, teamOf, tideNow, tideOf, unpack, unpackBoard } from './shared/arcade.js';
 
 // The site shows this page in a frame at /mini-games. Game links point there, not here.
@@ -19,7 +22,13 @@ const icon = (name, size = 96) => { const c = el('canvas', { width: size, height
 
 const inTeams = () => lobby?.mode === 'teams';
 const paint = (i) => colorOf(i, inTeams());
-const avatar = (i, size = 64, teams = inTeams()) => { const c = el('canvas', { width: size, height: size, className: 'avatar' }); c.setAttribute('aria-hidden', 'true'); drawAvatar(c, i, teams); return c; };
+const avatar = (i, size = 64, teams = inTeams()) => { const c = el('canvas', { width: size, height: size, className: 'avatar' }); c.setAttribute('aria-hidden', 'true'); drawAvatar(c, i, teams, tale()?.roles[i]?.hat); return c; };
+/** The level of the story we are in: what arcade-story.js says about it, and who plays in which seat. */
+let taleNow = null;
+function tale() {
+  if (taleNow?.id !== lobby?.story) { const level = STORY.find((l) => l.id === lobby?.story); taleNow = level ? { ...level, roles: rolesOf(level) } : null; }
+  return taleNow;
+}
 
 const WALK = ['up', 'left', 'down', 'right'];
 const walkKeys = () => [0, 1].map((n) => WALK.map((a) => options.keys[a][n])).filter((set) => set.every(Boolean)).map((set) => set.map(keyName).join(' ')).join(' or ') || WALK.map(firstKey).join(' ');
@@ -27,7 +36,7 @@ const shortHelp = () => (touch ? 'Drag on the left to walk. Drag the round butto
 /** What each key or touch does, for the help page. */
 const help = () => (touch
   ? [['Walk', 'Drag on the left'], ['Aim', 'Drag the round button'], ['Shoot', 'Let go'], ['Do not shoot', 'Back to the middle, then let go'], ['Wall', 'Tap: in front of you'], ['Roof', 'Tap: over yourself'], ['Turret', 'Tap: in front of you']]
-  : [['Walk', `${walkKeys()}, two at once for diagonal`], ['Aim', `Hold the mouse button, or ${keysOf('fire')}, and point`], ['Shoot', 'Let go'], ['Do not shoot', 'Right click while you aim'], ['Wall', `Right click, or ${keysOf('wall')}`], ['Roof', keysOf('roof')], ['Turret', keysOf('turret')], ['Chat', keysOf('chat')], ['Emotes', EMOTES.map((_, i) => firstKey(`emote${i + 1}`)).join(' ')]]);
+  : [['Walk', `${walkKeys()}, two at once for diagonal`], ['Aim', `Hold the mouse button, or ${keysOf('fire')}, and point`], ['Shoot', 'Let go'], ['Do not shoot', 'Right click while you aim'], ['Wall', `Right click, or ${keysOf('wall')}`], ['Roof', keysOf('roof')], ['Turret', keysOf('turret')], ...(inApp ? [['Chat', keysOf('chat')], ['Emotes', EMOTES.map((_, i) => firstKey(`emote${i + 1}`)).join(' ')]] : [])]);
 
 let ws = null;
 let seat = -1;
@@ -66,15 +75,12 @@ function newTrack() {
 }
 newTrack();
 
-/** While we play on a phone on its side, the site gives us the whole page. */
-const wholePage = (on) => page.document.documentElement.classList.toggle('mini-games-playing', on);
-addEventListener('pagehide', () => wholePage(false));
 function show(id) {
-  for (const s of ['front', 'lobby', 'results', 'notice']) $(s).hidden = s !== id;
+  document.body.classList.toggle('alone', id === 'game' && !!tale()); // nobody to chat with in the story
+  for (const s of ['front', 'story', 'scene', 'lobby', 'results', 'notice']) $(s).hidden = s !== id;
   $('game').hidden = id !== 'game';
   $('touch').hidden = !touch || id !== 'game';
   $('cabinet').hidden = id !== 'game';
-  wholePage(id === 'game');
   const spot = $(id).querySelector('.chatSpot'); // there is one chat, and it goes along
   if (spot && $('chat').parentElement !== spot) {
     const writing = id !== 'game' && document.activeElement === $('text');
@@ -105,8 +111,7 @@ function quit() {
   hurryMusic(false);
   page.history.replaceState(page.history.state, '', page.location.pathname);
 }
-function leave() { quit(); show('front'); setTimeout(askGear, 400); } // whoever was out already is paid when they leave
-$('toGames').onclick = () => location.replace('./index.html');
+function leave() { quit(); show('front'); if (inApp) setTimeout(askGear, 400); } // whoever was out already is paid when they leave
 $('back').onclick = leave;
 $('quit').onclick = leave;
 document.querySelectorAll('.leave').forEach((b) => { b.onclick = leave; });
@@ -114,8 +119,12 @@ document.querySelectorAll('.leave').forEach((b) => { b.onclick = leave; });
 /** The game alone on the whole screen. The browser's own Esc leaves it again. */
 function toggleFull() {
   if (document.fullscreenElement) document.exitFullscreen();
-  else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => tell('This browser does not allow full screen'));
+  else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(sideways, () => tell('This browser does not allow full screen'));
 }
+/** Phones let a page choose how it is held only in full screen, and an iPhone never does. */
+const sideways = () => { if (touch) screen.orientation?.lock?.('landscape').catch(() => {}); };
+$('turnIt').hidden = !document.fullscreenEnabled || !screen.orientation?.lock;
+$('turnIt').onclick = () => { if (document.fullscreenElement) sideways(); else toggleFull(); };
 document.querySelectorAll('.full').forEach((b) => { b.hidden = !document.fullscreenEnabled; b.onclick = () => { b.blur(); toggleFull(); }; });
 addEventListener('fullscreenchange', () => {
   const on = !!document.fullscreenElement;
@@ -126,7 +135,7 @@ addEventListener('fullscreenchange', () => {
 
 const send = (msg) => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg)); };
 const codeInLink = () => (page.location.hash.startsWith('#arcade-') ? page.location.hash.slice(8) : '');
-const myName = () => store(localStorage, 'arcade:name') ?? store(localStorage, 'kart:name') ?? '';
+const myName = () => store(localStorage, 'arcade:name') ?? '';
 
 /** Into another room: { t: 'arcade' } makes one, 'arcadeJoin' takes one by its code and 'arcadeQueue' finds one. */
 function enter(first) {
@@ -147,7 +156,7 @@ async function connect(first) {
   ws = socket;
   let refused = false;
   setTimeout(() => { if (ws === socket && !lobby && !refused) notice('Connecting…'); }, 600);
-  socket.onopen = () => socket.send(JSON.stringify({ name: myName(), key: playerKey(), ...first }));
+  socket.onopen = () => socket.send(JSON.stringify({ name: myName(), key: inApp ? playerKey() : undefined, ...first }));
   socket.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (msg.t === 'arcadeState') onState(msg);
@@ -192,9 +201,18 @@ $('queues').append(...Object.entries(MODES).map(([mode, { name, about }]) => {
 }));
 $('create').onclick = () => enter({ t: 'arcade', open: true });
 
+document.body.classList.toggle('demo', !inApp);
+if (!inApp) {
+  $('demo').hidden = document.querySelector('.more').hidden = false;
+  $('playDemo').onclick = () => enter({ t: 'arcade', demo: true });
+  document.querySelectorAll('.stores').forEach((box) => box.append(...storeButtons()));
+  $('fullGame').append(...['Online matches and rooms with friends', `${Object.keys(MODES).length} kinds of game: ${Object.values(MODES).map((m) => m.name).join(', ')}`, `${Object.keys(MAPS).length} maps, ${Object.keys(GUNS).length} weapons and ${Object.keys(AMMO).length} kinds of ammo`].map((textContent) => el('li', { textContent })));
+  document.querySelector('.more span').textContent = `The phone game has ${Object.keys(MAPS).length} maps, ${Object.keys(GUNS).length} weapons, teams and your friends in it.`;
+}
+
 const LIVE_MS = 4000;
 let liveTimer = null;
-const wantsLive = () => !$('front').hidden || (!$('lobby').hidden && !!lobby?.queue);
+const wantsLive = () => inApp && !$('front').hidden || (!$('lobby').hidden && !!lobby?.queue);
 /** Asks how busy it is, now and then, but only while that shows. */
 async function askLive() {
   clearTimeout(liveTimer);
@@ -251,7 +269,8 @@ function radios(box, group, entries, picture, onPick) {
     return el('label', { title: about }, input, picture(key), el('span', {}, el('b', { textContent: name }), tag ? el('i', { textContent: tag }) : ''));
   }));
 }
-radios($('maps'), 'map', MAPS, (map) => {
+/** What a map looks like from above. */
+function picture(map) {
   const c = el('canvas', { width: 300, height: 300 });
   c.setAttribute('aria-hidden', 'true');
   let n = 7;
@@ -261,13 +280,15 @@ radios($('maps'), 'map', MAPS, (map) => {
   ctx.scale(300 / size, 300 / size);
   drawBoard(ctx, { map, size, grid: createGrid(map, dice) }, 300 / size);
   return c;
-}, (map) => send({ t: 'map', map }));
+}
+radios($('maps'), 'map', MAPS, picture, (map) => send({ t: 'map', map }));
+const chapters = inApp ? createChapters({ show, enter, quit, picture }) : null;
 $('anyMap').onchange = () => send({ t: 'map', map: 'random' });
 const nameBox = el('input', { id: 'name', maxLength: 14, autocomplete: 'off', spellcheck: false, title: 'Change your name' });
 nameBox.setAttribute('aria-label', 'Your name');
 const cost = (what) => `${BUILDS[what].cost} ${BUILDS[what].cost === 1 ? 'brick' : 'bricks'}`;
 const BUILD_HELP = { wall: { name: `Wall, ${cost('wall')}`, about: `Takes ${BUILDS.wall.hits} hits. Your team walks through` }, roof: { name: `Roof, ${cost('roof')}`, about: 'Stops one shot from above. Also fits on your tower' }, turret: { name: `Turret, ${cost('turret')}`, about: `Shoots at rivals by itself. Takes ${BUILDS.turret.hits} hits, one for each player` } };
-$('guide').append(...Object.entries({ ...GUNS, ...AMMO, ...BUILD_HELP }).map(([key, { name, about }]) => el('li', {}, icon(key), el('span', {}, el('b', { textContent: name }), `${about}.`))));
+$('guide').append(...Object.entries({ ...(inApp ? { ...GUNS, ...AMMO } : { [STARTER]: GUNS[STARTER] }), ...BUILD_HELP }).map(([key, { name, about }]) => el('li', {}, icon(key), el('span', {}, el('b', { textContent: name }), `${about}.`))));
 document.querySelectorAll('.crew').forEach((crew) => crew.append(...[1, 0, 2].map((i) => avatar(i, 128))));
 $('modes').append(...Object.entries(MODES).map(([mode, { name, about }]) => el('label', { title: about }, el('input', { type: 'radio', name: 'mode', value: mode, onchange: () => send({ t: 'mode', mode }) }), el('span', { textContent: name.split(' ')[0] }))));
 $('swap').onclick = () => send({ t: 'team' });
@@ -357,6 +378,10 @@ function onLobby(msg) {
     return;
   }
 
+  if (msg.story) {
+    if (before?.phase === 'play' && msg.result) { newTrack(); chapters?.end(msg.result); }
+    return;
+  }
   const fits = mapsFor(msg.mode);
   $('maps').classList.toggle('few', fits.length < 3);
   for (const label of $('maps').querySelectorAll('label')) label.hidden = !fits.includes(label.querySelector('input').value);
@@ -396,6 +421,7 @@ function onLobby(msg) {
   });
 
   if (before?.phase === 'play' && msg.result) {
+    $('results').classList.remove('tale');
     newTrack();
     hurryMusic(false);
     const { winner, order, team = -1, teams } = msg.result;
@@ -764,7 +790,7 @@ addEventListener('keydown', (e) => {
   const action = actionOf(e.code);
   if (e.ctrlKey && !e.code.startsWith('Control')) return; // a shortcut of the browser
   const extra = !e.repeat;
-  if (action === 'chat' && extra && !e.target.closest?.('button, summary, a')) {
+  if (action === 'chat' && inApp && extra && !e.target.closest?.('button, summary, a')) {
     if ($('game').hidden) $('text').focus(); else openChat(true);
     e.preventDefault();
     return;
@@ -882,6 +908,7 @@ let tips = null; // for this game; null until its map is known
 /** Tips are for the first few times only. */
 function tipsFor(map) {
   const first = (key) => { const n = Number(store(localStorage, `arcade:told:${key}`)) || 0; store(localStorage, `arcade:told:${key}`, String(n + 1)); return n < 3; };
+  if (tale()) return [tale().goal, first('keys') && shortHelp()].filter(Boolean).join('\n');
   return [isSiege(map) ? 'Destroy the tower of the other team!' : isCrown(map) ? 'Stand on the red carpet to wear the crown!' : '', MAPS[map].tip && first(map) && MAPS[map].tip, first('keys') && shortHelp()].filter(Boolean).join('\n');
 }
 let lastCount = null;
@@ -891,8 +918,9 @@ function updateText() {
   const me = game.players[seat];
   const siege = isSiege(game.map);
   const crown = isCrown(game.map);
-  const hurryAt = siege ? SIEGE.rush : crown ? CROWN.open : TIDE.start;
-  const total = siege ? SIEGE.time : crown ? CROWN.time : TIDE.start + tideOf(0, game.size).last * TIDE.every + TIDE.end;
+  const { until } = tale() ?? {};
+  const hurryAt = until ? until : siege ? SIEGE.rush : crown ? CROWN.open : TIDE.start;
+  const total = until ? until : siege ? SIEGE.time : crown ? CROWN.time : TIDE.start + tideOf(0, game.size).last * TIDE.every + TIDE.end;
   const target = t < hurryAt ? hurryAt : total;
   const left = Math.max(0, Math.ceil(target - Math.max(0, t)));
   set('clock', `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
@@ -900,7 +928,7 @@ function updateText() {
   if (left <= 5 && left > 0 && t > 1 && lastLeft !== left) play('tick');
   lastLeft = left;
   hurryMusic((crown ? Math.max(...game.crown.points) * DT > CROWN.points - 10 || left < 20 : t > hurryAt) && game.over === null);
-  set('phase', t >= hurryAt ? 'Ends in' : siege ? 'Rush in' : crown ? 'Crown in' : 'Tide in');
+  set('phase', until ? 'Stay in' : t >= hurryAt ? 'Ends in' : siege ? 'Rush in' : crown ? 'Crown in' : 'Tide in');
   $('towers').hidden = !siege;
   if (siege) {
     when('towers', `${game.cores.map((core) => core.hearts)}/${me ? teamOf(seat) : ''}`, (box) => box.replaceChildren(...game.cores.map((core, team) => {
@@ -916,9 +944,9 @@ function updateText() {
   when('fighters', game.players.map((p, i) => p && `${p.alive}${score(p, i)}${p.hearts}${nameOf(i)}${faces[i]}`).join(), (list) => {
     list.replaceChildren(...game.players.flatMap((p, i) => {
       if (!p) return [];
-      const li = el('li', { className: `${i === seat ? 'me' : ''} ${p.alive ? '' : 'out'}` }, avatar(i), el('div', {}, el('span', { textContent: nameOf(i) }), el('small', { title: `${p.hearts} of ${HEARTS} hearts` })), el('b', { textContent: faces[i] || score(p, i), title: crown ? `${pointsOf(game, i)} of ${CROWN.points} seconds with the crown` : '' }));
+      const li = el('li', { className: `${i === seat ? 'me' : ''} ${p.alive ? '' : 'out'}` }, avatar(i), el('div', {}, el('span', { textContent: nameOf(i) }), el('small', { title: `${p.hearts} of ${p.most} hearts` })), el('b', { textContent: faces[i] || score(p, i), title: crown ? `${pointsOf(game, i)} of ${CROWN.points} seconds with the crown` : '' }));
       li.style.setProperty('--color', paint(i));
-      li.style.setProperty('--hp', `${(100 * p.hearts) / HEARTS}%`);
+      li.style.setProperty('--hp', `${(100 * p.hearts) / p.most}%`);
       return [li];
     }));
   });
@@ -952,7 +980,8 @@ function updateText() {
   } else if (t < 0.9) {
     big('GO!');
     if (lastCount !== 0) play('go');
-  } else if (game.over !== null) {
+  } else if (game.over !== null && tale()) big(wonLevel(game, seat, tale()) ? 'Done!' : 'Out of luck', true);
+  else if (game.over !== null) {
     const lead = siege ? siegeLead(game) : -1;
     const sides = siege ? (lead < 0 ? [] : [lead]) : crown ? ranking(game).filter((o) => o.place === 1).map((o) => o.seat) : [...sidesLeft(game)];
     const winner = () => (game.teams ? (me && teamOf(seat) === sides[0] ? 'Your team wins!' : `${TEAMS[sides[0]].name} wins`) : sides[0] === seat ? 'You win!' : `${nameOf(sides[0])} wins`);
@@ -960,7 +989,7 @@ function updateText() {
   } else if (comesBack(game.map) && me && !me.alive) big(`Back in ${Math.max(1, Math.ceil(me.back * DT))}`, true);
   else if (me && !me.alive && performance.now() - (outSince[seat] ?? 0) > 2500 && !game.players.some((p, i) => p?.alive && !lobby.players[i]?.bot)) {
     big('Fast forward ▸▸', true);
-  } else if (t > hurryAt && t < hurryAt + 2.5) big(siege ? 'Rush! Towers lose double' : crown ? 'The crown is here!' : 'The tide is coming in!', true);
+  } else if (!until && t > hurryAt && t < hurryAt + 2.5) big(siege ? 'Rush! Towers lose double' : crown ? 'The crown is here!' : 'The tide is coming in!', true);
   else if (me && !me.alive && performance.now() - (outSince[seat] ?? 0) < 2500) big('You are out', true);
   else big('');
   lastCount = t < 0 ? count : 0;
@@ -1067,7 +1096,9 @@ function frame(now) {
     emotes: recent(emotes, EMOTE_SECONDS),
     talks: options.speech ? recent(talks, TALK_SECONDS) : [],
     point: seconds(game) < 1.5,
-    names: players.map((p, i) => (p && options.names && i !== seat && !lobby.players[i]?.bot ? nameOf(i) : '')), // bots and yourself need none
+    hats: tale()?.roles.map((r) => r.hat) ?? [],
+    boss: tale()?.boss ? CAST[tale().boss].seat : -1,
+    names: players.map((p, i) => (p && options.names && i !== seat && (!lobby.players[i]?.bot || tale()) ? nameOf(i) : '')), // bots and yourself need none
     gone: players.map((p, i) => (p?.alive ? 0 : Math.min(1, (now - (outSince[i] ?? -1e9)) / 900))),
   }, px);
   ctx.restore();
@@ -1077,8 +1108,10 @@ useOptions();
 showGear();
 if (page !== window) {
   requestAnimationFrame(frame);
-  askGear();
+  if (inApp) askGear();
   const code = codeInLink();
-  if (code) connect({ t: 'arcadeJoin', code, token: store(sessionStorage, `arcade:${code}`) });
+  const token = store(sessionStorage, `arcade:${code}`);
+  if (code && (inApp || token)) connect({ t: 'arcadeJoin', code, token });
+  else if (code) notice('This invitation is for the full game on phones. It is coming to the App Store and Google Play in 2027.');
   else show('front');
 }

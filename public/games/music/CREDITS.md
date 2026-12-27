@@ -1,4 +1,4 @@
-# Music in Insane Arcade
+# Music in Puddle Kings
 
 All tracks come from OpenGameArt.org and are CC0 (public domain): free to use, no credit required.
 Checked on each track's own page on 26 December 2026. The files are unchanged except for their names.

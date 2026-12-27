@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto';
 import postgres from 'postgres';
 import { buy, equip, isAmmo, isGun, newProfile, AMMO_SLOTS, STARTER } from '../public/games/shared/arcade-gear.js';
+import { STORY } from '../public/games/shared/arcade-story.js';
 
 const KEEP_MS = 10 * 60_000; // how long a profile nobody uses stays in memory
 const MAX_KEPT = 5000;
 const KEY = /^[\w-]{16,64}$/;
 
 /**
- * Gold, experience and gear of every Insane Arcade player. A player is a random key kept in their browser;
+ * Gold, experience and gear of every Puddle Kings player. A player is a random key kept in their browser;
  * only a fingerprint of it is stored. Everyone who uses the same key shares one profile object.
  */
 export class Profiles {
@@ -29,8 +30,8 @@ export class Profiles {
   }
 
   save(profile) {
-    const { id, xp, gold, owned, gun, ammo } = profile;
-    this.store.save({ id, xp, gold, owned: [...owned], gun, ammo: [...ammo] });
+    const { id, xp, gold, owned, gun, ammo, story } = profile;
+    this.store.save({ id, xp, gold, owned: [...owned], gun, ammo: [...ammo], story: { ...story } });
   }
 
   /** Buys or takes something. Returns why not, or ''. */
@@ -57,14 +58,15 @@ export class Profiles {
 }
 
 /** What the browser may know about its own player. */
-export const showProfile = ({ xp, gold, owned, gun, ammo }) => ({ xp, gold, owned, gun, ammo });
+export const showProfile = ({ xp, gold, owned, gun, ammo, story }) => ({ xp, gold, owned, gun, ammo, story });
 
-/** Leaves out gear that does not exist any more. */
+/** Leaves out gear and levels that do not exist any more. */
 function clean(saved) {
   const p = { ...newProfile(), ...saved };
   p.owned = [...new Set([STARTER, ...p.owned])].filter((id) => isGun(id) || isAmmo(id));
   if (!isGun(p.gun) || !p.owned.includes(p.gun)) p.gun = STARTER;
   p.ammo = p.ammo.filter((id) => isAmmo(id) && p.owned.includes(id)).slice(0, AMMO_SLOTS);
+  p.story = Object.fromEntries(STORY.flatMap(({ id }) => (p.story[id] >= 1 ? [[id, Math.min(3, Math.floor(p.story[id]))]] : [])));
   return p;
 }
 
@@ -95,7 +97,8 @@ const TABLE = `
     ammo text[] not null,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now()
-  )`;
+  );
+  alter table arcade_players add column if not exists story jsonb not null default '{}' -- stars by level`;
 
 /** Makes its own table the first time it is used. */
 class DatabaseStore {
@@ -117,7 +120,7 @@ class DatabaseStore {
   async load(id) {
     if (this.waiting.has(id)) return this.waiting.get(id);
     await this.ready();
-    const [row] = await this.sql`select xp, gold, owned, gun, ammo from arcade_players where id = ${id}`;
+    const [row] = await this.sql`select xp, gold, owned, gun, ammo, story from arcade_players where id = ${id}`;
     return row ? { ...row } : null;
   }
 
@@ -137,10 +140,10 @@ class DatabaseStore {
   async saveAll() {
     await this.ready();
     for (const row of this.waiting.values()) { // what is saved while it runs comes last, so it is seen too
-      const { id, xp, gold, owned, gun, ammo } = row;
+      const { id, xp, gold, owned, gun, ammo, story } = row;
       await this.sql`
-        insert into arcade_players (id, xp, gold, owned, gun, ammo) values (${id}, ${xp}, ${gold}, ${owned}, ${gun}, ${ammo})
-        on conflict (id) do update set xp = excluded.xp, gold = excluded.gold, owned = excluded.owned, gun = excluded.gun, ammo = excluded.ammo, updated_at = now()`;
+        insert into arcade_players (id, xp, gold, owned, gun, ammo, story) values (${id}, ${xp}, ${gold}, ${owned}, ${gun}, ${ammo}, ${this.sql.json(story)})
+        on conflict (id) do update set xp = excluded.xp, gold = excluded.gold, owned = excluded.owned, gun = excluded.gun, ammo = excluded.ammo, story = excluded.story, updated_at = now()`;
       if (this.waiting.get(id) === row) this.waiting.delete(id);
     }
   }

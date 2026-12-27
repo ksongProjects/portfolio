@@ -1,9 +1,9 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { botKit, createArcadeBot } from '../public/games/shared/arcade-bot.js';
-import { DT, EMOTES, LEVELS, MODES, SEATS, TEAMS, comesBack, createWorld, mapsFor, pack, packBoard, ranking, seatsOf, seconds, step, teamOf } from '../public/games/shared/arcade.js';
-import { WORTH, levelOf, newProfile, rewardOf } from '../public/games/shared/arcade-gear.js';
+import { DT, EMOTES, LEVELS, MODES, SEATS, TEAMS, comesBack, createWorld, mapsFor, modeOf, pack, packBoard, ranking, seatsOf, seconds, step, teamOf } from '../public/games/shared/arcade.js';
+import { STARTER, WORTH, levelOf, newProfile, rewardOf } from '../public/games/shared/arcade-gear.js';
+import { PER_STAR, STORY, isOpen, rolesOf, starsOf } from '../public/games/shared/arcade-story.js';
 import { showProfile } from './arcade-profiles.js';
-import { cleanName } from './kart-room.js';
 
 const EMPTY_MS = 30_000; // how long a room waits for someone to come back
 const MAX_QUEUE = 4; // moves waiting beyond what a player may use; more means they run ahead, so skip some
@@ -24,18 +24,25 @@ export const QUEUE_MS = 20_000; // the first in a queue waits this long; then bo
 const QUEUE_JOIN_MS = 6000; // whoever comes last still gets this long to look around
 const QUEUE_FULL_MS = 3000;
 const SLOT = [null, ...Object.keys(LEVELS), 'random']; // what the host gets with each click on a seat without a person, round and round
+/** What the website lets people try: one map, three easy bots, the first weapon, and nobody else. */
+const DEMO = { mode: 'solo', map: mapsFor('solo')[0], bots: 'easy' };
 const BOT_NAMES = ['Biscuit', 'Bubbles', 'Drizzle', 'Fizz', 'Mochi', 'Noodle', 'Otter', 'Pebble', 'Pickle', 'Pogo', 'Puddle', 'Ripple', 'Splash', 'Squirt', 'Turnip', 'Waffle'];
 
 /**
  * Up to four players on one map, or six in teams. A bot plays for everyone who drops out during a game.
  * A room has a host. A queue has none: it starts by itself, once, and `open` puts a room on the list for everyone.
+ * A `demo` is for one person, starts at once and can only be played again.
+ * A `story` room is for one person and one level, and ends with it.
  */
 export class ArcadeRoom {
-  constructor({ code, send, profiles = null, mode = 'solo', queue = false, open = false, queueMs = QUEUE_MS }) {
+  constructor({ code, send, profiles = null, mode = 'solo', queue = false, open = false, demo = false, story = '', queueMs = QUEUE_MS }) {
     Object.assign(this, {
-      code, send, profiles, mode, queue, open, queueMs, startsAt: null, done: false, phase: 'lobby', map: queue ? 'random' : mapsFor(mode)[0], bots: Array(SEATS).fill(null), crew: newCrew(), world: null, result: null, chat: [], joins: 0, sends: 0, version: 0, peopleOut: 0, emptyAt: Date.now(),
+      code, send, profiles: demo ? null : profiles, mode: demo ? DEMO.mode : mode, queue, open, demo, queueMs, startsAt: null, done: false, phase: 'lobby', map: demo ? DEMO.map : queue ? 'random' : mapsFor(mode)[0], bots: Array(SEATS).fill(null), crew: newCrew(), world: null, result: null, chat: [], joins: 0, sends: 0, version: 0, peopleOut: 0, emptyAt: Date.now(),
     });
     this.seats = Array.from({ length: SEATS }, newSeat);
+    this.level = STORY.find((l) => l.id === story) ?? null;
+    this.roles = this.level ? rolesOf(this.level) : [];
+    if (this.level) Object.assign(this, { map: this.level.map, mode: modeOf(this.level.map) });
   }
 
   /** Whoever has been here longest. */
@@ -61,7 +68,7 @@ export class ArcadeRoom {
   join(ws, { token, name, key }) {
     let seat = token ? this.seats.findIndex((s) => s.token === token) : -1;
     const back = seat >= 0;
-    if (this.done && !back) return false;
+    if ((this.done || ((this.demo || this.level) && this.joins)) && !back) return false;
     // An empty seat first. During a game, a bot's: then the newcomer plays on for it.
     if (!back) seat = this.findSeat((s, i) => !s.token && (this.world ? this.bots[i] && this.world.players[i]?.alive : !this.bots[i]));
     if (seat < 0) seat = this.findSeat((s) => !s.token);
@@ -73,7 +80,7 @@ export class ArcadeRoom {
     this.joins += 1;
     Object.assign(s, { ws, joined: this.joins, name: cleanName(name) || `Player ${seat + 1}`, queue: [], ack: 0, silent: 0 });
     if (!back) s.from = this.world ? Math.max(0, this.world.tick) : 0;
-    this.recognise(s, key);
+    if (!this.level) this.recognise(s, key);
     this.bots[seat] = null;
     ws.party = this;
     ws.seat = seat;
@@ -87,7 +94,9 @@ export class ArcadeRoom {
     this.send(ws, { t: 'arcadeChat', lines: this.chat, all: true });
     if (this.world) this.send(ws, this.gridMessage());
     if (!back) this.say({ text: `${s.name} joined` });
-    this.tellAll();
+    if (this.level && !back) this.openLevel(s, key);
+    else if (this.demo && !back) this.startDemo();
+    else this.tellAll();
     return true;
   }
 
@@ -98,6 +107,25 @@ export class ArcadeRoom {
       s.profile = profile;
       if (this.phase === 'lobby') this.tellAll();
     }, (error) => console.error('Arcade players:', error.message));
+  }
+
+  /** Starts the level, if this player has got that far. */
+  async openLevel(s, key) {
+    let profile = null;
+    try { profile = await this.profiles?.get(key); } catch (error) {
+      console.error('Arcade players:', error.message);
+      this.refuse(s, 'Your story could not be loaded. Try again in a moment.');
+      return;
+    }
+    if (!s.ws || this.world || this.done) return;
+    if (!isOpen(profile?.story ?? {}, this.level.id)) { this.refuse(s, 'Win the level before this one first.'); return; }
+    s.profile = profile ?? null;
+    this.start();
+  }
+
+  refuse(s, message) {
+    this.done = true;
+    if (s.ws) this.send(s.ws, { t: 'error', message });
   }
 
   leave(ws) {
@@ -116,6 +144,10 @@ export class ArcadeRoom {
   onMessage(ws, msg) {
     const s = this.seats[ws.seat];
     if (s.ws !== ws) return;
+    if ((this.demo || this.level) && msg.t !== 'act') {
+      if (this.demo && msg.t === 'start' && this.phase === 'lobby') this.startDemo();
+      return;
+    }
     const leads = !this.queue && ws.seat === this.host && this.phase === 'lobby';
     if (msg.t === 'act') {
       const input = readAct(msg);
@@ -178,6 +210,11 @@ export class ArcadeRoom {
     this.tellAll();
   }
 
+  startDemo() {
+    this.seats.forEach((s, i) => { this.bots[i] = s.ws || i >= this.size ? null : DEMO.bots; });
+    this.start();
+  }
+
   startQueue() {
     this.seats.forEach((s, i) => { this.bots[i] = s.ws || i >= this.size ? null : 'random'; });
     this.start();
@@ -227,6 +264,8 @@ export class ArcadeRoom {
   entries() { return this.seats.map((s, i) => (s.ws ? 'person' : this.bots[i] ? 'bot' : null)); }
 
   start() {
+    const { level } = this;
+    if (level) this.bots = this.bots.map((_, i) => this.roles[i]?.level ?? null);
     const maps = mapsFor(this.mode).filter((m) => m !== this.lastMap); // a surprise is never the same map twice in a row
     this.seats.forEach((s, i) => {
       const [low, high] = LEVELS[s.ws ? 'normal' : this.bots[i]]?.skill ?? [0, 1]; // a person's bot only plays if they leave
@@ -234,8 +273,10 @@ export class ArcadeRoom {
     });
     this.world = createWorld({
       teams: this.teams,
+      gang: level?.gang,
+      until: level?.until,
       map: this.map === 'random' ? maps[randomInt(maps.length)] : this.map,
-      kits: this.entries().map((who, i) => who && (who === 'person' ? this.seats[i].profile ?? newProfile() : botKit(this.seats[i].skill))),
+      kits: this.entries().map((who, i) => who && (who === 'person' ? level?.lend ?? this.seats[i].profile ?? newProfile() : level ? { gun: STARTER, ammo: [], ...this.roles[i] } : botKit(this.seats[i].skill))),
     });
     Object.assign(this, { phase: 'play', lastMap: this.world.map, startsAt: null, result: null, version: 0, peopleOut: 0 });
     this.levels = this.bots.map((level, i) => (this.seats[i].ws ? 'person' : level)); // who began this game
@@ -247,7 +288,7 @@ export class ArcadeRoom {
   placeNow() { return this.teams ? 2 : this.world.players.filter((p) => p?.alive).length + 1; }
 
   /** Gold and experience for this game, once. */
-  pay(seat, place, draw = false) {
+  pay(seat, place, draw = false, extra = { gold: 0, xp: 0 }) {
     const { world, teams } = this;
     const s = this.seats[seat];
     if (!s.profile || s.paid) return;
@@ -260,6 +301,7 @@ export class ArcadeRoom {
     const reward = rewardOf({
       place, draw, teams, rivals, kos: world.players[seat].kos, most: teams ? SEATS / 2 : this.size - 1, chests: teams ? world.chests[teamOf(seat)] : 0, seconds: seconds(world), share: end > 0 ? 1 - s.from / end : 0,
     });
+    for (const key of ['gold', 'xp']) reward[key] += extra[key];
     const before = levelOf(s.profile.xp);
     this.profiles.pay(s.profile, reward);
     if (s.ws) this.send(s.ws, { t: 'arcadePay', ...reward, level: levelOf(s.profile.xp), before, profile: showProfile(s.profile) });
@@ -267,6 +309,7 @@ export class ArcadeRoom {
 
   finish() {
     const order = ranking(this.world);
+    if (this.level) { this.endLevel(order); return; }
     const draw = this.teams && order.every((o) => o.place === 1);
     for (const o of order) if (this.seats[o.seat].ws) this.pay(o.seat, o.place, draw);
     const best = order.filter((o) => o.place === 1);
@@ -282,13 +325,28 @@ export class ArcadeRoom {
     this.tellAll();
   }
 
-  nameOf(seat) { return this.seats[seat].ws ? this.seats[seat].name : this.crew[seat]; }
+  /** Stars, and gold for those that are new. */
+  endLevel(order) {
+    const { level, world } = this;
+    const [s] = this.seats;
+    const done = starsOf(world, 0, level);
+    const stars = done.filter(Boolean).length;
+    const old = s.profile?.story[level.id] ?? 0;
+    const fresh = Math.max(0, stars - old);
+    if (fresh && s.profile) s.profile.story[level.id] = stars;
+    this.pay(0, order.find((o) => o.seat === 0).place, false, { gold: fresh * PER_STAR.gold, xp: fresh * PER_STAR.xp });
+    this.result = { story: level.id, done, fresh };
+    Object.assign(this, { phase: 'lobby', world: null, done: true });
+    this.tellAll();
+  }
+
+  nameOf(seat) { return this.seats[seat].ws ? this.seats[seat].name : this.roles[seat]?.name ?? this.crew[seat]; }
 
   tellAll() {
     const playing = this.world ? this.world.players.map((p) => !!p) : this.entries().map((e) => !!e);
     this.toAll({
       t: 'arcadeLobby', phase: this.phase, host: this.host, map: this.map, result: this.result,
-      mode: this.mode, queue: this.queue, open: this.open, left: this.startsAt === null ? null : Math.max(0, this.startsAt - Date.now()),
+      mode: this.mode, queue: this.queue, open: this.open, story: this.level?.id, left: this.startsAt === null ? null : Math.max(0, this.startsAt - Date.now()),
       players: this.seats.map((s, i) => (s.ws || playing[i] ? { name: this.nameOf(i), bot: !s.ws, level: s.ws ? '' : this.bots[i] ?? '', gun: s.ws ? s.profile?.gun ?? 'pistol' : '', rank: s.ws ? levelOf(s.profile?.xp ?? 0) : 0, ready: s.ready, wins: s.ws ? s.wins : 0 } : null)),
     });
   }
@@ -318,7 +376,7 @@ export class ArcadeRoom {
 
   /** Returns false when the room can be thrown away. */
   tick(now) {
-    if (this.emptyAt !== null) return now - this.emptyAt < EMPTY_MS;
+    if (this.emptyAt !== null) return !(this.level && this.done) && now - this.emptyAt < EMPTY_MS;
     if (this.startsAt !== null && now >= this.startsAt) this.startQueue();
     if (!this.world) return true;
     const { world } = this;
@@ -333,6 +391,7 @@ export class ArcadeRoom {
     this.sends += 1;
     if (this.sends % 2 === 0) this.toAll({ t: 'arcadeState', ...pack(world), acks: this.seats.map((s) => s.ack) }, true); // 30 a second
 
+    if (this.level && world.over === null && !world.players[0].alive && !comesBack(world.map)) world.over = world.tick; // nothing left to win
     const people = this.seats.some((s, i) => s.ws && world.players[i] && (world.players[i].alive || comesBack(world.map))); // there nobody is out for good
     this.peopleOut = people ? 0 : this.peopleOut + 1;
     if ((world.over !== null && world.tick - world.over >= AFTER_END) || this.peopleOut >= AFTER_PEOPLE) this.finish();
@@ -346,6 +405,9 @@ function newCrew() {
   const names = [...BOT_NAMES];
   return Array.from({ length: SEATS }, () => names.splice(randomInt(names.length), 1)[0]);
 }
+
+/** Letters, digits and simple marks only, at most 14. */
+export const cleanName = (name) => (typeof name === 'string' ? name.replace(/[^\p{L}\p{N} _.!-]/gu, '').trim().slice(0, 14).trim() : '');
 
 /** One line of plain text, at most 140 characters. The page shows it as text, never as HTML. */
 export const cleanChat = (text) => (typeof text === 'string' ? [...text.replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, ' ').trim()].slice(0, 140).join('') : '');

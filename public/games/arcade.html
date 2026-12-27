@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Insane Arcade</title>
+<title>Puddle Kings</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./arcade.css">
@@ -52,13 +52,33 @@
   <div id="aimPad" role="button" aria-label="Drag to aim, let go to shoot"><i><canvas width="96" height="96"></canvas></i></div>
 </div>
 
+<section id="turn" role="alert">
+  <i aria-hidden="true"></i>
+  <h2>Turn your phone sideways</h2>
+  <p>Puddle Kings is played in landscape. If nothing happens, switch off the rotation lock of your phone.</p>
+  <button id="turnIt" class="main" hidden>Turn it for me</button>
+</section>
+
 <section id="front" class="panel menu" hidden>
   <header>
     <div class="crew" aria-hidden="true"></div>
-    <h1>Insane Arcade</h1>
-    <nav><button class="openHowto">How to play</button><button class="openSettings">Settings</button><button class="full icon" aria-label="Full screen" title="Full screen">⛶</button><button id="toGames">All games</button></nav>
+    <h1>Puddle Kings</h1>
+    <nav><button class="openHowto">How to play</button><button class="openSettings">Settings</button><button class="full icon" aria-label="Full screen" title="Full screen">⛶</button></nav>
   </header>
+  <div id="demo" hidden>
+    <div>
+      <h2>Try the demo</h2>
+      <p>One map, one weapon and three easy bots. No account, no download.</p>
+      <button id="playDemo" class="main">Play the demo</button>
+    </div>
+    <div>
+      <h2>The full game is for phones</h2>
+      <ul id="fullGame"></ul>
+      <div class="stores"></div>
+    </div>
+  </div>
   <div class="gear"></div>
+  <button id="openStory" type="button"></button>
   <p class="live"></p>
   <div class="column">
     <h2>Quick match</h2>
@@ -71,10 +91,30 @@
   </div>
 </section>
 
+<section id="story" class="panel menu" hidden>
+  <header><h1 id="chapterName"></h1><b id="storyStars"></b><nav><button class="openSettings">Settings</button><button class="leave">Back</button></nav></header>
+  <div id="levels" role="group" aria-label="Levels"></div>
+  <div class="column" id="level" aria-live="polite">
+    <h2 id="levelName"></h2>
+    <ol id="levelGoals" class="goals"></ol>
+    <p id="levelNote"></p>
+    <div class="gear"></div>
+    <button id="levelPlay" class="main">Play</button>
+  </div>
+</section>
+
+<section id="scene" class="panel" hidden>
+  <div id="sceneBody">
+    <div id="sceneFace"></div>
+    <div id="sceneBubble" aria-live="polite"><b id="sceneWho"></b><p id="sceneText"></p></div>
+  </div>
+  <div class="row"><button id="sceneBack">Back</button><button id="sceneSkip">Skip</button><button id="sceneNext" class="main"></button></div>
+</section>
+
 <section id="lobby" class="panel menu" hidden>
   <header>
     <div class="crew" aria-hidden="true"></div>
-    <h1>Insane Arcade</h1>
+    <h1>Puddle Kings</h1>
     <nav><button class="openHowto">How to play</button><button class="openSettings">Settings</button><button class="full icon" aria-label="Full screen" title="Full screen">⛶</button><button class="leave">Leave</button></nav>
   </header>
   <div class="column">
@@ -113,11 +153,15 @@
 <section id="results" class="panel" hidden>
   <div id="score">
     <h2 id="resultTitle"></h2>
+    <div id="endStars"></div>
     <ol id="podium"></ol>
     <ol id="resultList"></ol>
     <div id="pay" hidden><p id="payText" aria-live="polite"></p><div class="gear"></div></div>
   </div>
   <div class="chatSpot"></div>
+  <div class="more" hidden><p><b>That was the demo.</b> <span></span></p><div class="stores"></div></div>
+  <div id="ending"><div id="endSays"></div><ol id="endGoals" class="goals"></ol></div>
+  <div class="row tale"><button id="endNext" class="main">Next level</button><button id="endAgain"></button><button id="endLevels">All levels</button></div>
   <div class="row"><button id="rematch" class="main">Play again</button><button class="ready main" hidden></button><button id="again">Back to the room</button><button class="leave">Leave</button></div>
 </section>
 
@@ -131,13 +175,13 @@
   <div id="howtoBody">
     <div>
       <p><b>Solo, 1v1v1v1: be the last one standing.</b> <span id="tideHelp"></span></p>
-      <p><b>Crown Hill.</b> <span id="crownHelp"></span></p>
-      <p><b>Teams: Core Siege.</b> <span id="siegeHelp"></span></p>
+      <p class="fullOnly"><b>Crown Hill.</b> <span id="crownHelp"></span></p>
+      <p class="fullOnly"><b>Teams: Core Siege.</b> <span id="siegeHelp"></span></p>
       <p>Hold the mouse button to aim, let go to shoot. Everyone has <span id="heartCount"></span> hearts. Water takes them, your own too, but never that of your team. The rings on the floor show where shots come down.</p>
       <p><b>Break boxes to find bricks, and build with them.</b> <span id="buildHelp"></span></p>
       <dl id="keys"></dl>
     </div>
-    <div><h3>Weapons, ammo and buildings</h3><ul id="guide"></ul><p>Every game pays gold and experience, winning the most. Spend it in the shop.</p></div>
+    <div><h3>Weapons, ammo and buildings</h3><ul id="guide"></ul><p class="fullOnly">Every game pays gold and experience, winning the most. Spend it in the shop.</p></div>
   </div>
 </dialog>
 
