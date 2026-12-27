@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import WebSocket from 'ws';
-import { createArcadeBot } from '../../public/games/shared/arcade-bot.js';
-import { BLAST, MAPS, SEATS, createWorld, mates, ranking, sidesLeft, step, teamOf } from '../../public/games/shared/arcade.js';
+import { botKit, createArcadeBot } from '../../public/games/shared/arcade-bot.js';
+import { isSiege, BLAST, MAPS, SEATS, createWorld, mates, ranking, sidesLeft, step, teamOf } from '../../public/games/shared/arcade.js';
 import { ArcadeRoom, QUEUE_MS } from '../arcade-room.js';
 import { startServer } from '../server.js';
 import { seeded } from './seeded.js';
 
 // ---------- the rules of a team game ----------
 
-const full = (teams, map = 'town', seed = 3) => createWorld({ map, teams, pockets: Array(SEATS).fill('shield'), random: seeded(seed) });
+const full = (teams, map = 'town', seed = 3) => createWorld({ map, teams, kits: Array.from({ length: SEATS }, () => ({ gun: 'pistol', ammo: [] })), random: seeded(seed) });
 
 test('a team starts together, at the top or at the bottom', () => {
   const tops = new Set();
@@ -29,8 +29,8 @@ test('water from a mate is harmless; your own and that of the other team is not'
     const w = full(teams);
     Object.assign(w, { size: 21, grid: Array(21 * 21).fill('.'), tick: 0 });
     w.players.forEach((p, i) => Object.assign(p, { x: i * 3, y: 20 }));
-    Object.assign(w.players[0], { x: 5, y: 5 });
-    owners.forEach((owner, n) => w.bubbles.push({ id: n, x: 5, y: 6 - 2 * n, owner, range: 2, fuse: 1, fly: 0, fx: 5, fy: 6 - 2 * n }));
+    Object.assign(w.players[0], { x: 5, y: 5, hearts: 1 });
+    owners.forEach((owner, n) => w.shots.push({ id: n, x: 5, y: 6 - 2 * n, owner, splash: 2, left: 1, time: 1, fx: 5, fy: 6, damage: 1, cold: false, hops: 0 }));
     for (let i = 0; i < BLAST + 1; i += 1) step(w, []);
     return [w.players[0].alive, w.players[0].by, w.players.map((p) => p.kos).join('')];
   };
@@ -65,7 +65,7 @@ test('the game ends with the last team, and a team shares its place', () => {
 for (const map of Object.keys(MAPS)) {
   test(`two teams of bots play to the end on ${map}`, () => {
     const random = seeded(11);
-    const w = createWorld({ map, teams: true, pockets: Array(SEATS).fill('dart'), random });
+    const w = createWorld({ map, teams: true, kits: Array.from({ length: SEATS }, () => botKit(0.8, random)), random });
     const bots = w.players.map(() => createArcadeBot(0.8, random));
     while (w.over === null && w.tick < 60 * 260) step(w, bots.map((b, i) => b(w, i)));
     assert.notEqual(w.over, null);
@@ -108,7 +108,8 @@ test('teams in a room: the host picks them, people change sides, and one side al
   assert.deepEqual([bob.seat, r.bots[3], r.nameOf(3), r.nameOf(1)], [1, 'easy', bot, 'Bob']);
   r.onMessage(ann, { t: 'start' });
   assert.equal(r.world.teams, true);
-  r.world.players.forEach((p, i) => { if (teamOf(i)) Object.assign(p, { alive: false, outAt: 1, by: 0 }); });
+  assert.ok(isSiege(r.world.map));
+  r.world.cores[1].hearts = 0;
   r.finish();
   assert.deepEqual([news.arcadeLobby.result.team, news.arcadeLobby.result.winner, r.seats[0].wins, r.seats[1].wins], [0, -1, 1, 1]);
   assert.equal(r.done, false);

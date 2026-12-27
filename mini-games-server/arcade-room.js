@@ -1,6 +1,8 @@
 import { randomBytes, randomInt } from 'node:crypto';
-import { createArcadeBot } from '../public/games/shared/arcade-bot.js';
-import { DT, EMOTES, LEVELS, MAPS, MODES, POCKETS, SEATS, TEAMS, createWorld, pack, ranking, step, teamOf } from '../public/games/shared/arcade.js';
+import { botKit, createArcadeBot } from '../public/games/shared/arcade-bot.js';
+import { DT, EMOTES, LEVELS, MODES, SEATS, TEAMS, createWorld, isSiege, mapsFor, pack, packBoard, ranking, seconds, step, teamOf } from '../public/games/shared/arcade.js';
+import { WORTH, levelOf, newProfile, rewardOf } from '../public/games/shared/arcade-gear.js';
+import { showProfile } from './arcade-profiles.js';
 import { cleanName } from './kart-room.js';
 
 const EMPTY_MS = 30_000; // how long a room waits for someone to come back
@@ -8,7 +10,7 @@ const MAX_QUEUE = 4; // moves waiting beyond what a player may use; more means t
 const CATCH_UP = 3; // moves in one tick after a delay
 const MAX_CREDIT = 15; // a player gets one move per tick and can save up this many
 const SILENT = 30; // ticks without a message before a player is shown standing still
-const STILL = { dir: 0, also: 0, bubble: 0, use: 0 };
+const STILL = { dir: 0, also: 0, aim: null, fire: 0, build: '' };
 const CHAT_LINES = 50; // what a newcomer can read back
 const CHAT_BURST = 5; // lines in CHAT_MS
 const CHAT_MS = 6000;
@@ -19,7 +21,7 @@ const HURRY_AFTER = Math.round(1.5 / DT); // once every person is out, the bots 
 const HURRY = 16;
 const AFTER_PEOPLE = Math.round(12 / DT); // and this is the longest anyone waits for that
 export const QUEUE_MS = 20_000; // the first in a queue waits this long; then bots take the empty places
-const QUEUE_JOIN_MS = 6000; // whoever comes last still gets this long to pick an item
+const QUEUE_JOIN_MS = 6000; // whoever comes last still gets this long to look around
 const QUEUE_FULL_MS = 3000;
 const SLOT = [null, ...Object.keys(LEVELS), 'random']; // what the host gets with each click on a seat without a person, round and round
 const BOT_NAMES = ['Biscuit', 'Bubbles', 'Drizzle', 'Fizz', 'Mochi', 'Noodle', 'Otter', 'Pebble', 'Pickle', 'Pogo', 'Puddle', 'Ripple', 'Splash', 'Squirt', 'Turnip', 'Waffle'];
@@ -29,9 +31,9 @@ const BOT_NAMES = ['Biscuit', 'Bubbles', 'Drizzle', 'Fizz', 'Mochi', 'Noodle', '
  * A room has a host. A queue has none: it starts by itself, once, and `open` puts a room on the list for everyone.
  */
 export class ArcadeRoom {
-  constructor({ code, send, mode = 'solo', queue = false, open = false, queueMs = QUEUE_MS }) {
+  constructor({ code, send, profiles = null, mode = 'solo', queue = false, open = false, queueMs = QUEUE_MS }) {
     Object.assign(this, {
-      code, send, mode, queue, open, queueMs, startsAt: null, done: false, phase: 'lobby', map: queue ? 'random' : 'town', bots: Array(SEATS).fill(null), crew: newCrew(), world: null, result: null, chat: [], joins: 0, sends: 0, version: 0, peopleOut: 0, emptyAt: Date.now(),
+      code, send, profiles, mode, queue, open, queueMs, startsAt: null, done: false, phase: 'lobby', map: queue ? 'random' : 'town', bots: Array(SEATS).fill(null), crew: newCrew(), world: null, result: null, chat: [], joins: 0, sends: 0, version: 0, peopleOut: 0, emptyAt: Date.now(),
     });
     this.seats = Array.from({ length: SEATS }, newSeat);
   }
@@ -54,7 +56,7 @@ export class ArcadeRoom {
     return this.seats.reduce((best, s, i) => (ok(s, i) && (best < 0 || crowd(i) < crowd(best)) ? i : best), -1);
   }
 
-  join(ws, { token, name, pocket }) {
+  join(ws, { token, name, key }) {
     let seat = token ? this.seats.findIndex((s) => s.token === token) : -1;
     const back = seat >= 0;
     if (this.done && !back) return false;
@@ -68,7 +70,8 @@ export class ArcadeRoom {
     const old = s.ws;
     this.joins += 1;
     Object.assign(s, { ws, joined: this.joins, name: cleanName(name) || `Player ${seat + 1}`, queue: [], ack: 0, silent: 0 });
-    if (isPocket(pocket)) s.pocket = pocket;
+    if (!back) s.from = this.world ? Math.max(0, this.world.tick) : 0;
+    this.recognise(s, key);
     this.bots[seat] = null;
     ws.party = this;
     ws.seat = seat;
@@ -86,9 +89,20 @@ export class ArcadeRoom {
     return true;
   }
 
+  /** Finds out what this player owns. Until then, and without a key, they play with the starter gear and earn nothing. */
+  recognise(s, key) {
+    this.profiles?.get(key).then((profile) => {
+      if (!profile || !this.seats.includes(s)) return;
+      s.profile = profile;
+      if (this.phase === 'lobby') this.tellAll();
+    }, (error) => console.error('Arcade players:', error.message));
+  }
+
   leave(ws) {
     const s = this.seats[ws.seat];
     if (s.ws !== ws) return;
+    // Whoever is out may go on to another game and keeps what they have earned.
+    if (this.world?.players[ws.seat]?.alive === false && !isSiege(this.world.map)) this.pay(ws.seat, this.placeNow());
     s.ws = null;
     s.queue = [];
     this.say({ text: `${s.name} left` });
@@ -109,14 +123,15 @@ export class ArcadeRoom {
     } else if (msg.t === 'name') {
       s.name = cleanName(msg.name) || `Player ${ws.seat + 1}`;
       this.tellAll();
-    } else if (msg.t === 'pocket' && isPocket(msg.pocket)) {
-      s.pocket = msg.pocket;
-      this.tellAll();
-    } else if (msg.t === 'map' && leads && (msg.map === 'random' || Object.hasOwn(MAPS, String(msg.map)))) {
+    } else if (msg.t === 'kit' && this.phase === 'lobby') {
+      this.tellAll(); // they took another weapon in the shop
+    } else if (msg.t === 'map' && leads && (msg.map === 'random' || mapsFor(this.teams).includes(msg.map))) {
       this.map = msg.map;
       this.tellAll();
     } else if (msg.t === 'mode' && leads && Object.hasOwn(MODES, String(msg.mode))) {
       this.mode = msg.mode;
+      const maps = mapsFor(this.teams);
+      if (this.map !== 'random' && !maps.includes(this.map)) [this.map] = maps;
       this.tellAll();
     } else if (msg.t === 'open' && leads) {
       this.open = msg.on === true;
@@ -191,24 +206,48 @@ export class ArcadeRoom {
   entries() { return this.seats.map((s, i) => (s.ws ? 'person' : this.bots[i] ? 'bot' : null)); }
 
   start() {
-    const pockets = Object.keys(POCKETS);
-    const maps = Object.keys(MAPS).filter((m) => m !== this.lastMap); // a surprise is never the same map twice in a row
+    const maps = mapsFor(this.teams).filter((m) => m !== this.lastMap); // a surprise is never the same map twice in a row
+    this.seats.forEach((s, i) => {
+      const [low, high] = LEVELS[s.ws ? 'normal' : this.bots[i]]?.skill ?? [0, 1]; // a person's bot only plays if they leave
+      s.skill = low + Math.random() * (high - low);
+    });
     this.world = createWorld({
       teams: this.teams,
       map: this.map === 'random' ? maps[randomInt(maps.length)] : this.map,
-      pockets: this.entries().map((who, i) => who && (who === 'person' ? this.seats[i].pocket : pockets[randomInt(pockets.length)])),
+      kits: this.entries().map((who, i) => who && (who === 'person' ? this.seats[i].profile ?? newProfile() : botKit(this.seats[i].skill))),
     });
     Object.assign(this, { phase: 'play', lastMap: this.world.map, startsAt: null, result: null, version: 0, peopleOut: 0 });
-    this.seats.forEach((s, i) => {
-      const level = s.ws ? 'normal' : this.bots[i]; // a person's bot only plays if they leave
-      const [low, high] = LEVELS[level]?.skill ?? [0, 1];
-      Object.assign(s, { bot: createArcadeBot(low + Math.random() * (high - low)), queue: [], silent: 0, ready: false });
-    });
+    this.levels = this.bots.map((level, i) => (this.seats[i].ws ? 'person' : level)); // who began this game
+    for (const s of this.seats) Object.assign(s, { bot: createArcadeBot(s.skill), queue: [], silent: 0, ready: false, from: 0, paid: false });
     this.tellAll();
+  }
+
+  /** The place of someone who is out, while others play on. */
+  placeNow() { return this.teams ? 2 : this.world.players.filter((p) => p?.alive).length + 1; }
+
+  /** Gold and experience for this game, once. */
+  pay(seat, place, draw = false) {
+    const { world, teams } = this;
+    const s = this.seats[seat];
+    if (!s.profile || s.paid) return;
+    s.paid = true;
+    const rivals = world.players.reduce((sum, p, i) => {
+      const own = i === seat || (teams && teamOf(i) === teamOf(seat)) || this.seats[i].profile === s.profile; // playing against yourself pays nothing
+      return sum + (p && !own ? WORTH[this.levels[i]] ?? 0 : 0);
+    }, 0);
+    const end = (isSiege(world.map) ? null : world.players[seat].outAt) ?? world.tick; // in Core Siege you come back
+    const reward = rewardOf({
+      place, draw, teams, rivals, kos: world.players[seat].kos, most: teams ? SEATS / 2 : SEATS - 1, seconds: seconds(world), share: end > 0 ? 1 - s.from / end : 0,
+    });
+    const before = levelOf(s.profile.xp);
+    this.profiles.pay(s.profile, reward);
+    if (s.ws) this.send(s.ws, { t: 'arcadePay', ...reward, level: levelOf(s.profile.xp), before, profile: showProfile(s.profile) });
   }
 
   finish() {
     const order = ranking(this.world);
+    const draw = this.teams && order.every((o) => o.place === 1);
+    for (const o of order) if (this.seats[o.seat].ws) this.pay(o.seat, o.place, draw);
     const best = order.filter((o) => o.place === 1);
     const team = this.teams && best.length < order.length ? teamOf(best[0].seat) : -1;
     const winner = !this.teams && best.length === 1 ? best[0].seat : -1;
@@ -229,22 +268,22 @@ export class ArcadeRoom {
     this.toAll({
       t: 'arcadeLobby', phase: this.phase, host: this.host, map: this.map, result: this.result,
       mode: this.mode, queue: this.queue, open: this.open, left: this.startsAt === null ? null : Math.max(0, this.startsAt - Date.now()),
-      players: this.seats.map((s, i) => (s.ws || playing[i] ? { name: this.nameOf(i), bot: !s.ws, level: s.ws ? '' : this.bots[i] ?? '', pocket: s.ws ? s.pocket : '', ready: s.ready, wins: s.ws ? s.wins : 0 } : null)),
+      players: this.seats.map((s, i) => (s.ws || playing[i] ? { name: this.nameOf(i), bot: !s.ws, level: s.ws ? '' : this.bots[i] ?? '', gun: s.ws ? s.profile?.gun ?? 'pistol' : '', rank: s.ws ? levelOf(s.profile?.xp ?? 0) : 0, ready: s.ready, wins: s.ws ? s.wins : 0 } : null)),
     });
   }
 
   toAll(msg, canSkip = false) { for (const s of this.seats) if (s.ws) this.send(s.ws, msg, canSkip); }
 
-  gridMessage() { return { t: 'arcadeGrid', map: this.world.map, size: this.world.size, grid: this.world.grid.join('') }; }
+  gridMessage() { return { t: 'arcadeGrid', ...packBoard(this.world) }; }
 
   inputOf(s, i) {
     if (!s.ws) return s.bot?.(this.world, i) ?? null;
     // Every move counts exactly once, late or not, so the browser's own prediction stays right.
     s.credit = Math.min(MAX_CREDIT, s.credit + 1);
-    while (s.queue.length > s.credit + MAX_QUEUE) { // skip, but never lose a press
+    while (s.queue.length > s.credit + MAX_QUEUE) { // skip, but never lose a shot or a wall
       const skipped = s.queue.shift();
-      s.queue[0].input.bubble ||= skipped.input.bubble;
-      s.queue[0].input.use ||= skipped.input.use;
+      const { aim, fire, build } = skipped.input;
+      if ((fire || build) && !s.queue[0].input.fire && !s.queue[0].input.build) Object.assign(s.queue[0].input, { aim, fire, build });
     }
     const next = s.queue.splice(0, Math.min(CATCH_UP, s.credit));
     if (next.length) {
@@ -273,26 +312,26 @@ export class ArcadeRoom {
     this.sends += 1;
     if (this.sends % 2 === 0) this.toAll({ t: 'arcadeState', ...pack(world), acks: this.seats.map((s) => s.ack) }, true); // 30 a second
 
-    const people = this.seats.some((s, i) => s.ws && world.players[i]?.alive);
+    const people = this.seats.some((s, i) => s.ws && world.players[i] && (world.players[i].alive || isSiege(world.map))); // in Core Siege nobody is out for good
     this.peopleOut = people ? 0 : this.peopleOut + 1;
     if ((world.over !== null && world.tick - world.over >= AFTER_END) || this.peopleOut >= AFTER_PEOPLE) this.finish();
     return true;
   }
 }
 
-const newSeat = () => ({ token: null, name: '', ws: null, joined: 0, pocket: 'shield', wins: 0, queue: [], credit: 0, ack: 0, silent: 0, bot: null, chatted: [], emoted: 0, typed: 0, ready: false });
+const newSeat = () => ({ token: null, name: '', ws: null, joined: 0, profile: null, from: 0, paid: false, skill: 0, wins: 0, queue: [], credit: 0, ack: 0, silent: 0, bot: null, chatted: [], emoted: 0, typed: 0, ready: false });
 /** A name for a bot in every seat, drawn by lot. */
 function newCrew() {
   const names = [...BOT_NAMES];
   return Array.from({ length: SEATS }, () => names.splice(randomInt(names.length), 1)[0]);
 }
-const isPocket = (p) => typeof p === 'string' && Object.hasOwn(POCKETS, p);
 
 /** One line of plain text, at most 140 characters. The page shows it as text, never as HTML. */
 export const cleanChat = (text) => (typeof text === 'string' ? [...text.replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, ' ').trim()].slice(0, 140).join('') : '');
 
-/** Never trust the browser: only a message number, two of five directions and yes/no buttons. */
-export function readAct({ n, d, e = 0, b }) {
-  if (!Number.isSafeInteger(n) || n < 0 || !Number.isInteger(d) || d < 0 || d > 4 || !Number.isInteger(e) || e < 0 || e > 4 || !Number.isInteger(b)) return null;
-  return { n, input: { dir: d, also: e, bubble: b & 1, use: (b >> 1) & 1 } };
+/** Never trust the browser: only a message number, two of five directions, and a place on the board to point at, shoot at (b: 1) or build on (2 and 3). */
+export function readAct({ n, d, e = 0, b, x, y }) {
+  if (!Number.isSafeInteger(n) || n < 0 || !Number.isInteger(d) || d < 0 || d > 4 || !Number.isInteger(e) || e < 0 || e > 4) return null;
+  const aim = Number.isFinite(x) && Number.isFinite(y) && Math.abs(x) < 100 && Math.abs(y) < 100 ? { x, y } : null;
+  return { n, input: { dir: d, also: e, aim, fire: aim && b === 1 ? 1 : 0, build: b === 2 ? 'wall' : b === 3 ? 'roof' : '' } };
 }

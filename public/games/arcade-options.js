@@ -9,8 +9,9 @@ export const ACTIONS = {
   left: { name: 'Walk left', keys: ['ArrowLeft', 'KeyA'] },
   down: { name: 'Walk down', keys: ['ArrowDown', 'KeyS'] },
   right: { name: 'Walk right', keys: ['ArrowRight', 'KeyD'] },
-  bubble: { name: 'Bubble', keys: ['Space', ''] },
-  use: { name: 'Use your item', keys: ['ControlLeft', 'KeyE'] },
+  fire: { name: 'Aim and shoot', keys: ['Space', ''] },
+  wall: { name: 'Build a wall', keys: ['KeyE', ''] },
+  roof: { name: 'Build a roof', keys: ['KeyQ', ''] },
   chat: { name: 'Write in the chat', keys: ['Enter', ''] },
   emote1: { name: 'Show 😂', keys: ['Digit1', ''] },
   emote2: { name: 'Show 😱', keys: ['Digit2', ''] },
@@ -56,7 +57,9 @@ export function clean(saved) {
       o.keys[a] = [0, 1].map((n) => (typeof saved.keys[a][n] === 'string' ? saved.keys[a][n] : ''));
     }
   }
-  for (const list of Object.values(o.keys)) list.forEach((code, n) => { if (used.has(code)) list[n] = ''; else if (code) used.add(code); });
+  // Keys that someone chose come before those of actions they have never seen.
+  const chosen = (a) => (saved.keys && typeof saved.keys === 'object' && Array.isArray(saved.keys[a]) ? 0 : 1);
+  for (const [, list] of Object.entries(o.keys).sort(([a], [b]) => chosen(a) - chosen(b))) list.forEach((code, n) => { if (used.has(code)) list[n] = ''; else if (code) used.add(code); });
   return o;
 }
 
@@ -86,6 +89,6 @@ const NAMES = {
   Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Backquote: '`', Backslash: '\\', Comma: ',', Period: '.', Slash: '/', CapsLock: 'Caps Lock',
 };
 export const keyName = (code) => NAMES[code] ?? code.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num ');
-/** The keys of an action in words, such as "Left Ctrl or E". */
+/** The keys of an action in words, such as "↑ or W". */
 export const keysOf = (action) => options.keys[action].filter(Boolean).map(keyName).join(' or ') || 'no key';
 export const firstKey = (action) => keyName(options.keys[action].find(Boolean) ?? '');

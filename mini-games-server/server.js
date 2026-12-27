@@ -6,6 +6,7 @@ import { createBot } from '../public/games/shared/bot.js';
 import { Match } from '../public/games/shared/match.js';
 import { DT } from '../public/games/shared/sim.js';
 import { MODES, SEATS } from '../public/games/shared/arcade.js';
+import { createProfiles, showProfile } from './arcade-profiles.js';
 import { ArcadeRoom } from './arcade-room.js';
 import { Climbs } from './climbs.js';
 import { KartRoom } from './kart-room.js';
@@ -17,20 +18,23 @@ const MAX_LISTED = 20; // open rooms
 const MAX_CONNECTIONS = 300;
 const MAX_CONNECTIONS_PER_IP = 12;
 const MAX_MESSAGES_PER_SECOND = 300; // a fast mouse sends about 60, plus one per key change
+const MAX_ASKS_PER_SECOND = 10; // for the shop, from one address
 const MAX_WAITING_BYTES = 64 * 1024; // a slow connection skips snapshots instead of piling them up
 // Rooms for up to eight. `kart` opens one and `kartJoin` enters it.
 const PARTIES = { kart: { Room: KartRoom, word: 'race' }, arcade: { Room: ArcadeRoom, word: 'game' } };
 const isParty = (room) => Object.values(PARTIES).some(({ Room }) => room instanceof Room);
 
-export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000, allowedOrigins = [], pingMs = 10_000, board = createBoard(), climbKeepMs, queueMs } = {}) {
+export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000, allowedOrigins = [], pingMs = 10_000, board = createBoard(), profiles = createProfiles(), climbKeepMs, queueMs } = {}) {
   const rooms = new Map();
   const climbs = new Climbs({ board, send, keepMs: climbKeepMs });
 
   const perIp = new Map();
+  const asks = new Map(); // address: questions for the shop in this second
 
   const server = http.createServer((req, res) => {
     if (req.url === '/health') res.writeHead(200).end('ok');
     else if (req.url === '/arcade') res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' }).end(JSON.stringify(arcadeNow()));
+    else if (req.url === '/arcade/me') arcadeMe(req, res);
     else res.writeHead(404).end('Not found');
   });
 
@@ -45,6 +49,35 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
       open: busy.filter((r) => r.open && r.people < SEATS).slice(0, MAX_LISTED)
         .map((r) => ({ code: r.code, host: r.nameOf(r.host), mode: r.mode, map: r.map, people: r.people, playing: r.phase === 'play' })),
     };
+  }
+
+  /** The gold and gear of one player, and the shop. POST { key } with `buy` or `equip`. */
+  async function arcadeMe(req, res) {
+    const { origin } = req.headers;
+    const answer = (status, body) => {
+      res.writeHead(status, { 'content-type': 'application/json', 'access-control-allow-origin': origin ?? '*', vary: 'origin', 'cache-control': 'no-store' }).end(JSON.stringify(body));
+    };
+    const ip = ipOf(req);
+    asks.set(ip, (asks.get(ip) ?? 0) + 1);
+    if (allowedOrigins.length && !allowedOrigins.includes(origin)) { answer(403, {}); return; }
+    if (req.method !== 'POST') { answer(405, {}); return; }
+    if (asks.get(ip) > MAX_ASKS_PER_SECOND) { answer(429, {}); return; }
+    try {
+      let text = '';
+      for await (const part of req) {
+        text += part;
+        if (text.length > 1024) { answer(413, {}); return; }
+      }
+      let wish = null;
+      try { wish = JSON.parse(text); } catch { /* no wish */ }
+      const profile = wish && await profiles.get(wish.key);
+      if (!profile) { answer(400, {}); return; }
+      const no = profiles.change(profile, wish);
+      answer(200, { ...showProfile(profile), no });
+    } catch (error) {
+      console.error('Arcade players:', error.message);
+      answer(503, {});
+    }
   }
 
   // The host's proxy sets x-real-ip. Without a proxy the socket address is the player.
@@ -84,7 +117,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
     });
   });
 
-  const resetCounts = setInterval(() => { for (const ws of wss.clients) ws.messages = 0; }, 1000);
+  const resetCounts = setInterval(() => { asks.clear(); for (const ws of wss.clients) ws.messages = 0; }, 1000);
   // A player whose network vanished never says goodbye, so ask now and then.
   const pings = setInterval(() => {
     for (const ws of wss.clients) {
@@ -100,7 +133,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
     if (msg.t === 'arcadeQueue' && !ws.room) {
       if (!Object.hasOwn(MODES, String(msg.mode))) return;
       const waiting = [...rooms.values()].filter((r) => r instanceof ArcadeRoom && r.waitsFor(msg.mode)).sort((a, b) => b.people - a.people)[0];
-      (waiting ?? newParty(ArcadeRoom, ws, { mode: msg.mode, queue: true, queueMs }))?.join(ws, msg);
+      (waiting ?? newParty(ArcadeRoom, ws, { profiles, mode: msg.mode, queue: true, queueMs }))?.join(ws, msg);
       return;
     }
     const name = String(msg.t).replace(/Join$/, '');
@@ -112,7 +145,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
         else if (!room.join(ws, msg)) send(ws, { t: 'error', message: room.done ? `This ${word} has ended.` : `This ${word} is full.` });
         return;
       }
-      newParty(Room, ws, { solo: msg.solo === true, open: msg.open === true })?.join(ws, msg);
+      newParty(Room, ws, { profiles, solo: msg.solo === true, open: msg.open === true })?.join(ws, msg);
     } else if (msg.t === 'create' && !ws.room) {
       if (msg.mode !== 'recoil') return;
       if (rooms.size >= MAX_ROOMS) { send(ws, { t: 'error', message: 'The server is full. Try again in a minute.' }); return; }
@@ -219,7 +252,10 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
       for (const room of rooms.values()) tickRoom(room, Date.now());
     }
   }, 5);
-  const sweep = setInterval(() => climbs.sweep(), 5000);
+  const sweep = setInterval(() => {
+    climbs.sweep();
+    profiles.sweep(new Set([...rooms.values()].flatMap((r) => (r instanceof ArcadeRoom ? r.seats.flatMap((s) => s.profile?.id ?? []) : []))));
+  }, 5000);
 
   function newCode() {
     let code;
@@ -234,6 +270,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
       port: server.address().port,
       rooms,
       climbs,
+      profiles,
       close: () => new Promise((done) => {
         for (const timer of [loop, sweep, resetCounts, pings]) clearInterval(timer);
         for (const ws of wss.clients) ws.terminate();
@@ -262,6 +299,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     port: Number(process.env.PORT ?? 4600),
     host: process.env.HOST ?? '127.0.0.1',
     board: createBoard(process.env.DATABASE_URL),
+    profiles: createProfiles(process.env.DATABASE_URL),
     allowedOrigins: (process.env.ALLOWED_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean),
   });
   console.log(`Mini games server is running on port ${port}`);

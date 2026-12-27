@@ -1,28 +1,35 @@
-import { BLAST, DIRS, DT, FUSE, ITEMS, MEGA_RANGE, TIDE, at, canPlace, canSee, cellOf, mates, reach, ringOf, seconds, secondsToCross, tideOf } from './arcade.js';
+import { BLAST, BRICKS, BUILDS, DIRS, DT, TIDE, at, canBuild, canSee, cellOf, friends, hopOf, inRush, isBox, isFree, isSiege, landings, mates, ringOf, seconds, secondsToCross, speedOf, splashOf, teamOf, tideOf, towerAt } from './arcade.js';
+import { AMMO, AMMO_SLOTS, GUNS, STARTER, statsOf } from './arcade-gear.js';
 
-const MARGIN = 0.12; // seconds kept free before and after a burst
+const MARGIN = 0.12; // seconds kept free before and after a splash
 const TIDE_AHEAD = 5; // seconds before the water comes that a bot starts to leave
-const FAR = 22; // steps; a bot does not plan further than this
+const FAR = 14; // steps; a bot does not plan further than this
+
+/** What a bot of this skill brings along. */
+export function botKit(skill, random = Math.random) {
+  const some = (list) => list[Math.floor(random() * list.length)];
+  const ammo = Object.keys(AMMO);
+  const kit = { gun: skill < 0.3 ? STARTER : some(Object.keys(GUNS)), ammo: [] };
+  while (kit.ammo.length < Math.min(AMMO_SLOTS, Math.floor(skill * 2.4))) kit.ammo.push(ammo.splice(Math.floor(random() * ammo.length), 1)[0]);
+  return kit;
+}
 
 /** For each cell: when water first comes and when it is gone, in seconds from now. */
-function dangers(w, extra = null) {
+function dangers(w, seat) {
   const from = new Float32Array(w.size * w.size).fill(Infinity);
   const to = new Float32Array(w.size * w.size).fill(-Infinity);
   const mark = (i, a, b) => { from[i] = Math.min(from[i], a); to[i] = Math.max(to[i], b); };
-  const bubbles = [...w.bubbles, ...(extra ? [extra] : [])].map((b) => ({ b, t: (b.fuse + b.fly) * DT, cells: reach(w, b.x, b.y, b.range) }));
-  // A bubble goes off as soon as the water of an earlier one touches it.
-  while (bubbles.length) {
-    const next = bubbles.reduce((a, b) => (b.t < a.t ? b : a));
-    bubbles.splice(bubbles.indexOf(next), 1);
-    for (const { x, y } of next.cells) {
-      mark(y * w.size + x, next.t, next.t + BLAST * DT);
-      for (const o of bubbles) if (o.b.x === x && o.b.y === y) o.t = next.t;
-    }
+  const splash = (x, y, shot, t) => { for (const c of splashOf(w, { ...shot, x, y })) mark(c.y * w.size + c.x, t, t + BLAST * DT); };
+  for (const s of w.shots) {
+    if (mates(w, s.owner, seat)) continue;
+    splash(s.x, s.y, s, s.left * DT);
+    const on = hopOf(w, s);
+    if (on) splash(on.x, on.y, s, (s.left + on.time) * DT);
   }
-  for (const [i, blast] of w.blasts) mark(i, 0, blast.left * DT);
+  for (const [i, blast] of w.blasts) if (blast.wet.some((o) => !mates(w, o.owner, seat))) mark(i, 0, blast.left * DT);
   const { last } = tideOf(0, w.size);
   const now = seconds(w);
-  if (now > TIDE.start) {
+  if (now > TIDE.start - TIDE_AHEAD && !isSiege(w.map)) {
     for (let i = 0; i < from.length; i += 1) {
       const ring = ringOf(i % w.size, Math.floor(i / w.size), w.size);
       const comes = TIDE.start + (ring + 1) * TIDE.every - now;
@@ -32,27 +39,53 @@ function dangers(w, extra = null) {
   return { from, to };
 }
 
+/** The four ways in any order. With a fixed one, bots would always dodge the same way, which is forward for one team only. */
+function anyOrder(random) {
+  const ways = [1, 2, 3, 4];
+  for (let i = 3; i > 0; i -= 1) { const j = Math.floor(random() * (i + 1)); [ways[i], ways[j]] = [ways[j], ways[i]]; }
+  return ways;
+}
+
 /** Every cell the player can walk to without getting wet on the way, nearest first. */
-function walk(w, p, { from, to }) {
+function walk(w, p, { from, to }, ways) {
   const [sx, sy] = cellOf(p);
   const start = sy * w.size + sx;
-  const bubbles = new Set(w.bubbles.map((b) => b.y * w.size + b.x));
   const steps = new Map([[start, { i: start, x: sx, y: sy, n: 0, t: 0, back: null }]]);
   for (const here of steps.values()) { // grows while it runs
     if (here.n >= FAR) break;
-    for (let d = 1; d <= 4; d += 1) {
+    for (const d of ways) {
       const perCell = secondsToCross(w, p, here.x, here.y, d);
       const t = here.t + perCell;
       const x = here.x + DIRS[d][0];
       const y = here.y + DIRS[d][1];
       const i = y * w.size + x;
-      const c = at(w, x, y);
-      if (c === '#' || c === 'x' || c === '~' || steps.has(i) || bubbles.has(i)) continue;
+      if (steps.has(i) || !isFree(w, x, y, p)) continue;
       if (t + perCell / 2 + MARGIN > from[i] && t - perCell / 2 - MARGIN < to[i]) continue;
       steps.set(i, { i, x, y, n: here.n + 1, t, back: here });
     }
   }
   return [...steps.values()];
+}
+
+/** For each cell how far it is from there to a cell where `isGoal`, with a detour for each box or wall that has to be shot away. */
+function distances(w, p, isGoal) {
+  const far = new Float32Array(w.size * w.size).fill(Infinity);
+  const rounds = [[]]; // cells by distance
+  for (let i = 0; i < far.length; i += 1) if (isGoal(i)) { far[i] = 0; rounds[0].push(i); }
+  for (let n = 0; n < rounds.length; n += 1) {
+    for (const i of rounds[n] ?? []) {
+      if (far[i] < n) continue;
+      for (let d = 1; d <= 4; d += 1) {
+        const x = (i % w.size) + DIRS[d][0];
+        const y = Math.floor(i / w.size) + DIRS[d][1];
+        if ('#~C'.includes(at(w, x, y))) continue;
+        const next = n + (isFree(w, x, y, p) ? 1 : 5);
+        const j = y * w.size + x;
+        if (next < far[j]) { far[j] = next; (rounds[next] ??= []).push(j); }
+      }
+    }
+  }
+  return far;
 }
 
 function pathTo(goal) {
@@ -62,102 +95,182 @@ function pathTo(goal) {
 }
 
 /**
- * `skill` from 0 to 1. A weak bot thinks less often, leaves its rivals alone and sometimes
- * forgets to check its way out. A strong one goes after its rivals.
+ * `skill` from 0 to 1. A weak bot notices water late, waits before it shoots and misses more.
+ * A strong one shoots at where its rival is going to be. In Core Siege one bot of each team guards the tower.
  */
 export function createArcadeBot(skill, random = Math.random) {
   let path = [];
   let wait = Math.floor(random() * 10);
-  let presses = { bubble: 0, use: 0 };
-  const hunts = skill < 0.3 ? 0 : 1 + skill * 4;
-  const slips = 0.08 * (1 - skill) ** 2;
+  let rest = 40 + random() * 60; // ticks until it wants to shoot
+  let target = null; // where it points, and for how long still before it lets go
+  const seen = new Map(); // where everyone was a moment ago
 
-  function think(w, seat) {
+  /** Would this shot get the player itself wet? */
+  const risky = (w, p, to) => {
+    const stats = statsOf(p);
+    const [x, y] = cellOf(p);
+    return landings(w, p, to).some((l) => {
+      const on = hopOf(w, { fx: p.x, fy: p.y, x: l.x, y: l.y, hops: stats.hops });
+      return [l, on].some((o) => o && splashOf(w, { ...stats, x: o.x, y: o.y }).some((c) => Math.abs(c.x - x) + Math.abs(c.y - y) < 1));
+    });
+  };
+
+  let route = null; // in Core Siege: how far every cell is from where this bot wants to go
+  const guards = (w, seat) => seat % 3 === 0 && !inRush(w);
+  const towerOf = (w, team) => ({ x: (w.size - 1) / 2, y: team === w.top ? 1.5 : w.size - 2.5 });
+
+  function pickTarget(w, seat, foes) {
+    const p = w.players[seat];
+    const stats = statsOf(p);
+    if (isSiege(w.map)) {
+      const tower = towerOf(w, 1 - teamOf(seat));
+      const close = foes.some(({ f }) => Math.hypot(f.x - p.x, f.y - p.y) < stats.range);
+      if (Math.hypot(tower.x - p.x, tower.y - p.y) < stats.range && random() < (close ? 0.25 : 0.85)) {
+        const to = { x: tower.x + random() * 2 - 1, y: tower.y + random() - 0.5 };
+        if (!risky(w, p, to)) return to;
+      }
+    }
+    const near = foes.filter(({ f }) => !f.safe && Math.hypot(f.x - p.x, f.y - p.y) < stats.range + 1);
+    if (near.length) {
+      const { f, vx, vy } = near.reduce((a, b) => (Math.hypot(b.f.x - p.x, b.f.y - p.y) < Math.hypot(a.f.x - p.x, a.f.y - p.y) ? b : a));
+      const flight = stats.flight[0] + stats.flight[1] * Math.hypot(f.x - p.x, f.y - p.y);
+      const off = () => (random() + random() - 1) * (0.4 + (1 - skill) * 2.6);
+      const lead = skill * flight * (0.3 + random() * 0.7); // they may turn, so not always all the way
+      const to = { x: f.x + vx * lead + off(), y: f.y + vy * lead + off() };
+      return risky(w, p, to) ? null : to;
+    }
+    if (route) { // what stands in the way?
+      let [x, y] = cellOf(p);
+      const ways = anyOrder(random).map((d) => DIRS[d]);
+      for (let n = 0; n < 6; n += 1) {
+        const [nx, ny] = ways.map(([dx, dy]) => [x + dx, y + dy]).reduce((a, b) => (at(w, ...b) !== '#' && route[b[1] * w.size + b[0]] < (at(w, ...a) === '#' ? Infinity : route[a[1] * w.size + a[0]]) ? b : a));
+        [x, y] = [nx, ny];
+        if (at(w, x, y) === '#') break;
+        if (!isFree(w, x, y, p)) return risky(w, p, { x, y }) || towerAt(w, x, y) >= 0 ? null : { x, y };
+      }
+      return null;
+    }
+    // Nobody to hit: make way towards the nearest one.
+    if (!foes.length) return null;
+    const { f } = foes.reduce((a, b) => (Math.hypot(b.f.x - p.x, b.f.y - p.y) < Math.hypot(a.f.x - p.x, a.f.y - p.y) ? b : a));
+    let best = null;
+    let least = Infinity;
+    for (let i = 0; i < w.size * w.size; i += 1) {
+      const wall = w.walls.get(i);
+      if (!isBox(w.grid[i]) && (!wall || friends(w, wall.owner, seat))) continue;
+      const to = { x: i % w.size, y: Math.floor(i / w.size) };
+      const mine = Math.hypot(to.x - p.x, to.y - p.y);
+      const cost = mine + Math.hypot(to.x - f.x, to.y - f.y);
+      if (mine > 1.5 && mine < stats.range && cost < least && !risky(w, p, to)) { least = cost; best = to; }
+    }
+    return best;
+  }
+
+  function think(w, seat, foes) {
     const p = w.players[seat];
     const [x, y] = cellOf(p);
     const here = y * w.size + x;
-    const danger = dangers(w);
-    const cells = walk(w, p, danger);
+    const danger = dangers(w, seat);
+    const cells = walk(w, p, danger, anyOrder(random));
     path = [];
-
     if (danger.from[here] < Infinity) {
       const safe = cells.find((c) => danger.from[c.i] === Infinity);
-      if (safe) path = pathTo(safe);
-      else {
-        if (danger.from[here] < 0.35 && !p.shield && (p.pocket === 'shield' || p.pocket === 'turtle')) presses.use = 1;
-        path = pathTo(cells.reduce((a, c) => (danger.from[c.i] > danger.from[a.i] ? c : a)));
-      }
+      path = pathTo(safe ?? cells.reduce((a, c) => (danger.from[c.i] > danger.from[a.i] ? c : a)));
       return;
     }
-
-    const foes = w.players.flatMap((f, i) => (f?.alive && i !== seat && !mates(w, i, seat) && canSee(w, p, f) ? [cellOf(f)] : []));
-    const foeCells = new Set(foes.map(([fx, fy]) => fy * w.size + fx));
-    const worth = (cx, cy) => {
-      let blocks = 0;
-      let foe = 0;
-      for (let d = 1; d <= 4; d += 1) {
-        const [dx, dy] = DIRS[d];
-        for (let n = 1; n <= p.range; n += 1) {
-          const c = at(w, cx + dx * n, cy + dy * n);
-          if (c === '#' || c === '~') break;
-          if (c === 'x') { blocks += 1; break; }
-          if (c !== '.') blocks -= 1; // do not wash items away
-          if (foeCells.has((cy + dy * n) * w.size + cx + dx * n)) foe = 1;
-        }
-      }
-      return Math.max(0, blocks) + foe * hunts;
-    };
-    const escapes = (range) => {
-      const after = dangers(w, { x, y, range, fuse: FUSE, fly: 0 });
-      return walk(w, p, after).some((c) => after.from[c.i] === Infinity);
-    };
-
-    if (canPlace(w, seat) && worth(x, y) > 0 && (escapes(p.range) || random() < slips)) {
-      const near = foes.some(([fx, fy]) => Math.abs(fx - x) + Math.abs(fy - y) < 6);
-      if (p.pocket === 'mega' && near && at(w, x, y) === '.' && escapes(MEGA_RANGE)) presses.use = 1;
-      else presses.bubble = 1;
-      wait = 1; // look for cover at once
-      return;
+    // Close enough to shoot, but not closer, and never long in one place.
+    const { range } = statsOf(p);
+    const late = seconds(w) > TIDE.start - 15 ? 1.2 : 0.05;
+    const wants = (c) => (w.grid[c.i] === 'b' && p.bricks < BRICKS.most ? 2.5 : 0);
+    route = null;
+    if (isSiege(w.map)) {
+      const guard = guards(w, seat);
+      const tower = towerOf(w, guard ? teamOf(seat) : 1 - teamOf(seat));
+      const near = guard ? 4 : range * 0.8;
+      const prey = !guard && seat % 3 === 1 ? foes.map(({ f }) => f).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0] : null;
+      const place = prey ?? tower;
+      route = distances(w, p, (i) => Math.hypot((i % w.size) - place.x, Math.floor(i / w.size) - place.y) < near && '.b'.includes(w.grid[i]));
     }
-    if (p.pocket === 'turtle' && seconds(w) > 20 && !p.ride) presses.use = 1;
-
-    const late = seconds(w) > TIDE.start - 20 ? 0.3 : 0; // time to move to the middle
+    const like = (c) => {
+      if (route) {
+        const close = Math.min(9, ...foes.map(({ f }) => Math.hypot(f.x - c.x, f.y - c.y)));
+        return -route[c.i] * 1.2 - Math.max(0, 3.5 - close) * 1.5 - c.n * 0.1 + wants(c) + random() * 2.5;
+      }
+      const far = Math.min(...foes.map(({ f }) => Math.hypot(f.x - c.x, f.y - c.y)));
+      return -Math.abs(far - range * 0.65) * (foes.length ? 1 : 0) - c.n * 0.2 + Math.min(late * ringOf(c.x, c.y, w.size), 9) + wants(c) + random() * 2.5;
+    };
     let best = null;
-    let most = 0;
+    let most = -Infinity;
     for (const c of cells) {
       if (danger.from[c.i] < Infinity) continue;
-      const value = ((ITEMS[w.grid[c.i]] ? 3 : worth(c.x, c.y)) * (1 + late * ringOf(c.x, c.y, w.size))) / (c.n + 2.5);
+      const value = like(c);
       if (value > most) { most = value; best = c; }
     }
-    if (!best && foes.length) { // nothing useful in sight: go towards the nearest rival
-      const far = (c) => Math.min(...foes.map(([fx, fy]) => Math.abs(fx - c.x) + Math.abs(fy - c.y)));
-      best = cells.reduce((a, c) => (danger.from[c.i] === Infinity && far(c) < far(a) ? c : a));
-    }
     if (best) path = pathTo(best);
+  }
+
+  /** A roof against a shot that is about to land on us, a wall between us and a rival, and now and then a roof on our own tower. */
+  function pickBuild(w, seat, foes) {
+    const p = w.players[seat];
+    if (!p.bricks || random() > skill) return null;
+    const [x, y] = cellOf(p);
+    const wish = (build, to) => (canBuild(w, seat, build, to.x, to.y) ? { build, aim: to } : null);
+    if (p.bricks >= BUILDS.roof.cost) {
+      if (w.shots.some((o) => o.x === x && o.y === y && o.left < 20 && !mates(w, o.owner, seat))) return wish('roof', { x, y });
+      if (w.teams && random() < 0.05) {
+        for (let dy = -2; dy <= 2; dy += 1) for (let dx = -2; dx <= 2; dx += 1) if (Math.hypot(dx, dy) <= 2 && towerAt(w, x + dx, y + dy) === teamOf(seat) && random() < 0.4) return wish('roof', { x: x + dx, y: y + dy });
+      }
+    }
+    if (random() > 0.05) return null;
+    const near = foes.map(({ f }) => [f.x - p.x, f.y - p.y]).filter(([dx, dy]) => { const far = Math.hypot(dx, dy); return far > 3 && far < 8; })[0];
+    if (!near) return null;
+    const flat = Math.abs(near[0]) > Math.abs(near[1]);
+    return wish('wall', { x: x + (flat ? Math.sign(near[0]) : 0), y: y + (flat ? 0 : Math.sign(near[1])) });
   }
 
   return (w, seat) => {
     const p = w.players[seat];
     if (!p?.alive || w.tick < 0) return null;
-    presses = { bubble: 0, use: 0 };
-    const [x, y] = cellOf(p);
+    const foes = w.players.flatMap((f, i) => {
+      if (!f?.alive || i === seat) return [];
+      const old = seen.get(i) ?? f;
+      const pace = speedOf(f) / Math.max(speedOf(f), Math.hypot(f.x - old.x, f.y - old.y) / DT);
+      seen.set(i, { x: f.x, y: f.y });
+      return mates(w, i, seat) || !canSee(w, p, f) ? [] : [{ f, vx: ((f.x - old.x) / DT) * pace, vy: ((f.y - old.y) / DT) * pace }];
+    });
     wait -= 1;
     if (wait <= 0) {
-      wait = Math.round(4 + (1 - skill) * 20 + random() * 6);
-      think(w, seat);
+      wait = Math.round(4 + (1 - skill) * 18 + random() * 6);
+      think(w, seat, foes);
     }
+
+    let aim = null;
+    let fire = 0;
+    if (target) {
+      aim = { x: target.x, y: target.y };
+      target.left -= 1;
+      if (target.left <= 0) { fire = 1; target = null; rest = (1 - skill) * 70 + random() * 40; }
+    } else if (!p.load && (rest -= 1) <= 0) {
+      const to = pickTarget(w, seat, foes);
+      if (to) target = { ...to, left: 4 + (1 - skill) * 10 };
+      else rest = 12;
+    }
+    const plan = !fire && w.tick % 6 === seat ? pickBuild(w, seat, foes) : null;
+    const act = { also: 0, aim, fire, ...plan };
+
     // Go right to the middle of each cell: at the edge, one small step back is a step into the water.
+    const [x, y] = cellOf(p);
     const ox = p.x - x;
     const oy = p.y - y;
     const centred = Math.abs(ox) < 0.08 && Math.abs(oy) < 0.08;
     const towards = Math.abs(ox) > Math.abs(oy) ? (ox > 0 ? 4 : 2) : oy > 0 ? 1 : 3;
     if (centred && path.length && path[0][0] === x && path[0][1] === y) path.shift();
     const next = path[0] ?? [x, y];
-    if (next[0] === x && next[1] === y) return { dir: centred ? 0 : towards, ...presses };
+    if (next[0] === x && next[1] === y) return { dir: centred ? 0 : towards, ...act };
     const dir = DIRS.findIndex(([dx, dy], d) => d && x + dx === next[0] && y + dy === next[1]);
-    if (dir > 0) return { dir, ...presses };
+    if (dir > 0) return { dir, ...act };
     path = []; // knocked off the path
     wait = 0;
-    return { dir: 0, ...presses };
+    return { dir: 0, ...act };
   };
 }
