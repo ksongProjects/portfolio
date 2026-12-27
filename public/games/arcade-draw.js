@@ -1,5 +1,5 @@
 // Paints Insane Arcade. Everything is drawn with code; one unit is one cell.
-import { BLAST, COLD, DIRS, SEATS, SIEGE, beltAt, canSee, colorOf, groundOf, isBox, isSiege, mates, ringOf, splashOf } from './shared/arcade.js';
+import { BLAST, CHEST, COLD, DIRS, SEATS, SIEGE, beltAt, canSee, colorOf, groundOf, isBox, isCrown, isSiege, mates, ringOf, splashOf } from './shared/arcade.js';
 import { HEARTS } from './shared/arcade-gear.js';
 
 const FONT = '"Sometype Mono", system-ui, sans-serif';
@@ -15,6 +15,10 @@ const THEMES = {
   moon: { floor: ['#7f86ad', '#767da3'], block: ['#b9a7e8', '#8571c0', '#dccfff'], wall: ['#dfe6f2', '#97a3bd', '#ffffff'], kind: 'rock' },
   castle: { floor: ['#b5d67e', '#a9cc71'], block: ['#cf9150', '#9d6630', '#e8b377'], wall: ['#8f9bb3', '#626e8a', '#bcc6d9'], kind: 'crate' },
   volcano: { floor: ['#8a7480', '#806a77'], block: ['#e07a4a', '#a34a2a', '#f7a878'], wall: ['#4c4152', '#2f2735', '#6d6074'], kind: 'rock', gem: '#ffd23f' },
+  jungle: { floor: ['#86b85c', '#7bad53'], block: ['#c79a5b', '#8f6735', '#e3bd84'], wall: ['#7c8a6b', '#525f46', '#a4b18f'], kind: 'log' },
+  frost: { floor: ['#dcebf5', '#cde0ee'], block: ['#a8c6e4', '#6f95bd', '#e4f1fc'], wall: ['#5f7fa8', '#3f5a7d', '#8fb0d6'], kind: 'crate' },
+  palace: { floor: ['#e9dcf5', '#dccbed'], block: ['#d8a13a', '#a37320', '#f3cc74'], wall: ['#8d6bb8', '#5f4388', '#b797dc'], kind: 'crate' },
+  beach: { floor: ['#f7e3a9', '#f0d894'], block: ['#e89a6b', '#b96c40', '#ffc49b'], wall: ['#4fb3a5', '#318376', '#86dccf'], kind: 'brick' },
 };
 const INK = '#23304d';
 
@@ -60,6 +64,25 @@ const GUN_ART = {
     for (const y of [-0.2, -0.1, 0]) { card(c, 0.18, y - 0.035, 0.3, 0.075, 0.03, '#f4f8ff'); line(c, INK, 0.028); }
     for (const x of [-0.2, -0.05, 0.1]) { disc(c, x, -0.06, 0.05); fill(c, '#bff0ff'); line(c, INK, 0.022); }
   },
+  rapid(c) {
+    card(c, -0.07, 0, 0.14, 0.24, 0.05, '#ffb52e'); line(c, INK, 0.035);
+    disc(c, -0.02, 0.1, 0.13); fill(c, '#59c1ff'); line(c, INK, 0.035);
+    card(c, -0.32, -0.17, 0.5, 0.2, 0.07, '#ff5fa8'); line(c, INK, 0.035);
+    card(c, 0.16, -0.13, 0.34, 0.1, 0.03, '#f4f8ff'); line(c, INK, 0.03);
+    c.beginPath(); for (const x of [0.24, 0.32, 0.4]) { c.moveTo(x, -0.12); c.lineTo(x, -0.04); } line(c, INK, 0.025);
+  },
+  bowler(c) {
+    card(c, -0.07, 0.02, 0.14, 0.22, 0.04, '#4a5b86'); line(c, INK, 0.035);
+    card(c, -0.4, -0.2, 0.6, 0.28, 0.1, '#e8633a'); line(c, INK, 0.04);
+    c.beginPath(); c.moveTo(-0.3, -0.12); c.lineTo(0.05, -0.12); line(c, '#ffffff90', 0.045);
+    disc(c, 0.3, -0.05, 0.2); fill(c, '#3c4a6e'); line(c, INK, 0.04); disc(c, 0.24, -0.12, 0.05); fill(c, '#ffffffc0');
+  },
+  mortar(c) {
+    card(c, -0.06, 0.04, 0.14, 0.22, 0.04, '#4a5b86'); line(c, INK, 0.035);
+    card(c, -0.38, -0.24, 0.62, 0.32, 0.12, '#3d8f6b'); line(c, INK, 0.04);
+    card(c, 0.2, -0.28, 0.16, 0.4, 0.05, '#ffd23f'); line(c, INK, 0.04);
+    c.beginPath(); for (const x of [-0.22, -0.06, 0.1]) { c.moveTo(x, -0.22); c.lineTo(x, 0.06); } line(c, '#ffffff66', 0.05);
+  },
   bazooka(c) {
     card(c, -0.05, 0.02, 0.13, 0.24, 0.04, '#4a5b86'); line(c, INK, 0.035);
     card(c, -0.48, -0.2, 0.84, 0.27, 0.1, '#8b6bff'); line(c, INK, 0.04);
@@ -74,6 +97,14 @@ const ICONS = {
   pistol: turned('pistol', 1.18, 0),
   blaster: turned('blaster', 0.98, 0.02),
   bazooka: turned('bazooka', 0.86, 0.08),
+  rapid: turned('rapid', 0.98, 0.02),
+  bowler: turned('bowler', 0.98, 0.04),
+  mortar: turned('mortar', 1.02, 0.05),
+  lucky: (c) => { c.save(); c.translate(0, 0.04); c.scale(1.5, 1.5); c.translate(-0.5, -0.58); bricks(c); c.restore(); star(c, 0.24, -0.26, 0.17); },
+  crush: (c) => { c.save(); c.translate(-0.06, 0.06); c.scale(0.72, 0.72); c.translate(-0.5, -0.42); brickWall(c, '#8fa0c4', 1); c.restore(); star(c, 0.26, -0.24, 0.2); },
+  heart: (c) => { c.save(); c.translate(0, 0.06); c.scale(2.9, 2.9); heartShape(c, 0, 0); line(c, INK, 0.05); fill(c, '#ff5a6e'); c.restore(); c.beginPath(); c.moveTo(0.24, 0.12); c.lineTo(0.24, 0.4); c.moveTo(0.1, 0.26); c.lineTo(0.38, 0.26); line(c, INK, 0.17); line(c, '#8df0a7', 0.1); },
+  turret: (c) => { c.scale(0.86, 0.86); c.translate(-0.5, -0.3); turret(c, '#ffb52e', 2, 0); },
+  crown: (c) => { c.scale(1.5, 1.5); crown(c); },
   quick: (c) => { // a drop with speed lines
     c.beginPath(); for (const [y, x] of [[-0.14, -0.26], [0.03, -0.42], [0.2, -0.3]]) { c.moveTo(x, y); c.lineTo(-0.08, y); } line(c, '#ffd23f', 0.08);
     c.save(); c.translate(0.14, 0.02); ball(c, 0.25); c.restore();
@@ -113,6 +144,30 @@ export function drawIcon(canvas, icon) {
   ICONS[icon](c);
 }
 
+function star(c, x, y, r) {
+  c.beginPath(); for (let i = 0; i < 10; i += 1) { const a = (i * Math.PI) / 5 - Math.PI / 2; const k = i % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * k, y + Math.sin(a) * k); } c.closePath(); line(c, INK, 0.07); fill(c, '#ffd23f');
+}
+function heartShape(c, x, y) { c.beginPath(); c.moveTo(x, y + 0.1); c.bezierCurveTo(x - 0.2, y - 0.04, x - 0.1, y - 0.17, x, y - 0.06); c.bezierCurveTo(x + 0.1, y - 0.17, x + 0.2, y - 0.04, x, y + 0.1); c.closePath(); }
+/** Around 0,0, about half a cell wide. */
+function crown(c) {
+  c.beginPath(); c.moveTo(-0.26, 0.16); c.lineTo(-0.3, -0.14); c.lineTo(-0.14, 0); c.lineTo(0, -0.22); c.lineTo(0.14, 0); c.lineTo(0.3, -0.14); c.lineTo(0.26, 0.16); c.closePath(); line(c, INK, 0.08); fill(c, '#ffd23f');
+  for (const [x, color] of [[-0.14, '#ff5a5f'], [0, '#3fa7ff'], [0.14, '#4ccf6b']]) { disc(c, x, 0.08, 0.035); fill(c, color); }
+}
+/** The chest in the middle of a siege. The more it is hit, the more light comes out. */
+function chest(c, hits, t) {
+  const open = 1 - hits / CHEST.hits;
+  disc(c, 0.5, 0.42, 0.62 + Math.sin(t * 3) * 0.05); fill(c, '#ffe46b38');
+  disc(c, 0.5, 0.86, 0.46, 0.13); fill(c, '#12305a50');
+  card(c, 0.06, 0.26, 0.88, 0.6, 0.08, '#9a5a2c'); line(c, INK, 0.045);
+  if (open) { c.fillStyle = '#fff3b0'; c.fillRect(0.1, 0.24 - open * 0.14, 0.8, 0.06 + open * 0.14); }
+  c.save(); c.translate(0, -open * 0.16);
+  c.beginPath(); c.moveTo(0.04, 0.3); c.lineTo(0.04, 0.08); c.quadraticCurveTo(0.08, -0.2, 0.5, -0.2); c.quadraticCurveTo(0.92, -0.2, 0.96, 0.08); c.lineTo(0.96, 0.3); c.closePath(); fill(c, '#c07a3e'); line(c, INK, 0.045);
+  for (const x of [0.2, 0.72]) card(c, x, -0.16, 0.08, 0.45, 0.02, '#ffd23f');
+  c.restore();
+  for (const x of [0.2, 0.72]) card(c, x, 0.32, 0.08, 0.52, 0.02, '#ffd23f');
+  card(c, 0.4, 0.22, 0.2, 0.24, 0.05, '#ffd23f'); line(c, INK, 0.035); disc(c, 0.5, 0.34, 0.035); fill(c, INK);
+}
+
 // ---------- what players build ----------
 
 /** A few loose bricks to pick up. */
@@ -132,6 +187,15 @@ function brickWall(c, color, hits) {
   card(c, 0.03, -0.02, 0.94, 0.38, 0.08, '#d9704a'); line(c, INK, 0.035);
   card(c, 0.13, 0.07, 0.74, 0.2, 0.06, color); line(c, INK, 0.03);
   if (hits < 2) cracks(c, 0.1, 2);
+}
+/** A water gun on a brick stand. */
+function turret(c, color, hits, angle) {
+  c.save(); c.translate(0, 0.28); c.scale(1, 0.72); brickWall(c, color, hits); c.restore();
+  c.save(); c.translate(0.5, 0.1); c.rotate(angle); if (Math.cos(angle) < -0.01) c.scale(1, -1);
+  card(c, 0.1, -0.08, 0.42, 0.16, 0.05, '#f4f8ff'); line(c, INK, 0.035);
+  c.restore();
+  disc(c, 0.5, 0.1, 0.25, 0.23); fill(c, color); line(c, INK, 0.045);
+  disc(c, 0.44, 0.02, 0.08, 0.05); fill(c, '#ffffffb0');
 }
 /** A little roof on posts. */
 function canopy(c, color) {
@@ -289,16 +353,44 @@ const WALLS = {
     box(c, colors);
     c.beginPath(); c.moveTo(0.16, 0.06); c.lineTo(0.4, 0.16); c.lineTo(0.52, -0.02); c.lineTo(0.84, 0.12); c.moveTo(0.4, 0.16); c.lineTo(0.5, 0.42); c.lineTo(0.44, 0.8); line(c, '#ff5a2e', 0.1); line(c, '#ffd23f', 0.04);
   },
+  jungle(c, colors) { // an old stone with moss
+    box(c, colors);
+    disc(c, 0.5, 0.14, 0.24, 0.2); line(c, colors[1], 0.06); disc(c, 0.5, 0.14, 0.08, 0.07); fill(c, colors[1]);
+    c.beginPath(); c.moveTo(0.04, -0.06); c.quadraticCurveTo(0.12, 0.16, 0.2, -0.08); c.quadraticCurveTo(0.3, 0.06, 0.4, -0.18); c.lineTo(0.12, -0.21); c.closePath(); fill(c, '#5cb54d');
+    c.beginPath(); c.moveTo(0.8, 0.48); c.lineTo(0.78, 0.74); c.moveTo(0.9, 0.46); c.lineTo(0.9, 0.64); line(c, '#5cb54d', 0.06);
+  },
+  frost(c, colors) {
+    box(c, colors);
+    c.beginPath(); c.moveTo(0.03, 0.1); c.lineTo(0.03, -0.1); c.quadraticCurveTo(0.03, -0.26, 0.2, -0.26); c.lineTo(0.8, -0.26); c.quadraticCurveTo(0.97, -0.26, 0.97, -0.1); c.lineTo(0.97, 0.1); c.quadraticCurveTo(0.8, 0.26, 0.64, 0.12); c.quadraticCurveTo(0.46, 0.3, 0.32, 0.13); c.quadraticCurveTo(0.16, 0.24, 0.03, 0.1); fill(c, '#ffffff');
+    c.beginPath(); c.moveTo(0.08, 0.66); c.lineTo(0.92, 0.66); c.moveTo(0.5, 0.5); c.lineTo(0.5, 0.66); line(c, colors[1], 0.04);
+  },
+  palace(c, colors) {
+    box(c, colors);
+    c.beginPath(); c.roundRect(0.13, -0.12, 0.74, 0.52, 0.08); line(c, '#ffd23f', 0.05);
+    c.beginPath(); c.moveTo(0.5, -0.02); c.lineTo(0.64, 0.14); c.lineTo(0.5, 0.3); c.lineTo(0.36, 0.14); c.closePath(); fill(c, '#ffd23f');
+  },
+  beach(c, colors) { // a parasol from above
+    box(c, colors);
+    for (let i = 0; i < 8; i += 1) { c.beginPath(); c.moveTo(0.5, 0.13); c.ellipse(0.5, 0.13, 0.36, 0.28, 0, (i * Math.PI) / 4, ((i + 1) * Math.PI) / 4); c.closePath(); fill(c, i % 2 ? '#ffffff' : '#ff6b6b'); }
+    disc(c, 0.5, 0.13, 0.05); fill(c, INK);
+  },
 };
 
 /** Small things on the ground, so each map feels like a place. Never in the way of what matters. */
 const DETAILS = {
   candy: (c, n) => { c.beginPath(); c.moveTo(0.3, 0.3); c.lineTo(0.42, 0.36); line(c, ['#ff9cc0', '#9fd4ff', '#ffd98a'][n % 3], 0.07); c.beginPath(); c.moveTo(0.64, 0.7); c.lineTo(0.7, 0.6); line(c, ['#b9ecc3', '#ff9cc0', '#d6bcff'][n % 3], 0.07); },
   corn: (c) => { c.beginPath(); for (const x of [0.3, 0.46, 0.6]) { c.moveTo(x, 0.7); c.lineTo(x + 0.08, 0.5); } line(c, '#b98d45', 0.05); },
+  jungle: (c) => { c.beginPath(); for (const x of [0.3, 0.46, 0.6]) { c.moveTo(x, 0.7); c.lineTo(x + 0.06, 0.52); } line(c, '#639443', 0.05); },
+  beach: (c, n) => { disc(c, 0.4, 0.5, 0.07, 0.05); fill(c, ['#ffffff', '#ffb3a8', '#e0c68a'][n % 3]); },
   factory: (c) => { for (const [x, y] of [[0.12, 0.12], [0.88, 0.12], [0.12, 0.88], [0.88, 0.88]]) { disc(c, x, y, 0.04); fill(c, '#8b95a6'); } },
   moon: (c, n) => { const r = 0.14 + (n % 3) * 0.06; disc(c, 0.5, 0.52, r, r * 0.75); fill(c, '#666d94'); disc(c, 0.5, 0.56, r * 0.85, r * 0.55); fill(c, '#7177a0'); },
 };
 
+/** Jungle grass, as high as corn. */
+function grass(c) {
+  c.beginPath(); for (const [x, lean, h] of [[0.12, -0.08, 0.9], [0.3, 0.06, 1.1], [0.46, -0.05, 1.0], [0.62, 0.08, 1.15], [0.78, -0.04, 0.95], [0.92, 0.06, 0.9]]) { c.moveTo(x, 0.98); c.quadraticCurveTo(x, 0.98 - h * 0.6, x + lean * 2, 0.98 - h); }
+  line(c, '#2f6f35', 0.15); line(c, '#4fa04a', 0.08);
+}
 function stalks(c) {
   for (const [x, y, h] of [[0.16, 0.8, 0.9], [0.5, 0.78, 1.0], [0.84, 0.8, 0.9], [0.32, 0.98, 1.0], [0.68, 0.98, 1.0]]) {
     c.beginPath(); c.moveTo(x, y); c.lineTo(x, y - h); line(c, '#3f8f3a', 0.07);
@@ -333,7 +425,7 @@ function sprites(theme, map, px) {
     1: paint(tough(2)),
     b: paint(bricks),
     '#': paint((c) => WALLS[map](c, theme.wall)),
-    corn: paint(stalks),
+    corn: paint(map === 'jungle' ? grass : stalks),
   };
 }
 
@@ -357,12 +449,12 @@ function water(c, x, y, sides, left, t, [part, color]) {
 // ---------- what flies through the air ----------
 
 const LIFT = 0.45; // the height at which a shot leaves the weapon
-const arcOf = (s) => (s.rocket ? 1.9 + 0.3 * Math.hypot(s.x - s.fx, s.y - s.fy) : 0.7 + 0.24 * Math.hypot(s.x - s.fx, s.y - s.fy));
+const arcOf = (s) => (s.roll ? 0 : s.pierce ? 3 + 0.38 * Math.hypot(s.x - s.fx, s.y - s.fy) : s.rocket ? 1.9 + 0.3 * Math.hypot(s.x - s.fx, s.y - s.fy) : 0.7 + 0.24 * Math.hypot(s.x - s.fx, s.y - s.fy));
 /** Where a shot shows after the part `k` of its way: on the ground, and lifted into the air. */
 function along(s, k) {
   const x = s.fx + (s.x - s.fx) * k + 0.5;
   const ground = s.fy + (s.y - s.fy) * k + 0.5;
-  return { x, ground, y: ground - Math.sin(k * Math.PI) * arcOf(s) - (s.hop ? 0 : LIFT * (1 - k)) };
+  return { x, ground, y: ground - Math.sin(k * Math.PI) * arcOf(s) - (s.hop || s.roll ? 0 : LIFT * (1 - k)) };
 }
 const partOf = (s) => 1 - Math.max(0, s.left) / s.time;
 
@@ -393,6 +485,14 @@ function shot(c, s, t, teams) {
     c.rotate(Math.atan2(next.y - last.y, next.x - last.x));
     rocket(c, 0.6 + Math.sin(t * 50) * 0.4);
     disc(c, -0.08, 0.02, 0.08); fill(c, colorOf(s.owner, teams)); line(c, INK, 0.025);
+  } else if (s.roll) {
+    c.rotate(k * Math.hypot(s.x - s.fx, s.y - s.fy) * 2.6 * (s.x < s.fx ? -1 : 1));
+    ball(c, 0.36, s.cold ? '#8fd9ff' : '#2a6fd0'); disc(c, 0, 0, 0.13); fill(c, colorOf(s.owner, teams)); line(c, INK, 0.035);
+    for (const a of [0, 2.1, 4.2]) { disc(c, Math.cos(a) * 0.24, Math.sin(a) * 0.24, 0.045); fill(c, INK); }
+  } else if (s.pierce) {
+    c.scale(1.25, 1.25); ball(c, 0.32, s.cold ? '#8fd9ff' : '#2a6fd0');
+    for (let i = 0; i < 6; i += 1) { const a = i * Math.PI / 3 + t * 3; disc(c, Math.cos(a) * 0.3, Math.sin(a) * 0.3, 0.05); fill(c, '#ffd23f'); line(c, INK, 0.025); }
+    disc(c, 0, 0.02, 0.11); fill(c, colorOf(s.owner, teams));
   } else {
     const wobble = Math.sin(t * 26 + s.id) * 0.09;
     c.scale(1 + wobble, 1 - wobble);
@@ -402,7 +502,7 @@ function shot(c, s, t, teams) {
   c.restore();
 }
 
-const isTall = (c) => c === '#' || isBox(c);
+const isTall = (c) => c === '#' || c === 'T' || isBox(c);
 /** Marks the cells that are about to get wet, on the floor or on top of a block. */
 function wetSoon(c, scene, place, color, strong) {
   c.fillStyle = color;
@@ -432,7 +532,7 @@ function aiming(c, scene, me, { range, places, ready }, color, t) {
   for (const p of places) {
     wetSoon(c, scene, p, ready ? color : '#8a94ab', 0.36);
     const way = { ...p, fx: me.x, fy: me.y };
-    const dots = Math.max(5, Math.round(arcOf(way) * 3));
+    const dots = Math.max(5, Math.round(p.roll ? Math.hypot(p.x - me.x, p.y - me.y) * 2 : arcOf(way) * 3));
     for (let n = 0; n < dots; n += 1) {
       const at = along(way, (n + (ready ? (t * 1.6) % 1 : 0.5)) / dots);
       disc(c, at.x, at.y, 0.085); fill(c, INK); disc(c, at.x, at.y, 0.055); fill(c, tint);
@@ -507,8 +607,8 @@ function hearts(c, p) {
   const w = 0.25;
   for (let i = 0; i < HEARTS; i += 1) {
     const x = p.x + 0.5 + (i - (HEARTS - 1) / 2) * w;
-    const y = Math.max(-0.5, p.y - 0.42);
-    c.beginPath(); c.moveTo(x, y + 0.1); c.bezierCurveTo(x - 0.2, y - 0.04, x - 0.1, y - 0.17, x, y - 0.06); c.bezierCurveTo(x + 0.1, y - 0.17, x + 0.2, y - 0.04, x, y + 0.1); c.closePath();
+    const y = Math.max(-0.5, p.y - (p.king ? 0.78 : 0.42));
+    heartShape(c, x, y);
     line(c, '#0b1d3a', 0.08); fill(c, i < p.hearts ? '#ff5a6e' : '#54607c');
   }
 }
@@ -680,14 +780,14 @@ function pitShade(c, size) {
 /**
  * Paints the whole board with its top left corner at 0,0. `px` is how many real pixels one cell takes.
  * scene: map, size, grid, t, and in a game also teams, shots, blasts, players, names, seat, gone, rings, warn,
- * the `walls`, `roofs` and `cores` of the towers, how much those are `shaken`, the place `plan` where you would build,
+ * the `walls`, `roofs` and `cores` of the towers, the `chest`, the seat of the `king` (-1 for a free crown), how much those are `shaken`, the place `plan` where you would build,
  * your own `aim`, `loaded` from 0 to 1, `kicks` of the weapons that just went off,
  * effects, emotes, talks, whether to point out your own player,
  * `calm` for less movement, and `sunken` to show the pit around it
  */
 export function drawBoard(c, given, px) {
   const scene = { walls: new Map(), roofs: new Map(), top: 0, ...given };
-  const { map, size, grid, teams = false, t = 0, shots = [], blasts = [], players = [], names = [], seat = -1, gone = [], rings = 0, warn = false, effects = [], emotes = [], talks = [], aim = null, loaded = 1, kicks = [], point = false, calm = false, sunken = false, walls, roofs, cores = null, shaken = [], plan = null, top } = scene;
+  const { map, size, grid, teams = false, t = 0, shots = [], blasts = [], players = [], names = [], seat = -1, gone = [], rings = 0, warn = false, effects = [], emotes = [], talks = [], aim = null, loaded = 1, kicks = [], point = false, calm = false, sunken = false, walls, roofs, cores = null, chest: chestHits = 0, king, shaken = [], plan = null, top } = scene;
   const ground = groundOf(map);
   const seen = players.map((p, i) => !!p && (mates(scene, i, seat) || canSee(scene, players[seat], p)));
   const art = look(map, size, px);
@@ -710,6 +810,11 @@ export function drawBoard(c, given, px) {
       if (belt) arrows(c, x, y, belt, calm ? 0.25 : t);
     }
   }
+  if (isCrown(map)) { // the hill: a golden carpet
+    const m = (size - 1) / 2 - 1;
+    card(c, m + 0.05, m + 0.05, 2.9, 2.9, 0.22, '#d9a520'); card(c, m + 0.16, m + 0.16, 2.68, 2.68, 0.16, '#b3263f');
+    c.beginPath(); c.roundRect(m + 0.32, m + 0.32, 2.36, 2.36, 0.12); line(c, '#ffd23f', 0.05);
+  }
   for (const layer of WATER) for (const b of blasts) water(c, b.i % size, Math.floor(b.i / size), b.sides, b.left, t, layer);
 
   for (const s of shots) wetSoon(c, scene, s, colorOf(s.owner, teams), 0.12 + 0.3 * Math.max(0, partOf(s)));
@@ -719,9 +824,19 @@ export function drawBoard(c, given, px) {
   players.forEach((p, i) => {
     if (p && seen[i] && (p.alive || gone[i] < 1)) rows[Math.max(0, Math.min(size - 1, Math.round(p.y)))].push(() => person(c, p, i, { t, teams, mine: i === seat, gone: p.alive ? 0 : gone[i], size: GROWN, kick: kicks[i] ?? 0, loaded }));
   });
-  for (const [i, { owner, hits }] of walls) {
-    rows[Math.floor(i / size)].unshift(() => { c.save(); c.translate(i % size, Math.floor(i / size)); brickWall(c, colorOf(owner, teams), hits); c.restore(); });
+  for (const [i, { owner, hits, turret: gun }] of walls) {
+    const [x, y] = [i % size, Math.floor(i / size)];
+    rows[y].unshift(() => {
+      c.save(); c.translate(x, y);
+      if (gun) {
+        const last = shots.find((s) => s.turret && s.fx === x && s.fy === y);
+        const foe = last ?? players.filter((p, n) => p?.alive && seen[n] && n !== owner && !mates(scene, n, owner)).sort((p, q) => Math.hypot(p.x - x, p.y - y) - Math.hypot(q.x - x, q.y - y))[0];
+        turret(c, colorOf(owner, teams), hits, foe ? Math.atan2(foe.y - y, foe.x - x) : 0);
+      } else brickWall(c, colorOf(owner, teams), hits);
+      c.restore();
+    });
   }
+  if (chestHits) rows[(size - 1) / 2].unshift(() => { c.save(); c.translate((size - 1) / 2, (size - 1) / 2); chest(c, chestHits, calm ? 0 : t); c.restore(); });
   if (isSiege(map)) {
     for (const team of [0, 1]) {
       const row = team === top ? 2 : size - 2; // where its front stands
@@ -755,6 +870,13 @@ export function drawBoard(c, given, px) {
     canopy(c, colorOf(owner, teams));
     c.restore();
   }
+  if (isCrown(map) && king !== undefined) { // on the head of its king, or waiting in the middle
+    const p = players[king];
+    c.save();
+    if (p?.alive) { c.translate(p.x + 0.5, p.y - 0.28); c.scale(1.15, 1.15); } else { c.translate(size / 2, size / 2 - 0.2 + (calm ? 0 : Math.sin(t * 3) * 0.1)); c.scale(1.8, 1.8); }
+    crown(c);
+    c.restore();
+  }
   if (plan && !aim) {
     c.setLineDash([0.16, 0.12]);
     c.beginPath(); c.roundRect(plan.x + 0.08, plan.y + 0.08, 0.84, 0.84, 0.14); fill(c, '#ffffff26'); line(c, '#ffffffc0', 0.06);
@@ -764,7 +886,7 @@ export function drawBoard(c, given, px) {
   for (const s of shots) mark(c, s, colorOf(s.owner, teams));
   for (const s of shots) shot(c, s, t, teams);
   for (const e of effects) effect(c, e);
-  players.forEach((p, i) => { if (p?.alive && seen[i] && p.hearts < HEARTS) hearts(c, p); });
+  players.forEach((p, i) => { if (p?.alive && seen[i] && p.hearts < HEARTS) hearts(c, { ...p, king: i === king }); });
   players.forEach((p, i) => { if (p?.alive && seen[i] && names[i] && !talks[i] && !(point && i === seat)) label(c, p, names[i], i === seat, size); });
   players.forEach((p, i) => { if (p?.alive && seen[i] && emotes[i]) emote(c, p, emotes[i]); });
   players.forEach((p, i) => { if (p?.alive && seen[i] && talks[i]) speech(c, p, talks[i], size); });

@@ -76,7 +76,7 @@ body { --side: 188px; }
 #loadBar.busy i { background: #ffb52e; }
 #hearts { display: flex; justify-content: center; gap: 5px; font-size: 1.55rem; line-height: 1; color: #ff5a6e; }
 #hearts .gone { color: #ffffff2e; }
-#builds { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 7px; }
+#builds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px 6px; }
 #bricks { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; justify-content: center; margin: 0; color: var(--text); }
 #bricks canvas { position: static; width: 28px; height: 28px; }
 #game #builds button { display: grid; justify-items: center; gap: 1px; min-width: 0; padding: 4px 2px 6px; font-size: .85rem; line-height: 1.2; }
@@ -192,7 +192,7 @@ select option { color: var(--text); background: #14223f; }
 #shopNote { color: #ffb3a8; }
 #guns, #ammos { display: grid; gap: 12px; margin: 0 0 6px; padding: 0; list-style: none; }
 #guns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-#ammos { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+#ammos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 #shop li { display: flex; flex-direction: column; gap: 6px; align-items: center; padding: 10px 12px 15px; text-align: center; background: var(--well); border-radius: 14px; box-shadow: var(--sunk); }
 #shop li.on { box-shadow: var(--sunk), 0 0 0 3px var(--you); }
 #shop li canvas { position: static; width: 84px; height: 84px; }
@@ -230,15 +230,18 @@ select option { color: var(--text); background: #14223f; }
 #front .column { gap: 14px; }
 #front .column > p { font-size: .92rem; }
 #front .column > h2 { display: flex; align-items: center; min-height: 40px; }
-#queues { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+#queues { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+#queues [data-mode=crown] { --top: #b8862b; --face: #8f6519; --edge: #4d350a; }
+#queues .faces { position: relative; }
+#queues .faces canvas:not(.avatar) { position: absolute; top: -26px; left: 50%; width: 62px; height: 62px; margin-left: -31px; }
 #queues button { --rise: 8px; display: grid; justify-items: center; align-content: start; gap: 2px; min-height: 212px; padding: 20px 10px 12px; font-weight: 400; text-shadow: none; border-radius: 18px; }
 #queues [data-mode=teams] { --top: #6a4fa8; --face: #4b3683; --edge: #291c4d; }
 #queues .faces { display: flex; justify-content: center; height: 92px; }
 #queues .avatar { width: 84px; height: 84px; }
 #queues .faces .avatar ~ .avatar { margin-left: -34px; }
 #queues .faces .avatar:nth-child(3) { margin-left: -4px; }
-#queues [data-mode=teams] .avatar { width: 66px; height: 66px; margin-top: 14px; }
-#queues b { font-size: 1.5rem; line-height: 1.2; }
+#queues [data-mode=teams] .avatar { width: 54px; height: 54px; margin-top: 22px; }
+#queues b { font-size: 1.35rem; line-height: 1.2; }
 #queues small { min-height: 1.4em; font-size: .92rem; font-weight: 700; color: #8df0a7; }
 #rooms { display: grid; flex: 1 1 212px; align-content: start; gap: 8px; min-height: 212px; max-height: 300px; margin: 0; padding: 10px; overflow-y: auto; list-style: none; background: var(--well); border-radius: 14px; box-shadow: var(--sunk); }
 #rooms li { display: flex; gap: 12px; align-items: center; padding: 8px 10px 11px 14px; background: linear-gradient(#22365f, #1a2a4c); border-radius: 12px; box-shadow: inset 0 1px 0 #ffffff24; }
@@ -266,6 +269,7 @@ select option { color: var(--text); background: #14223f; }
 #openRoom { padding: 0; border: 0; background: none; }
 #openRoom span { color: var(--text); }
 #swap { --rise: 4px; flex: none; min-height: 34px; margin: 0 0 4px auto; padding: 2px 14px; font-size: .92rem; }
+#players:not(.teams) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #players.teams { row-gap: 28px; padding-top: 22px; }
 #players.teams li:nth-child(3n + 1)::before { position: absolute; top: -21px; left: 2px; font-size: .85rem; font-weight: 700; white-space: nowrap; }
 #players.teams li:nth-child(1)::before { content: 'Red team'; color: #ff8f92; }
@@ -391,6 +395,7 @@ body.tight #fighters li { position: relative; padding-bottom: 6px; }
 body.tight #game #talk, body.tight #game #faces { position: fixed; bottom: 12px; right: 12px; width: 44px; min-height: 44px; padding: 0; font-size: 1.2rem; border-radius: 50%; }
 body.tight #game #talk { right: 64px; }
 body.tight #talk em, body.tight #talk kbd { display: none; }
+body.tight #builds { gap: 7px; }
 body.tight #emotes { position: fixed; right: 12px; bottom: 66px; grid-template-columns: repeat(4, 56px); gap: 7px; padding: 8px 8px 13px; background: linear-gradient(#22365f, #14223f); border-radius: 16px; box-shadow: inset 0 2px 0 #ffffff2e, 0 5px 0 #0a1224; }
 @media (pointer: coarse) {
   #game kbd, body.tight #weapon { display: none; }
@@ -407,7 +412,69 @@ body.tight #emotes { position: fixed; right: 12px; bottom: 66px; grid-template-c
   body.tight.lefty #emotes { right: auto; left: 12px; }
   body.tight.lefty #hearts { right: 14px; left: auto; }
 }
-@media (max-width: 820px) {
+/* ---------- a phone on its side: board in the middle, a thumb on each side ---------- */
+body.flat #cabinet { border-radius: 0; box-shadow: none; }
+body.flat #left, body.flat #right { gap: 6px; padding: 0 8px; }
+body.flat #cabinet { top: 0; height: 100%; }
+body.flat.lefty #left { left: calc(var(--x) + var(--w)); }
+body.flat.lefty #right { left: calc(var(--x) - var(--side)); }
+body.flat #times { justify-content: flex-start; gap: 8px; margin-left: 48px; min-height: 40px; align-items: center; }
+body.flat #clock { font-size: 1.4rem; }
+body.flat #phase { font-size: .85rem; white-space: nowrap; }
+body.flat #big { width: var(--w); font-size: 3rem; }
+body.flat #big.small { width: max-content; max-width: var(--w); font-size: 1.7rem; }
+body.flat #cabinet::after { inset: calc(var(--y) - 1px) calc(var(--side) - 1px); }
+body.flat #towers { grid-template-columns: 1fr 1fr; }
+body.flat .tower { padding: 1px 6px 5px; font-size: .85rem; }
+body.flat .tower span { display: none; }
+body.flat .tower div { justify-content: center; }
+body.flat .tower i { height: 5px; margin-top: 0; }
+body.flat #fighters { gap: 0; font-size: .85rem; }
+body.flat #fighters li { min-height: 25px; gap: 5px; }
+body.flat #fighters .avatar { width: 23px; height: 23px; }
+body.flat #fighters small { height: 4px; margin-top: 0; }
+body.flat #side { margin: 0; padding: 0; }
+body.flat #news { display: none; }
+body.flat #game #talk { position: fixed; top: 8px; left: 8px; width: 40px; min-height: 36px; padding: 0; }
+body.flat.lefty #game #talk { left: calc(var(--x) + var(--w) + 8px); }
+body.flat #talk em, body.flat #weapon, body.flat #loaded { display: none; }
+body.flat #game #chat.open { position: fixed; top: 8px; left: var(--x); z-index: 2; width: var(--w); max-height: 60vh; }
+body.flat #mine { order: 2; gap: 5px; }
+body.flat #right #tools { order: 1; margin-top: 0; padding: 8px 0 0; flex-wrap: nowrap; gap: 6px; }
+body.flat #game #tools button { flex: 1 1 0; min-width: 0; min-height: 36px; font-size: 1rem; }
+body.flat #game #tools #quit { flex: 1.5 1 0; font-size: .85rem; }
+body.flat #hearts { font-size: 1.25rem; }
+body.flat #bricks canvas { width: 22px; height: 22px; }
+body.flat #builds { gap: 5px 6px; }
+body.flat #game #builds button { padding: 3px 0 4px; min-height: 42px; }
+body.flat #builds button span { display: none; }
+body.flat #emotes.open { position: fixed; top: 54px; right: 8px; z-index: 2; grid-template-columns: repeat(2, 56px); padding: 8px; background: #14223f; border-radius: 14px; }
+body.flat.lefty #emotes.open { right: auto; left: 8px; }
+body.flat #aimPad { right: calc((var(--side) - 122px) / 2); bottom: 12px; width: 122px; height: 122px; }
+body.flat.lefty #aimPad { right: auto; left: calc((var(--side) - 122px) / 2); }
+body.flat #tip { font-size: .9rem; }
+/* Menus on a phone on its side: less air, two columns, and the page scrolls. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .menu { gap: 10px 16px; padding: 10px 14px 18px; }
+  .menu h1 { font-size: 1.5rem; }
+  .crew { display: none; }
+  .column { gap: 10px; }
+  #front > .live { display: none; }
+  .gear { min-height: 46px; padding: 3px 8px 7px 14px; }
+  .kit span { height: 34px; }
+  .kit canvas { width: 30px; height: 30px; }
+  #people .head { flex-wrap: wrap; }
+  #lobby > footer { position: sticky; bottom: -18px; margin: 0 -14px -18px; padding: 6px 14px 14px; background: #14213d; }
+  #lobby > footer button { min-height: 40px; padding: 4px; }
+  #queues button { min-height: 128px; padding: 10px 6px 8px; }
+  #queues .faces { height: 56px; }
+  #queues .avatar { width: 52px; height: 52px; }
+  #queues [data-mode=teams] .avatar { width: 38px; height: 38px; margin-top: 12px; }
+  #queues .faces canvas:not(.avatar) { top: -14px; width: 40px; height: 40px; margin-left: -20px; }
+  #queues b { font-size: 1.1rem; }
+  #queues button > span:not(.faces) { font-size: .85rem; line-height: 1.25; }
+}
+@media (max-width: 820px) and (orientation: portrait), (max-width: 600px) {
   .menu { grid-template-columns: minmax(0, 1fr); padding: 14px; }
   .menu > header { flex-wrap: wrap; gap: 6px 14px; }
   .menu nav { flex-wrap: wrap; margin-left: 0; }
@@ -423,7 +490,9 @@ body.tight #emotes { position: fixed; right: 12px; bottom: 66px; grid-template-c
   #queues button { min-height: 176px; padding: 14px 6px 10px; }
   #queues .faces { height: 70px; }
   #queues .avatar { width: 66px; height: 66px; }
-  #queues [data-mode=teams] .avatar { width: 50px; height: 50px; }
+  #queues [data-mode=teams] .avatar { width: 38px; height: 38px; }
+  #queues b { font-size: 1.1rem; }
+  #queues .faces canvas:not(.avatar) { top: -18px; width: 48px; height: 48px; margin-left: -24px; }
   #queues .faces .avatar ~ .avatar { margin-left: -26px; }
   #rooms { flex-basis: auto; min-height: 84px; }
   #rooms .none { min-height: 62px; }

@@ -6,7 +6,7 @@ import { EMOTE_SECONDS, PIT, TALK_SECONDS, debris, drawAvatar, drawBoard, drawIc
 import { askGear, onGear, playerKey, setGear, showGear, unlocked } from './arcade-shop.js';
 import { AMMO, GUNS, HEARTS, statsOf } from './shared/arcade-gear.js';
 import { findServer } from './server-url.js';
-import { BRICKS, BUILDS, DIRS, DT, EMOTES, LEVELS, MAPS, MODES, SEATS, SIEGE, TEAMS, TIDE, angleTo, buildCell, canBuild, colorOf, createGrid, isBox, isSiege, landings, mapsFor, move, seconds, sidesLeft, siegeLead, sizeOf, teamOf, tideNow, tideOf, unpack, unpackBoard } from './shared/arcade.js';
+import { BRICKS, BUILDS, CROWN, DIRS, DT, EMOTES, LEVELS, MAPS, MODES, SEATS, SIEGE, TEAMS, TIDE, angleTo, buildCell, canBuild, colorOf, comesBack, createGrid, isBox, isCrown, isSiege, landings, mapsFor, move, pointsOf, ranking, seatsOf, seconds, sidesLeft, siegeLead, sizeOf, teamOf, tideNow, tideOf, unpack, unpackBoard } from './shared/arcade.js';
 
 // The site shows this page in a frame at /mini-games. Game links point there, not here.
 const page = window.parent;
@@ -26,8 +26,8 @@ const walkKeys = () => [0, 1].map((n) => WALK.map((a) => options.keys[a][n])).fi
 const shortHelp = () => (touch ? 'Drag on the left to walk. Drag the round button to aim, let go to shoot\nBreak boxes for bricks, tap a button to build' : `${walkKeys()}: walk · hold the mouse button to aim, let go to shoot\nBreak boxes for bricks · right click builds a wall · ${keysOf('roof')} builds a roof`);
 /** What each key or touch does, for the help page. */
 const help = () => (touch
-  ? [['Walk', 'Drag on the left'], ['Aim', 'Drag the round button'], ['Shoot', 'Let go'], ['Do not shoot', 'Back to the middle, then let go'], ['Wall', 'Tap: in front of you'], ['Roof', 'Tap: over yourself']]
-  : [['Walk', `${walkKeys()}, two at once for diagonal`], ['Aim', `Hold the mouse button, or ${keysOf('fire')}, and point`], ['Shoot', 'Let go'], ['Do not shoot', 'Right click while you aim'], ['Wall', `Right click, or ${keysOf('wall')}`], ['Roof', keysOf('roof')], ['Chat', keysOf('chat')], ['Emotes', EMOTES.map((_, i) => firstKey(`emote${i + 1}`)).join(' ')]]);
+  ? [['Walk', 'Drag on the left'], ['Aim', 'Drag the round button'], ['Shoot', 'Let go'], ['Do not shoot', 'Back to the middle, then let go'], ['Wall', 'Tap: in front of you'], ['Roof', 'Tap: over yourself'], ['Turret', 'Tap: in front of you']]
+  : [['Walk', `${walkKeys()}, two at once for diagonal`], ['Aim', `Hold the mouse button, or ${keysOf('fire')}, and point`], ['Shoot', 'Let go'], ['Do not shoot', 'Right click while you aim'], ['Wall', `Right click, or ${keysOf('wall')}`], ['Roof', keysOf('roof')], ['Turret', keysOf('turret')], ['Chat', keysOf('chat')], ['Emotes', EMOTES.map((_, i) => firstKey(`emote${i + 1}`)).join(' ')]]);
 
 let ws = null;
 let seat = -1;
@@ -49,6 +49,7 @@ let emotes = []; // per seat: { text, at }
 let shake = 0;
 let towerHits = []; // per team: when their tower was last hit
 let warnedAt = -1e9;
+let crownAt = -1e9; // when we last said who has the crown
 
 // ---------- screens ----------
 
@@ -65,11 +66,15 @@ function newTrack() {
 }
 newTrack();
 
+/** While we play on a phone on its side, the site gives us the whole page. */
+const wholePage = (on) => page.document.documentElement.classList.toggle('mini-games-playing', on);
+addEventListener('pagehide', () => wholePage(false));
 function show(id) {
   for (const s of ['front', 'lobby', 'results', 'notice']) $(s).hidden = s !== id;
   $('game').hidden = id !== 'game';
   $('touch').hidden = !touch || id !== 'game';
   $('cabinet').hidden = id !== 'game';
+  wholePage(id === 'game');
   const spot = $(id).querySelector('.chatSpot'); // there is one chat, and it goes along
   if (spot && $('chat').parentElement !== spot) {
     const writing = id !== 'game' && document.activeElement === $('text');
@@ -178,7 +183,9 @@ async function connect(first) {
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 $('queues').append(...Object.entries(MODES).map(([mode, { name, about }]) => {
   const teams = mode === 'teams';
-  const b = el('button', {}, el('span', { className: 'faces' }, ...(teams ? [0, 1, 3, 4] : [2]).map((i) => avatar(i, 112, teams))), el('b', { textContent: name }), el('span', { textContent: about }), el('small'));
+  const faces = { solo: [2], crown: [3], teams: [0, 1, 3, 4] }[mode].map((i) => avatar(i, 112, teams));
+  if (mode === 'crown') faces.push(icon('crown', 112));
+  const b = el('button', {}, el('span', { className: 'faces' }, ...faces), el('b', { textContent: name }), el('span', { textContent: about }), el('small'));
   b.dataset.mode = mode;
   b.onclick = () => enter({ t: 'arcadeQueue', mode });
   return b;
@@ -218,7 +225,7 @@ function showLive(live) {
     const join = el('button', { textContent: 'Join', onclick: () => enter({ t: 'arcadeJoin', code: r.code }) });
     join.setAttribute('aria-label', `Join the room of ${r.host}`);
     const facts = [MODES[r.mode]?.name, MAPS[r.map]?.name ?? 'Surprise map', r.playing && 'Game is on'].filter(Boolean).join(' · ');
-    return el('li', {}, el('div', {}, el('b', { textContent: `${r.host}’s room` }), el('small', { textContent: facts })), el('span', { textContent: `${r.people}/${SEATS}`, title: `${r.people} of ${SEATS} players` }), join);
+    return el('li', {}, el('div', {}, el('b', { textContent: `${r.host}’s room` }), el('small', { textContent: facts })), el('span', { textContent: `${r.people}/${seatsOf(r.mode)}`, title: `${r.people} of ${seatsOf(r.mode)} players` }), join);
   }) : [el('li', { className: 'none', textContent: 'No open rooms right now. Create one and invite friends.' })])));
 }
 
@@ -259,10 +266,10 @@ $('anyMap').onchange = () => send({ t: 'map', map: 'random' });
 const nameBox = el('input', { id: 'name', maxLength: 14, autocomplete: 'off', spellcheck: false, title: 'Change your name' });
 nameBox.setAttribute('aria-label', 'Your name');
 const cost = (what) => `${BUILDS[what].cost} ${BUILDS[what].cost === 1 ? 'brick' : 'bricks'}`;
-const BUILD_HELP = { wall: { name: `Wall, ${cost('wall')}`, about: `Takes ${BUILDS.wall.hits} hits. Your team walks through` }, roof: { name: `Roof, ${cost('roof')}`, about: 'Stops one shot from above. Also fits on your tower' } };
+const BUILD_HELP = { wall: { name: `Wall, ${cost('wall')}`, about: `Takes ${BUILDS.wall.hits} hits. Your team walks through` }, roof: { name: `Roof, ${cost('roof')}`, about: 'Stops one shot from above. Also fits on your tower' }, turret: { name: `Turret, ${cost('turret')}`, about: `Shoots at rivals by itself. Takes ${BUILDS.turret.hits} hits, one for each player` } };
 $('guide').append(...Object.entries({ ...GUNS, ...AMMO, ...BUILD_HELP }).map(([key, { name, about }]) => el('li', {}, icon(key), el('span', {}, el('b', { textContent: name }), `${about}.`))));
 document.querySelectorAll('.crew').forEach((crew) => crew.append(...[1, 0, 2].map((i) => avatar(i, 128))));
-$('modes').append(...Object.entries(MODES).map(([mode, { name, about }]) => el('label', { title: about }, el('input', { type: 'radio', name: 'mode', value: mode, onchange: () => send({ t: 'mode', mode }) }), el('span', { textContent: name }))));
+$('modes').append(...Object.entries(MODES).map(([mode, { name, about }]) => el('label', { title: about }, el('input', { type: 'radio', name: 'mode', value: mode, onchange: () => send({ t: 'mode', mode }) }), el('span', { textContent: name.split(' ')[0] }))));
 $('swap').onclick = () => send({ t: 'team' });
 $('openRoom').firstChild.onchange = (e) => send({ t: 'open', on: e.target.checked });
 
@@ -295,7 +302,9 @@ const levelName = (level) => LEVELS[level]?.name ?? 'Random';
 function showPlayers({ players, host: leader }, host) {
   const list = $('players');
   while (list.children.length < SEATS) list.append(el('li'));
-  players.forEach((p, i) => {
+  const size = seatsOf(lobby.mode);
+  [...list.children].forEach((li, i) => { li.hidden = i >= size; });
+  players.slice(0, size).forEach((p, i) => {
     const old = list.children[i];
     if (i === seat && old.contains(nameBox) && document.activeElement === nameBox) return; // do not take the name away while they write it
     if (host && (!p || p.bot)) { // the button stays the same one, so quick clicks all count
@@ -337,7 +346,7 @@ function onLobby(msg) {
       emotes = [];
       talks = [];
       towerHits = [];
-      warnedAt = -1e9;
+      warnedAt = crownAt = -1e9;
       buildWish = null;
       hurryMusic(false);
       tips = null;
@@ -348,8 +357,8 @@ function onLobby(msg) {
     return;
   }
 
-  const fits = mapsFor(inTeams());
-  $('maps').classList.toggle('few', fits.length < 4);
+  const fits = mapsFor(msg.mode);
+  $('maps').classList.toggle('few', fits.length < 3);
   for (const label of $('maps').querySelectorAll('label')) label.hidden = !fits.includes(label.querySelector('input').value);
   for (const input of document.querySelectorAll('[name=map]')) { input.checked = input.value === msg.map; input.disabled = !host; }
   $('mapAbout').textContent = msg.map === 'random' ? 'A different map each game' : MAPS[msg.map].about;
@@ -367,8 +376,8 @@ function onLobby(msg) {
   const here = msg.players.flatMap((p, i) => (p ? [i] : []));
   if (msg.queue) {
     startsAt = performance.now() + (msg.left ?? 0);
-    $('queueTitle').textContent = inTeams() ? 'Finding teams' : 'Finding players';
-    $('queueText').textContent = here.length === SEATS ? 'Everyone is here. Get ready!' : `${here.length} of ${SEATS} here. Bots take the empty places.`;
+    $('queueTitle').textContent = inTeams() ? 'Finding teams' : `Finding players for ${MODES[msg.mode].name}`;
+    $('queueText').textContent = here.length === seatsOf(msg.mode) ? 'Everyone is here. Get ready!' : `${here.length} of ${seatsOf(msg.mode)} here. Bots take the empty places.`;
   }
   const enough = new Set(here.map((i) => (inTeams() ? teamOf(i) : i))).size > 1;
   $('start').hidden = !host;
@@ -393,7 +402,7 @@ function onLobby(msg) {
     const mine = order.find((o) => o.seat === seat);
     const mySide = mine ? teamOf(seat) : -1;
     const steps = order.filter((o) => o.place === 1).length > 3 ? [] : order.slice(0, 3); // too many winners for three steps
-    const kos = (o) => (o.kos ? `${o.kos} ${o.kos === 1 ? 'knockout' : 'knockouts'}` : '');
+    const kos = (o) => [o.points !== undefined && `${o.points} ${o.points === 1 ? 'second' : 'seconds'}`, o.kos && `${o.kos} ${o.kos === 1 ? 'knockout' : 'knockouts'}`].filter(Boolean).join(' · ');
     const entry = (o, className, ...children) => { const li = el('li', { className }, ...children); li.style.setProperty('--color', paint(o.seat)); return li; };
     $('podium').replaceChildren(...steps.map((o) => entry(o, `place${o.place}${o.seat === seat ? ' me' : ''}`, avatar(o.seat, 160), el('b', { textContent: o.name, title: o.name }), el('div', {}, el('strong', { textContent: o.place }), el('small', { textContent: kos(o) })))));
     $('resultList').replaceChildren(...order.slice(steps.length).map((o) => entry(o, o.seat === seat ? 'me' : '', `${o.place}. ${o.name}`, el('span', { textContent: kos(o) }))));
@@ -422,7 +431,8 @@ nameBox.onkeydown = (e) => { if (e.key === 'Enter') nameBox.blur(); };
 document.querySelectorAll('.openHowto').forEach((b) => { b.onclick = () => { useOptions(); openSheet($('howto')); }; });
 $('heartCount').textContent = HEARTS;
 $('tideHelp').textContent = `After ${TIDE.start} seconds the tide comes in from the sides. When time is up, most knockouts wins.`;
-$('siegeHelp').textContent = `Destroy the water tower of the other team. It has ${SIEGE.hearts} hearts. Whoever is knocked out comes back after ${SIEGE.back} seconds. After ${SIEGE.rush / 60} minutes towers lose double.`;
+$('siegeHelp').textContent = `Destroy the water tower of the other team. It has ${SIEGE.hearts} hearts. Whoever is knocked out comes back after ${SIEGE.back} seconds. After ${SIEGE.rush / 60} minutes towers lose double. Break the chest in the middle for bricks, and gold for your whole team.`;
+$('crownHelp').textContent = `Get to the red carpet in the middle and stay there. The first to wear the crown for ${CROWN.points} seconds wins. You lose it when you leave or are knocked out, and come back after ${CROWN.back} seconds.`;
 $('buildHelp').textContent = `You carry up to ${BRICKS.most}. Boxes with iron bands take three hits, and boxes grow back.`;
 $('yourName').onchange = () => saveName($('yourName').value);
 $('copy').onclick = async () => {
@@ -569,7 +579,7 @@ function notices(a, b) {
     if (known.has(o.id)) continue;
     if (o.hop) { play('bounce', side(o.fx)); continue; }
     if (o.owner === seat) continue; // seen and heard when we let go
-    muzzle(o.owner, o.fx, o.fy, o.rocket, side(o.fx));
+    muzzle(o.turret ? -1 : o.owner, o.fx, o.fy, o, side(o.fx));
   }
   for (const o of a.shots) {
     if (flying.has(o.id)) continue; // still in the air, or else it has come down
@@ -585,6 +595,21 @@ function notices(a, b) {
       scatter(x, y, is > was ? ['#ffffff', '#e8d9c4'] : ['#d9704a', '#8f3d25', '#f08a5c'], is ? 5 : 11, is > was ? 1.6 : 3);
       play(is > was ? 'build' : 'crack', side(x));
     }
+  }
+  if (a.chest !== b.chest) {
+    const middle = (b.size - 1) / 2;
+    if (!a.chest) { tell('A chest is in the middle!'); play('coins'); }
+    else if (b.chest) { scatter(middle, middle, ['#ffd23f', '#c07a3e'], 5, 2.4); play('crack', 0); }
+    else {
+      scatter(middle, middle, ['#ffd23f', '#fff3b0', '#ffb52e'], 45, 6, 1.2);
+      play('coins');
+      const team = b.chests.findIndex((n, i) => n > a.chests[i]);
+      if (team >= 0) tell(`${mine && team === teamOf(seat) ? 'Your team' : TEAMS[team].name} opened the chest!`);
+    }
+  }
+  if (b.crown && b.crown.king !== a.crown.king) {
+    const { king } = b.crown;
+    if (king === seat || (king >= 0 && b.at - crownAt > 2500)) { crownAt = b.at; tell(king === seat ? 'You wear the crown!' : `${nameOf(king)} wears the crown`); play('crown'); }
   }
   b.cores?.forEach((core, team) => {
     const lost = a.cores[team].hearts - core.hearts;
@@ -615,6 +640,7 @@ function notices(a, b) {
   });
   b.players.forEach((p, i) => {
     const lost = (a.players[i]?.hearts ?? 0) - (p?.hearts ?? 0);
+    if (lost < 0 && p.alive && a.players[i].alive) { add({ x: p.x + 0.5, y: p.y - 0.4, text: '+1 ♥', color: '#8df0a7', life: 1 }); return; }
     if (!p?.alive || lost <= 0) return;
     add({ x: p.x + 0.5, y: p.y - 0.4, text: `−${lost} ♥`, color: i === seat ? '#ff8d9a' : '#ffffff', life: 1 });
     if (i !== seat) return;
@@ -624,10 +650,10 @@ function notices(a, b) {
   if (mine?.alive && !mine.load && a.players[seat]?.load) play('ready');
 }
 /** A weapon goes off: a kick, a puff and a sound. */
-function muzzle(who, x, y, rocket, pan) {
-  kicks[who] = performance.now();
+function muzzle(who, x, y, { rocket, roll, pierce }, pan) {
+  if (who >= 0) kicks[who] = performance.now(); // a turret has no hands
   scatter(x, y, ['#ffffff', '#bfe9ff'], rocket ? 9 : 4, 2, 0.35);
-  play(rocket ? 'rocket' : 'launch', pan);
+  play(rocket ? 'rocket' : roll ? 'roll' : pierce ? 'mortar' : 'launch', pan);
 }
 
 function onEmote({ seat: who, i }) {
@@ -643,6 +669,7 @@ $('emotes').append(...EMOTES.map((text, i) => {
   return b;
 }));
 
+const BUTTON = { wall: 2, roof: 3, turret: 4 }; // as the server knows them
 let spare = 0;
 const playing = () => lobby?.phase === 'play' && !!game;
 function advance(dt) {
@@ -656,7 +683,7 @@ function advance(dt) {
     const input = readInput();
     sent += 1;
     waiting.push({ n: sent, input });
-    send({ t: 'act', n: sent, d: input.dir, e: input.also, b: input.build ? (input.build === 'wall' ? 2 : 3) : input.fire, ...(input.aim && { x: Math.round(input.aim.x * 100) / 100, y: Math.round(input.aim.y * 100) / 100 }) });
+    send({ t: 'act', n: sent, d: input.dir, e: input.also, b: input.build ? BUTTON[input.build] : input.fire, ...(input.aim && { x: Math.round(input.aim.x * 100) / 100, y: Math.round(input.aim.y * 100) / 100 }) });
     if (game.tick >= 0 && game.over === null) {
       const { x, y } = me;
       move(game, me, input.dir, input.also);
@@ -682,7 +709,8 @@ function askBuild(what, pointed = true) {
   const to = pointed ? mousePoint() : null;
   if (canBuild(game, seat, what, ...buildCell(me, what, to))) { buildWish = { what, to }; return; }
   play('empty');
-  if (me.bricks < BUILDS[what].cost) add({ x: me.x + 0.5, y: me.y - 0.4, text: `Needs ${cost(what)}`, color: '#ffc27d', life: 1 });
+  const why = me.bricks < BUILDS[what].cost ? `Needs ${cost(what)}` : what === 'turret' && [...game.walls.values()].some((b) => b.turret && b.owner === seat) ? 'One turret at a time' : 'No room here';
+  add({ x: me.x + 0.5, y: me.y - 0.4, text: why, color: '#ffc27d', life: 1 });
 }
 
 /** Where we aim, in cells. */
@@ -715,7 +743,7 @@ function endAim(fire) {
   if (loadLeft() > 0.02) { if (loadLeft() * statsOf(me).reload > 0.25) play('empty'); return; }
   shotAt = performance.now();
   me.aim = angleTo(me, to);
-  muzzle(seat, me.x, me.y, !!GUNS[me.gun].rocket, (me.x / (game.size - 1)) * 2 - 1);
+  muzzle(seat, me.x, me.y, GUNS[me.gun], (me.x / (game.size - 1)) * 2 - 1);
 }
 
 function press(code, what) {
@@ -751,7 +779,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => release(e.code));
 // Whoever leaves while still in earns nothing, so ask first.
-addEventListener('beforeunload', (e) => { if (ws && lobby?.phase === 'play' && (game?.players[seat]?.alive || (game && isSiege(game.map)))) e.preventDefault(); });
+addEventListener('beforeunload', (e) => { if (ws && lobby?.phase === 'play' && (game?.players[seat]?.alive || (game && comesBack(game.map)))) e.preventDefault(); });
 addEventListener('blur', () => { keys.length = 0; stick = null; endAim(false); $('stick').hidden = true; });
 
 function readInput() {
@@ -854,7 +882,7 @@ let tips = null; // for this game; null until its map is known
 /** Tips are for the first few times only. */
 function tipsFor(map) {
   const first = (key) => { const n = Number(store(localStorage, `arcade:told:${key}`)) || 0; store(localStorage, `arcade:told:${key}`, String(n + 1)); return n < 3; };
-  return [isSiege(map) ? 'Destroy the tower of the other team!' : '', MAPS[map].tip && first(map) && MAPS[map].tip, first('keys') && shortHelp()].filter(Boolean).join('\n');
+  return [isSiege(map) ? 'Destroy the tower of the other team!' : isCrown(map) ? 'Stand on the red carpet to wear the crown!' : '', MAPS[map].tip && first(map) && MAPS[map].tip, first('keys') && shortHelp()].filter(Boolean).join('\n');
 }
 let lastCount = null;
 let lastLeft = null;
@@ -862,16 +890,17 @@ function updateText() {
   const t = seconds(game);
   const me = game.players[seat];
   const siege = isSiege(game.map);
-  const hurryAt = siege ? SIEGE.rush : TIDE.start;
-  const total = siege ? SIEGE.time : TIDE.start + tideOf(0, game.size).last * TIDE.every + TIDE.end;
+  const crown = isCrown(game.map);
+  const hurryAt = siege ? SIEGE.rush : crown ? CROWN.open : TIDE.start;
+  const total = siege ? SIEGE.time : crown ? CROWN.time : TIDE.start + tideOf(0, game.size).last * TIDE.every + TIDE.end;
   const target = t < hurryAt ? hurryAt : total;
   const left = Math.max(0, Math.ceil(target - Math.max(0, t)));
   set('clock', `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
   $('times').classList.toggle('soon', left <= 10 && t > 0);
   if (left <= 5 && left > 0 && t > 1 && lastLeft !== left) play('tick');
   lastLeft = left;
-  hurryMusic(t > hurryAt && game.over === null);
-  set('phase', t >= hurryAt ? 'Ends in' : siege ? 'Rush in' : 'Tide in');
+  hurryMusic((crown ? Math.max(...game.crown.points) * DT > CROWN.points - 10 || left < 20 : t > hurryAt) && game.over === null);
+  set('phase', t >= hurryAt ? 'Ends in' : siege ? 'Rush in' : crown ? 'Crown in' : 'Tide in');
   $('towers').hidden = !siege;
   if (siege) {
     when('towers', `${game.cores.map((core) => core.hearts)}/${me ? teamOf(seat) : ''}`, (box) => box.replaceChildren(...game.cores.map((core, team) => {
@@ -883,10 +912,11 @@ function updateText() {
   }
 
   const faces = game.players.map((p, i) => (emotes[i] && performance.now() - emotes[i].at < EMOTE_SECONDS * 1000 ? emotes[i].text : ''));
-  when('fighters', game.players.map((p, i) => p && `${p.alive}${p.kos}${p.hearts}${nameOf(i)}${faces[i]}`).join(), (list) => {
+  const score = (p, i) => (crown ? `${game.crown.king === i ? '👑 ' : ''}${pointsOf(game, i)}` : p.kos ? `${p.kos} KO` : '');
+  when('fighters', game.players.map((p, i) => p && `${p.alive}${score(p, i)}${p.hearts}${nameOf(i)}${faces[i]}`).join(), (list) => {
     list.replaceChildren(...game.players.flatMap((p, i) => {
       if (!p) return [];
-      const li = el('li', { className: `${i === seat ? 'me' : ''} ${p.alive ? '' : 'out'}` }, avatar(i), el('div', {}, el('span', { textContent: nameOf(i) }), el('small', { title: `${p.hearts} of ${HEARTS} hearts` })), el('b', { textContent: faces[i] || (p.kos ? `${p.kos} KO` : '') }));
+      const li = el('li', { className: `${i === seat ? 'me' : ''} ${p.alive ? '' : 'out'}` }, avatar(i), el('div', {}, el('span', { textContent: nameOf(i) }), el('small', { title: `${p.hearts} of ${HEARTS} hearts` })), el('b', { textContent: faces[i] || score(p, i), title: crown ? `${pointsOf(game, i)} of ${CROWN.points} seconds with the crown` : '' }));
       li.style.setProperty('--color', paint(i));
       li.style.setProperty('--hp', `${(100 * p.hearts) / HEARTS}%`);
       return [li];
@@ -924,13 +954,13 @@ function updateText() {
     if (lastCount !== 0) play('go');
   } else if (game.over !== null) {
     const lead = siege ? siegeLead(game) : -1;
-    const sides = siege ? (lead < 0 ? [] : [lead]) : [...sidesLeft(game)];
-    const winner = () => (game.teams ? (me && teamOf(seat) === sides[0] ? 'Your team wins!' : `${TEAMS[sides[0]].name} wins`) : me?.alive ? 'You win!' : `${nameOf(sides[0])} wins`);
-    big(sides.length === 1 ? winner() : sides.length ? 'Time is up' : 'Draw', true);
-  } else if (siege && me && !me.alive) big(`Back in ${Math.max(1, Math.ceil(me.back * DT))}`, true);
+    const sides = siege ? (lead < 0 ? [] : [lead]) : crown ? ranking(game).filter((o) => o.place === 1).map((o) => o.seat) : [...sidesLeft(game)];
+    const winner = () => (game.teams ? (me && teamOf(seat) === sides[0] ? 'Your team wins!' : `${TEAMS[sides[0]].name} wins`) : sides[0] === seat ? 'You win!' : `${nameOf(sides[0])} wins`);
+    big(sides.length === 1 ? winner() : sides.length && !crown ? 'Time is up' : 'Draw', true);
+  } else if (comesBack(game.map) && me && !me.alive) big(`Back in ${Math.max(1, Math.ceil(me.back * DT))}`, true);
   else if (me && !me.alive && performance.now() - (outSince[seat] ?? 0) > 2500 && !game.players.some((p, i) => p?.alive && !lobby.players[i]?.bot)) {
     big('Fast forward ▸▸', true);
-  } else if (t > hurryAt && t < hurryAt + 2.5) big(siege ? 'Rush! Towers lose double' : 'The tide is coming in!', true);
+  } else if (t > hurryAt && t < hurryAt + 2.5) big(siege ? 'Rush! Towers lose double' : crown ? 'The crown is here!' : 'The tide is coming in!', true);
   else if (me && !me.alive && performance.now() - (outSince[seat] ?? 0) < 2500) big('You are out', true);
   else big('');
   lastCount = t < 0 ? count : 0;
@@ -945,11 +975,13 @@ const ctx = canvas.getContext('2d');
 const PANEL = 188; // the width of each side of the frame
 let framed = '';
 /** Puts the frame and what is on it around the board. */
-function frameAround(hole, dpr, roomy) {
+function frameAround(hole, dpr, layout) {
   const box = [hole.x, hole.y, hole.w, hole.h].map((v) => Math.round(v / dpr));
-  if (framed === `${box}${roomy}`) return;
-  framed = `${box}${roomy}`;
-  document.body.classList.toggle('tight', !roomy);
+  const key = `${box}${layout}${innerWidth}`;
+  if (framed === key) return;
+  framed = key;
+  for (const name of ['tight', 'flat']) document.body.classList.toggle(name, name === layout);
+  document.body.style.setProperty('--side', layout === 'flat' ? `${box[0]}px` : '');
   ['--x', '--y', '--w', '--h'].forEach((name, i) => document.body.style.setProperty(name, `${box[i]}px`));
 }
 const eye = { x: 0, y: 0 };
@@ -974,8 +1006,10 @@ function frame(now) {
   const { size } = game;
   const me = game.players[seat];
   // The whole board when it fits, or else a window that follows you. `area` is where it may be.
-  const roomy = innerWidth - 2 * (PANEL + 16) >= size * 22;
-  const area = roomy
+  const flat = touch && innerWidth > innerHeight && innerHeight < 560; // a phone on its side: thumbs on both sides of the board
+  const roomy = flat || innerWidth - 2 * (PANEL + 16) >= size * 22;
+  const thumbs = Math.max(150, Math.min(190, innerWidth * 0.21));
+  const area = flat ? { x: thumbs, y: 8, w: innerWidth - 2 * thumbs, h: innerHeight - 16 } : roomy
     ? { x: PANEL + 16, y: 14, w: innerWidth - 2 * (PANEL + 16), h: innerHeight - 28 }
     : { x: 10, y: 92, w: innerWidth - 20, h: innerHeight - 92 - (touch ? 172 : 72) }; // thumbs need room below the board
   const across = size + 2 * PIT.side;
@@ -984,11 +1018,11 @@ function frame(now) {
   const near = Math.min(area.w, area.h) / 11; // eleven blocks, when someone wants to be close
   const close = options.view === 'close' && near > fit && me?.alive;
   const follow = close || (fit < 20 && me?.alive);
-  const px = Math.max(1, Math.floor((follow ? Math.max(34, close ? near : fit) : fit) * dpr));
+  const px = Math.max(1, Math.floor((follow ? Math.max(flat ? 26 : 34, close ? near : fit) : fit) * dpr));
   const hole = { w: Math.min(area.w * dpr, across * px), h: Math.min(area.h * dpr, down * px) };
   hole.x = area.x * dpr + (area.w * dpr - hole.w) / 2;
   hole.y = area.y * dpr + (roomy ? (area.h * dpr - hole.h) / 2 : 0);
-  frameAround(hole, dpr, roomy);
+  frameAround(hole, dpr, flat ? 'flat' : roomy ? '' : 'tight');
   const place = (start, room, whole, before1, middle) => start + before1 * px + Math.min(0, Math.max(room - whole * px, room / 2 - (middle + 0.5 + before1) * px));
 
   const players = flow.players(now, dt);
@@ -1001,7 +1035,7 @@ function frame(now) {
   if (to) players[seat] = { ...players[seat], aim: angleTo(players[seat], to) };
   const left = loadLeft();
   const stats = me && statsOf(me);
-  const aimed = to && { range: stats.range, ready: left < 0.02, places: landings(game, { ...me, ...players[seat] }, to).map((l) => ({ ...l, splash: stats.splash, round: !!stats.round, rocket: !!stats.rocket, left: 0 })) };
+  const aimed = to && { range: stats.range, ready: left < 0.02, places: landings(game, { ...me, ...players[seat] }, to).map((l) => ({ ...l, splash: stats.splash, round: !!stats.round, rocket: !!stats.rocket, roll: !!stats.roll, pierce: !!stats.pierce, left: 0 })) };
 
   for (const e of effects) e.age += dt;
   effects = effects.filter((e) => e.age < e.life);
@@ -1024,7 +1058,7 @@ function frame(now) {
   drawBoard(ctx, {
     calm,
     sunken: true,
-    map: game.map, size, teams: game.teams, grid: board.grid, walls: board.walls, roofs: board.roofs, top: board.top, cores: game.cores, plan,
+    map: game.map, size, teams: game.teams, grid: board.grid, walls: board.walls, roofs: board.roofs, top: board.top, cores: game.cores, chest: game.chest, king: game.crown && seconds(game) >= CROWN.open ? game.crown.king : undefined, plan,
     shaken: [0, 1].map((team) => (calm ? 0 : Math.max(0, 1 - (now - (towerHits[team] ?? -1e9)) / 220))), t: now / 1000, shots, blasts: game.blasts, players, seat, rings, warn,
     effects,
     aim: aimed,

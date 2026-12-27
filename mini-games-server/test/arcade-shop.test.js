@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { SEATS } from '../../public/games/shared/arcade.js';
+import { seatsOf } from '../../public/games/shared/arcade.js';
 import { AMMO, AMMO_SLOTS, GUNS, STARTER, buy, equip, levelOf, newProfile, rewardOf, whyNot, xpFor } from '../../public/games/shared/arcade-gear.js';
 import { Profiles, createProfiles, showProfile } from '../arcade-profiles.js';
 import { ArcadeRoom } from '../arcade-room.js';
@@ -36,18 +36,19 @@ test('the shop asks for the level first, then for the gold, and sells everything
   assert.equal(equip(p, 'wide'), false, 'not bought');
   assert.equal(equip(p, STARTER) && p.gun, STARTER);
   assert.equal(AMMO_SLOTS, 2);
-  assert.deepEqual([Object.keys(GUNS).length, Object.keys(AMMO).length], [3, 5]);
+  assert.deepEqual([Object.keys(GUNS).length, Object.keys(AMMO).length], [6, 8]);
 });
 
 test('winning pays most; short, lonely and half games pay less', () => {
-  const full = { kos: 0, rivals: 5, most: 5, seconds: 80 };
+  const full = { kos: 0, rivals: 3, most: 3, seconds: 80 };
   const gold = (o) => rewardOf({ ...full, ...o }).gold;
-  const byPlace = [1, 2, 3, 4, 5, 6].map((place) => gold({ place }));
+  const byPlace = [1, 2, 3, 4].map((place) => gold({ place }));
   assert.deepEqual(byPlace, [...byPlace].sort((a, b) => b - a));
-  assert.ok(byPlace[5] > 0);
+  assert.ok(byPlace[3] > 0);
+  assert.ok(gold({ place: 2, teams: true, chests: 1 }) > gold({ place: 2, teams: true }));
   assert.ok(gold({ place: 1, kos: 3 }) > gold({ place: 1 }));
   assert.ok(gold({ place: 1, seconds: 5 }) < 20);
-  assert.ok(gold({ place: 1, rivals: 0.5 }) <= 10, 'one easy bot is not worth much');
+  assert.ok(gold({ place: 1, rivals: 0.5 }) < 20, 'one easy bot is not worth much');
   assert.equal(gold({ place: 1, rivals: 99 }), gold({ place: 1 }));
   assert.equal(gold({ place: 1, share: 0.5 }), 50);
   assert.ok(gold({ place: 1, teams: true, most: 3 }) > gold({ place: 1, teams: true, draw: true, most: 3 }));
@@ -109,7 +110,7 @@ test('players bring what they own, and everyone is paid once by their place', as
   const eve = await join(undefined); // storage is off in this browser
   assert.deepEqual(lobby().players.slice(0, 3).map((p) => [p.gun, p.rank]), [['bazooka', 1], ['pistol', 1], ['pistol', 1]]);
   assert.ok(!JSON.stringify({ ...lobby(), ws: null }).includes(rich.id));
-  for (let seat = 3; seat < SEATS; seat += 1) r.bots[seat] = 'hard';
+  for (let seat = 3; seat < seatsOf('solo'); seat += 1) r.bots[seat] = 'hard';
   r.start();
   assert.deepEqual([r.world.players[0].gun, r.world.players[0].ammo, r.world.players[1].gun], ['bazooka', ['ice'], 'pistol']);
   r.world.tick = 60 * 60;
@@ -119,7 +120,7 @@ test('players bring what they own, and everyone is paid once by their place', as
   const poor = await profiles.get(OTHER);
   const got = poor.gold;
   assert.ok(got > 0);
-  for (let seat = 2; seat < SEATS; seat += 1) out(r, seat, 0, 3000);
+  for (let seat = 2; seat < seatsOf('solo'); seat += 1) out(r, seat, 0, 3000);
   r.finish();
   assert.equal(poor.gold, got, 'not twice');
   const [first, ...more] = paid(ann);
@@ -138,13 +139,13 @@ test('leaving while still in, playing against yourself and coming late do not pa
   assert.deepEqual([paid(me)[0].gold, paid(alsoMe)[0].gold], [0, 0]);
 
   const guest = await join(OTHER);
-  r.bots.fill('hard', 3);
+  r.bots.fill('hard', 3, 4);
   r.start();
   r.world.tick = 60 * 60;
   r.leave(guest);
   assert.equal((await profiles.get(OTHER)).gold, 0);
   const late = await join('a-key-for-the-tests-3'); // takes over a bot in the last second
-  for (let seat = 0; seat < SEATS; seat += 1) if (seat !== late.seat) out(r, seat, late.seat, 3000);
+  for (let seat = 0; seat < seatsOf('solo'); seat += 1) if (seat !== late.seat) out(r, seat, late.seat, 3000);
   r.world.tick += 60;
   r.finish();
   assert.ok(paid(late)[0].gold < 5, `${paid(late)[0].gold}`);

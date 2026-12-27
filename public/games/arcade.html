@@ -31,6 +31,7 @@
         <p id="bricks"><canvas width="64" height="64" aria-hidden="true"></canvas><b></b></p>
         <button type="button" data-build="wall"><canvas width="96" height="96" aria-hidden="true"></canvas><span>Wall</span><kbd></kbd></button>
         <button type="button" data-build="roof"><canvas width="96" height="96" aria-hidden="true"></canvas><span>Roof</span><kbd></kbd></button>
+        <button type="button" data-build="turret"><canvas width="96" height="96" aria-hidden="true"></canvas><span>Turret</span><kbd></kbd></button>
       </div>
       <ul id="loaded" aria-label="Your ammo"></ul>
     </div>
@@ -129,7 +130,8 @@
   <header><h2 id="howtoTitle">How to play</h2><button class="closeSheet main">Got it</button></header>
   <div id="howtoBody">
     <div>
-      <p><b>Solo: be the last one standing.</b> <span id="tideHelp"></span></p>
+      <p><b>Solo, 1v1v1v1: be the last one standing.</b> <span id="tideHelp"></span></p>
+      <p><b>Crown Hill.</b> <span id="crownHelp"></span></p>
       <p><b>Teams: Core Siege.</b> <span id="siegeHelp"></span></p>
       <p>Hold the mouse button to aim, let go to shoot. Everyone has <span id="heartCount"></span> hearts. Water takes them, your own too, but never that of your team. The rings on the floor show where shots come down.</p>
       <p><b>Break boxes to find bricks, and build with them.</b> <span id="buildHelp"></span></p>

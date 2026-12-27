@@ -1656,6 +1656,17 @@ code {
   }
 }
 
+/* A phone on its side is so low that a running game gets all of it. The game sets the class. */
+@media (max-height: 560px) and (orientation: landscape) {
+  html.mini-games-playing .mini-games__frame {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    height: 100dvh;
+    background: #0a1427;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

@@ -5,7 +5,7 @@ import { WebSocketServer } from 'ws';
 import { createBot } from '../public/games/shared/bot.js';
 import { Match } from '../public/games/shared/match.js';
 import { DT } from '../public/games/shared/sim.js';
-import { MODES, SEATS } from '../public/games/shared/arcade.js';
+import { MODES } from '../public/games/shared/arcade.js';
 import { createProfiles, showProfile } from './arcade-profiles.js';
 import { ArcadeRoom } from './arcade-room.js';
 import { Climbs } from './climbs.js';
@@ -46,7 +46,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', graceMs = 10_000,
       players: busy.reduce((sum, r) => sum + r.people, 0),
       rooms: busy.length,
       waiting: Object.fromEntries(Object.keys(MODES).map((mode) => [mode, waiting(mode)])),
-      open: busy.filter((r) => r.open && r.people < SEATS).slice(0, MAX_LISTED)
+      open: busy.filter((r) => r.open && r.people < r.size).slice(0, MAX_LISTED)
         .map((r) => ({ code: r.code, host: r.nameOf(r.host), mode: r.mode, map: r.map, people: r.people, playing: r.phase === 'play' })),
     };
   }
