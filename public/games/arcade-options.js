@@ -12,6 +12,7 @@ export const ACTIONS = {
   fire: { name: 'Aim and shoot', keys: ['Space', ''] },
   wall: { name: 'Build a wall', keys: ['KeyE', ''] },
   roof: { name: 'Build a roof', keys: ['KeyQ', ''] },
+  turret: { name: 'Build a turret', keys: ['KeyR', ''] },
   chat: { name: 'Write in the chat', keys: ['Enter', ''] },
   emote1: { name: 'Show 😂', keys: ['Digit1', ''] },
   emote2: { name: 'Show 😱', keys: ['Digit2', ''] },

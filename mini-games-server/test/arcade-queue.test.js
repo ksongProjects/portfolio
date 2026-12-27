@@ -2,22 +2,22 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import WebSocket from 'ws';
 import { botKit, createArcadeBot } from '../../public/games/shared/arcade-bot.js';
-import { isSiege, BLAST, MAPS, SEATS, createWorld, mates, ranking, sidesLeft, step, teamOf } from '../../public/games/shared/arcade.js';
+import { isSiege, BLAST, SEATS, createWorld, mapsFor, mates, ranking, seatsOf, sidesLeft, step, teamOf } from '../../public/games/shared/arcade.js';
 import { ArcadeRoom, QUEUE_MS } from '../arcade-room.js';
 import { startServer } from '../server.js';
 import { seeded } from './seeded.js';
 
 // ---------- the rules of a team game ----------
 
-const full = (teams, map = 'town', seed = 3) => createWorld({ map, teams, kits: Array.from({ length: SEATS }, () => ({ gun: 'pistol', ammo: [] })), random: seeded(seed) });
+const full = (teams, map = teams ? 'castle' : 'town', seed = 3) => createWorld({ map, teams, kits: Array.from({ length: seatsOf(teams ? 'teams' : 'solo') }, () => ({ gun: 'pistol', ammo: [] })), random: seeded(seed) });
 
 test('a team starts together, at the top or at the bottom', () => {
   const tops = new Set();
   for (let seed = 1; seed < 12; seed += 1) {
-    const { players, size } = full(true, 'town', seed);
-    const rows = players.map((p) => p.y);
+    const { players, size } = full(true, 'castle', seed);
+    const rows = players.map((p) => p.y < size / 2);
     assert.deepEqual([new Set(rows.slice(0, 3)).size, new Set(rows.slice(3)).size], [1, 1]);
-    assert.equal(rows[0] + rows[3], size - 1);
+    assert.notEqual(rows[0], rows[3]);
     assert.equal(new Set(players.map((p) => `${p.x},${p.y}`)).size, SEATS);
     tops.add(rows[0]);
   }
@@ -27,7 +27,7 @@ test('a team starts together, at the top or at the bottom', () => {
 test('water from a mate is harmless; your own and that of the other team is not', () => {
   const soak = (teams, ...owners) => {
     const w = full(teams);
-    Object.assign(w, { size: 21, grid: Array(21 * 21).fill('.'), tick: 0 });
+    Object.assign(w, { map: 'town', cores: null, size: 21, grid: Array(21 * 21).fill('.'), tick: 0 }); // so that nobody comes back
     w.players.forEach((p, i) => Object.assign(p, { x: i * 3, y: 20 }));
     Object.assign(w.players[0], { x: 5, y: 5, hearts: 1 });
     owners.forEach((owner, n) => w.shots.push({ id: n, x: 5, y: 6 - 2 * n, owner, splash: 2, left: 1, time: 1, fx: 5, fy: 6, damage: 1, cold: false, hops: 0 }));
@@ -35,7 +35,7 @@ test('water from a mate is harmless; your own and that of the other team is not'
     return [w.players[0].alive, w.players[0].by, w.players.map((p) => p.kos).join('')];
   };
   assert.deepEqual(soak(true, 1), [true, -1, '000000']);
-  assert.deepEqual(soak(false, 1), [false, 1, '010000']);
+  assert.deepEqual(soak(false, 1), [false, 1, '0100']);
   assert.deepEqual(soak(true, 4), [false, 4, '000010']);
   assert.deepEqual(soak(true, 0), [false, 0, '000000']);
   assert.deepEqual(soak(true, 4, 1), [false, 4, '000010'], 'a mate does not wash the danger away');
@@ -44,7 +44,7 @@ test('water from a mate is harmless; your own and that of the other team is not'
 });
 
 test('the game ends with the last team, and a team shares its place', () => {
-  const w = full(true);
+  const w = Object.assign(full(true), { map: 'town', cores: null });
   w.tick = 100;
   [3, 4].forEach((i) => Object.assign(w.players[i], { alive: false, outAt: 50 }));
   step(w, []);
@@ -56,13 +56,13 @@ test('the game ends with the last team, and a team shares its place', () => {
   assert.deepEqual([...sidesLeft(w)], [0]);
   assert.deepEqual(ranking(w).map((o) => [o.seat, o.place]).sort(), [[0, 1], [1, 1], [2, 1], [3, 2], [4, 2], [5, 2]]);
   // Time is up with both teams in: the knockouts of the whole team count.
-  const v = full(true);
+  const v = Object.assign(full(true), { map: 'town', cores: null });
   v.players[0].kos = 2;
   [3, 4, 5].forEach((i) => { v.players[i].kos = 1; });
   assert.deepEqual(ranking(v).filter((o) => o.place === 1).map((o) => teamOf(o.seat)), [1, 1, 1]);
 });
 
-for (const map of Object.keys(MAPS)) {
+for (const map of mapsFor('teams')) {
   test(`two teams of bots play to the end on ${map}`, () => {
     const random = seeded(11);
     const w = createWorld({ map, teams: true, kits: Array.from({ length: SEATS }, () => botKit(0.8, random)), random });
@@ -142,7 +142,7 @@ test('a queue spreads people over the teams, starts by itself with bots, and tak
 
 test('a queue starts at once when all are ready, soon when it is full, and waits anew once empty', () => {
   const { r } = room({ queue: true });
-  const all = Array.from({ length: SEATS }, seat);
+  const all = Array.from({ length: seatsOf('solo') }, seat);
   r.join(all[0], {});
   r.leave(all[0]);
   assert.equal(r.startsAt, null);
@@ -153,6 +153,29 @@ test('a queue starts at once when all are ready, soon when it is full, and waits
   assert.equal(r.waitsFor('solo'), false);
   all.forEach((s, i) => { assert.equal(r.phase, 'lobby', `${i}`); r.onMessage(s, { t: 'ready', on: true }); });
   assert.equal(r.phase, 'play');
+});
+
+test('only a team game has six seats: people move down when it shrinks, bots go, and more than four cannot', () => {
+  const { r, news } = room({});
+  const all = Array.from({ length: 5 }, seat);
+  r.join(all[0], { name: 'Ann' });
+  r.onMessage(all[0], { t: 'slot', seat: 4 }); // no such seat alone
+  assert.equal(r.bots[4], null);
+  r.onMessage(all[0], { t: 'mode', mode: 'teams' });
+  all.slice(1).forEach((s) => r.join(s, {}));
+  r.onMessage(all[0], { t: 'mode', mode: 'crown' });
+  assert.deepEqual([r.mode, r.people], ['teams', 5]);
+  assert.match(news.arcadeChat.lines[0].text, /up to 4/);
+  const last = all.find((s) => s.seat === 4);
+  const { token } = r.seats[4];
+  r.leave(all.find((s) => s.seat === 1));
+  r.onMessage(all[0], { t: 'slot', seat: 5 });
+  r.onMessage(all[0], { t: 'mode', mode: 'crown' });
+  assert.deepEqual([r.mode, last.seat, r.seats[1].token, r.bots[5]], ['crown', 1, token, null]);
+  assert.ok(mapsFor('crown').includes(r.map));
+  assert.equal(r.join(seat(), {}), false, 'four is full');
+  r.onMessage(all[0], { t: 'start' });
+  assert.deepEqual([r.phase, r.world.players.filter(Boolean).length, !!r.world.crown], ['play', 4, true]);
 });
 
 // ---------- over the wire ----------
@@ -181,15 +204,15 @@ const now = async () => (await fetch(`http://127.0.0.1:${server.port}/arcade`)).
 const settled = async (check) => { for (let i = 0; i < 100; i += 1) { const n = await now(); if (check(n)) return n; await new Promise((ok) => { setTimeout(ok, 20); }); } throw new Error(`Never: ${check}`); };
 
 test('strangers meet in the queue of their choice, and the numbers follow', async () => {
-  assert.deepEqual(await now(), { players: 0, rooms: 0, waiting: { solo: 0, teams: 0 }, open: [] });
+  assert.deepEqual(await now(), { players: 0, rooms: 0, waiting: { solo: 0, crown: 0, teams: 0 }, open: [] });
   const [a, b, c] = await Promise.all(['solo', 'solo', 'teams'].map((mode) => player({ t: 'arcadeQueue', mode, name: mode })));
   await Promise.all([a, b, c].map((p) => p.until((l) => l.arcadeRoom)));
   assert.equal(a.last.arcadeRoom.code, b.last.arcadeRoom.code);
   assert.notEqual(a.last.arcadeRoom.code, c.last.arcadeRoom.code);
-  assert.deepEqual(await now(), { players: 3, rooms: 2, waiting: { solo: 2, teams: 1 }, open: [] });
+  assert.deepEqual(await now(), { players: 3, rooms: 2, waiting: { solo: 2, crown: 0, teams: 1 }, open: [] });
   await Promise.all([a, b, c].map((p) => p.until((l) => l.arcadeState)));
   assert.equal(c.last.arcadeLobby.mode, 'teams');
-  assert.deepEqual((await now()).waiting, { solo: 0, teams: 0 });
+  assert.deepEqual((await now()).waiting, { solo: 0, crown: 0, teams: 0 });
   const late = await player({ t: 'arcadeQueue', mode: 'solo' });
   assert.notEqual((await late.until((l) => l.arcadeRoom)).arcadeRoom.code, a.last.arcadeRoom.code);
   const bad = await player({ t: 'arcadeQueue', mode: 'constructor' });

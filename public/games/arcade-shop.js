@@ -73,8 +73,8 @@ export function showGear() {
 // ---------- the shop ----------
 
 const BARS = [
-  ['Reach', (g) => g.range / 9], ['Splash', (g) => (g.drops.length > 1 ? 0.7 : g.round ? 1 : 0.35)],
-  ['Power', (g) => g.damage / 2], ['Speed', (g) => 0.95 / g.reload],
+  ['Reach', (g) => g.range / 13], ['Splash', (g) => (g.drops.length > 1 ? 0.7 : g.round ? 1 : g.splash ? 0.35 : 0.12)],
+  ['Power', (g) => g.damage / 2], ['Speed', (g) => Math.sqrt(0.4 / g.reload)],
 ];
 
 function cardOf(id) {
