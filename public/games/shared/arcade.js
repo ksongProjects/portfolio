@@ -1,4 +1,4 @@
-// Rules of Insane Arcade. The server runs them; the browser uses `move` to show your own steps at once.
+// Rules of Puddle Kings. The server runs them; the browser uses `move` to show your own steps at once.
 // Places are measured in cells. A player is in the cell that holds the middle of their body.
 import { GUNS, AMMO, HEARTS, statsOf } from './arcade-gear.js';
 
@@ -53,7 +53,7 @@ export const seatsOf = (mode) => MODES[mode].seats;
 export const teamOf = (seat) => (seat < SEATS / 2 ? 0 : 1);
 export const colorOf = (seat, teams) => (teams ? TEAMS[teamOf(seat)].color : COLORS[seat]);
 /** Do these two play together? Nobody is their own mate: your own water always gets you. */
-export const mates = (w, a, b) => !!w.teams && a !== b && a >= 0 && b >= 0 && teamOf(a) === teamOf(b);
+export const mates = (w, a, b) => a !== b && a >= 0 && b >= 0 && teamOf(a) === teamOf(b) && !!(w.teams || (w.gang && teamOf(a) === 1));
 export const DIRS = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]]; // still, up, right, down, left
 
 /** How good the bots are: the lowest and highest skill, see arcade-bot.js. */
@@ -350,7 +350,8 @@ function shuffle(list, random) {
 }
 
 /** `kits` has one entry per seat: { gun, ammo }, or null for an empty seat. */
-export function createWorld({ map, kits, teams = false, random = Math.random }) {
+/** For the story: in a `gang` the seats of team 1 stand together, `until` ends the game after so many seconds, and a kit may bring its own `hearts`. */
+export function createWorld({ map, kits, teams = false, gang = false, until = 0, random = Math.random }) {
   const size = sizeOf(map);
   const spawns = spawnsOf(map);
   const mid = (size - 1) / 2;
@@ -361,13 +362,13 @@ export function createWorld({ map, kits, teams = false, random = Math.random }) 
     if (!kit) return null;
     const [x, y] = (teams ? sides[teamOf(seat)] : any).pop();
     return {
-      seat, home: [x, y], alive: true, x, y, dir: 3, moving: false, gun: kit.gun, ammo: [...kit.ammo], hearts: HEARTS, aim: null, load: 0, wish: null,
+      seat, home: [x, y], alive: true, x, y, dir: 3, moving: false, gun: kit.gun, ammo: [...kit.ammo], hearts: kit.hearts ?? HEARTS, most: kit.hearts ?? HEARTS, lost: 0, aim: null, load: 0, wish: null,
       safe: 0, cold: 0, by: -1, kos: 0, outAt: null, back: 0, bricks: BRICKS.start,
     };
   });
   const grid = createGrid(map, random);
   return {
-    map, size, teams, random, tick: -COUNTDOWN, grid, version: 1, players, shots: [], blasts: new Map(), nextId: 1, over: null,
+    map, size, teams, gang, until, random, tick: -COUNTDOWN, grid, version: 1, players, shots: [], blasts: new Map(), nextId: 1, over: null,
     walls: new Map(), roofs: new Map(), // by cell: { owner, hits }
     boxes: grid.flatMap((c, i) => (isBox(c) ? [i] : [])), // where they can come back
     crown: isCrown(map) ? { king: -1, points: players.map(() => 0) } : null, // points in ticks
@@ -738,6 +739,7 @@ function growBox(w) {
 }
 
 function knockOut(w, p, by) {
+  p.lost += Math.max(0, p.hearts);
   Object.assign(p, { alive: false, outAt: w.tick, by, hearts: 0, wish: null, moving: false, aim: null, back: isSiege(w.map) ? ticks(SIEGE.back) : isCrown(w.map) ? ticks(CROWN.back) : 0 });
   if (p.back) return;
   for (const [i, b] of w.walls) if (b.turret && b.owner === p.seat) { w.walls.delete(i); w.version += 1; } // out for good, and so is their turret
@@ -748,7 +750,7 @@ function comeBack(w, p) {
   p.back -= 1;
   if (p.back > 0) return;
   const [x, y] = p.home;
-  Object.assign(p, { alive: true, x, y, dir: 3, hearts: HEARTS, load: 0, cold: 0, safe: BACK_SAFE, outAt: null, back: 0, bricks: BRICKS.start });
+  Object.assign(p, { alive: true, x, y, dir: 3, hearts: p.most, load: 0, cold: 0, safe: BACK_SAFE, outAt: null, back: 0, bricks: BRICKS.start });
 }
 
 /** Where a rolling bomb is now. */
@@ -822,6 +824,7 @@ export function step(w, inputs) {
     hits.forEach((hit, seat) => {
       if (!hit) return;
       const p = w.players[seat];
+      p.lost += Math.min(p.hearts, hit.damage);
       p.hearts -= hit.damage;
       p.safe = SAFE;
       if (hit.cold) p.cold = COLD;
@@ -830,13 +833,13 @@ export function step(w, inputs) {
       if (hit.owner === seat) return;
       const by = w.players[hit.owner];
       by.kos += 1;
-      if (by.alive && by.hearts > 0 && statsOf(by).heals) by.hearts = Math.min(HEARTS, by.hearts + 1);
+      if (by.alive && by.hearts > 0 && statsOf(by).heals) by.hearts = Math.min(by.most, by.hearts + 1);
     });
     flood(w);
     growBox(w);
     placeChest(w);
     if (w.crown) crownThem(w);
-    const end = isSiege(w.map) ? SIEGE.time : w.crown ? CROWN.time : TIDE.start + tideOf(0, w.size).last * TIDE.every + TIDE.end;
+    const end = w.until ? w.until : isSiege(w.map) ? SIEGE.time : w.crown ? CROWN.time : TIDE.start + tideOf(0, w.size).last * TIDE.every + TIDE.end;
     const won = w.crown ? w.players.some((p, seat) => p && pointsOf(w, seat) >= CROWN.points) : sidesLeft(w).size <= 1;
     if (won || seconds(w) >= end) w.over = w.tick;
   }
@@ -894,7 +897,7 @@ export function pack(w) {
     tick: w.tick,
     over: w.over,
     players: w.players.map((p) => p && [
-      p.alive ? 1 : 0, round(p.x), round(p.y), p.dir, p.moving ? 1 : 0, GUN_IDS.indexOf(p.gun), p.ammo.map((a) => AMMO_IDS.indexOf(a)), p.hearts, p.aim === null ? null : Math.round(p.aim * 100) / 100, p.load, p.safe, p.cold, p.by, p.kos, p.bricks, p.back,
+      p.alive ? 1 : 0, round(p.x), round(p.y), p.dir, p.moving ? 1 : 0, GUN_IDS.indexOf(p.gun), p.ammo.map((a) => AMMO_IDS.indexOf(a)), p.hearts, p.aim === null ? null : Math.round(p.aim * 100) / 100, p.load, p.safe, p.cold, p.by, p.kos, p.bricks, p.back, p.most,
     ]),
     cores: w.cores?.map((core) => core.hearts) ?? null,
     crown: w.crown && [w.crown.king, ...w.crown.points],
@@ -910,7 +913,7 @@ export function unpack(s) {
     over: s.over,
     players: s.players.map((p, seat) => p && {
       seat,
-      alive: !!p[0], x: p[1], y: p[2], dir: p[3], moving: !!p[4], gun: GUN_IDS[p[5]], ammo: p[6].map((a) => AMMO_IDS[a]), hearts: p[7], aim: p[8], load: p[9], safe: p[10], cold: p[11], by: p[12], kos: p[13], bricks: p[14], back: p[15],
+      alive: !!p[0], x: p[1], y: p[2], dir: p[3], moving: !!p[4], gun: GUN_IDS[p[5]], ammo: p[6].map((a) => AMMO_IDS[a]), hearts: p[7], aim: p[8], load: p[9], safe: p[10], cold: p[11], by: p[12], kos: p[13], bricks: p[14], back: p[15], most: p[16] ?? HEARTS,
     }),
     cores: s.cores?.map((hearts) => ({ hearts })) ?? null,
     crown: s.crown && { king: s.crown[0], points: s.crown.slice(1) },

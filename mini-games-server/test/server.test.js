@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import WebSocket from 'ws';
-import { readInput, startServer } from '../server.js';
+import { startServer } from '../server.js';
 
 let server;
-before(async () => { server = await startServer({ port: 0, graceMs: 300 }); });
+before(async () => { server = await startServer({ port: 0 }); });
 after(() => server.close());
 
 async function client(first) {
@@ -35,47 +35,38 @@ async function client(first) {
   };
 }
 
-const isRoom = (m) => m.t === 'room';
-const isState = (m) => m.t === 'state';
-
-test('two players join by code, a third is refused', async () => {
-  const a = await client({ t: 'create', mode: 'recoil' });
-  const { code } = await a.until(isRoom);
-  const b = await client({ t: 'join', code });
-  assert.equal((await b.until(isRoom)).seat, 1);
-  assert.equal((await a.until(isState)).phase, 'intro');
-  await b.until(isState);
-  const c = await client({ t: 'join', code });
-  assert.match((await c.until((m) => m.t === 'error')).message, /two players/);
-  [a, b, c].forEach((x) => x.ws.close());
-});
-
-test('a player who returns in time keeps the seat; one who does not loses', async () => {
-  const a = await client({ t: 'create', mode: 'recoil' });
-  const { code } = await a.until(isRoom);
-  const b = await client({ t: 'join', code });
-  const { token } = await b.until(isRoom);
-  await a.until(isState);
-  b.ws.close();
-  await a.until((m) => m.away === 1);
-  const back = await client({ t: 'join', code, token });
-  assert.equal((await back.until(isRoom)).seat, 1);
-  await a.until((m) => m.away === -1);
-  back.ws.close();
-  const end = await a.until((m) => m.phase === 'matchEnd');
-  assert.equal(end.winner, 0);
-  assert.equal(end.forfeited, true);
-  a.ws.close();
-});
+const isLobby = (m) => m.t === 'arcadeLobby';
 
 test('bad messages do not hurt the server', async () => {
-  const a = await client({ t: 'create', mode: 'recoil', bot: true });
-  await a.until(isState);
-  for (const text of ['nope', 'null', '[]', '{"t":"input","aim":"x"}', '{"t":"create","mode":"zzz"}']) a.ws.send(text);
-  await a.until(isState);
+  const a = await client({ t: 'arcade' });
+  await a.until(isLobby);
+  for (const text of ['nope', 'null', '[]', '{"t":"act","n":"x"}', '{"t":"mode","mode":"zzz"}', '{"t":"arcadeQueue","mode":"toString"}']) a.ws.send(text);
+  a.ws.send('{"t":"open","on":true}');
+  assert.equal((await a.until((m) => isLobby(m) && m.open)).mode, 'solo');
   a.ws.close();
-  assert.equal(readInput({ aim: NaN, held: true }), null);
-  assert.deepEqual(readInput({ aim: 0, held: 'yes', extra: 1 }), { aim: 0, held: false });
+});
+
+const isPlay = (m) => isLobby(m) && m.phase === 'play';
+
+test('the demo is one map with easy bots and the first weapon, for one person', async () => {
+  const a = await client({ t: 'arcade', demo: true, key: 'a-key-that-owns-everything' });
+  const { code } = await a.until((m) => m.t === 'arcadeRoom');
+  const { map, mode, open, players } = await a.until(isPlay);
+  assert.deepEqual({ map, mode, open }, { map: 'town', mode: 'solo', open: false });
+  assert.deepEqual(players.map((p) => p?.level), ['', 'easy', 'easy', 'easy', undefined, undefined]);
+  assert.equal(players[0].gun, 'pistol');
+  assert.equal(server.rooms.get(code).seats[0].profile, null);
+  const b = await client({ t: 'arcadeJoin', code });
+  assert.match((await b.until((m) => m.t === 'error')).message, /full/);
+  for (const m of [{ t: 'chat', text: 'hi' }, { t: 'open', on: true }, { t: 'name', name: 'Zed' }]) a.ws.send(JSON.stringify(m));
+  await a.until((m) => m.t === 'arcadeState');
+  const room = server.rooms.get(code);
+  room.world.over = room.world.tick - 1000;
+  await a.until((m) => isLobby(m) && m.result);
+  for (const m of [{ t: 'map', map: 'ice' }, { t: 'mode', mode: 'teams' }, { t: 'start' }]) a.ws.send(JSON.stringify(m));
+  const next = await a.until(isPlay);
+  assert.deepEqual([next.map, next.mode, next.open, next.players[0].name], ['town', 'solo', false, 'Player 1']);
+  [a, b].forEach((x) => x.ws.close());
 });
 
 test('only the health check is served', async () => {
@@ -116,7 +107,7 @@ test('one address cannot take every connection', async () => {
 });
 
 test('a flood of messages ends the connection', async () => {
-  const x = await client({ t: 'create', mode: 'recoil' });
+  const x = await client({ t: 'arcade' });
   const closed = new Promise((ok) => { x.ws.on('close', ok); });
   for (let i = 0; i < 700; i += 1) x.ws.send('{}');
   await closed;

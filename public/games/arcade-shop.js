@@ -21,6 +21,8 @@ export const playerKey = () => key;
 let profile = null; // null until the server has told us
 let changed = () => {};
 export const onGear = (tell) => { changed = tell; };
+let told = () => {};
+export const onStory = (tell) => { told = tell; };
 export const myGear = () => profile ?? newProfile();
 
 let newest = 0;
@@ -37,8 +39,8 @@ export async function askGear(wish = {}) {
   if (mine === newest) { if (answer) setGear(answer); else showGear(); }
   return answer;
 }
-export function setGear({ xp, gold, owned, gun, ammo }) {
-  profile = { xp, gold, owned, gun, ammo };
+export function setGear({ xp, gold, owned, gun, ammo, story }) {
+  profile = { xp, gold, owned, gun, ammo, story };
   showGear();
 }
 
@@ -68,6 +70,7 @@ export function showGear() {
   }
   if ($('shop').open) fill();
   changed();
+  told();
 }
 
 // ---------- the shop ----------

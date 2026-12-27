@@ -1,4 +1,4 @@
-// Paints Insane Arcade. Everything is drawn with code; one unit is one cell.
+// Paints Puddle Kings. Everything is drawn with code; one unit is one cell.
 import { BLAST, CHEST, COLD, DIRS, SEATS, SIEGE, beltAt, canSee, colorOf, groundOf, isBox, isCrown, isSiege, mates, ringOf, splashOf } from './shared/arcade.js';
 import { HEARTS } from './shared/arcade-gear.js';
 
@@ -583,7 +583,7 @@ function person(c, p, seat, { t, mine, teams, gone = 0, size = 1, kick = 0, load
   for (const s of p.gun ? [dx > 0 ? -1 : 1] : [-1, 1]) { disc(c, s * 0.23, 0.13 + bob + s * stepping * 0.05, 0.07); fill(c, '#ffffff'); line(c, INK, 0.035); }
   // hood and face
   disc(c, 0, -0.22 + bob, 0.36, 0.33); fill(c, color); line(c, INK, 0.045);
-  disc(c, 0, -0.55 + bob, 0.075); fill(c, TUFTS[teams ? seat % 3 : 0]); line(c, INK, 0.035);
+  if (!p.hat) { disc(c, 0, -0.55 + bob, 0.075); fill(c, TUFTS[teams ? seat % 3 : 0]); line(c, INK, 0.035); }
   if (dy >= 0) {
     disc(c, dx * 0.1, -0.17 + bob, 0.25, 0.21); fill(c, '#ffe6cc');
     for (const s of [-1, 1]) {
@@ -592,6 +592,13 @@ function person(c, p, seat, { t, mine, teams, gone = 0, size = 1, kick = 0, load
     }
   } else {
     c.beginPath(); c.arc(0, -0.2 + bob, 0.2, 0.25 * Math.PI, 0.75 * Math.PI); line(c, '#ffffff70', 0.04);
+  }
+  if (p.hat === 'crown') { c.save(); c.translate(0, -0.56 + bob); c.scale(0.8, 0.8); crown(c); c.restore(); }
+  if (p.hat === 'baron') { // a top hat, and a moustache to go with it
+    disc(c, 0, -0.47 + bob, 0.36, 0.08); fill(c, '#2b2333'); line(c, INK, 0.035);
+    c.beginPath(); c.roundRect(-0.22, -0.86 + bob, 0.44, 0.4, 0.05); fill(c, '#2b2333'); line(c, INK, 0.035);
+    c.fillStyle = '#e0a93f'; c.fillRect(-0.205, -0.58 + bob, 0.41, 0.08);
+    if (dy >= 0) { c.beginPath(); for (const s of [-1, 1]) { c.moveTo(dx * 0.16, -0.1 + bob); c.quadraticCurveTo(dx * 0.16 + s * 0.12, -0.14 + bob, dx * 0.16 + s * 0.2, -0.02 + bob); } line(c, '#4a2c1a', 0.06); }
   }
   if (p.cold) { // icy until it wears off
     c.globalAlpha *= Math.min(0.55, (p.cold / COLD) * 1.4);
@@ -604,6 +611,12 @@ function person(c, p, seat, { t, mine, teams, gone = 0, size = 1, kick = 0, load
 
 /** The hearts above someone who has lost some. */
 function hearts(c, p) {
+  if (p.most > HEARTS) { // too many to draw them one by one
+    const y = Math.max(-0.5, p.y - (p.king ? 0.8 : 0.62));
+    card(c, p.x - 0.3, y, 1.6, 0.24, 0.1, '#0b1d3a');
+    card(c, p.x - 0.25, y + 0.05, Math.max(0.1, 1.5 * p.hearts / p.most), 0.14, 0.07, '#ff5a6e');
+    return;
+  }
   const w = 0.25;
   for (let i = 0; i < HEARTS; i += 1) {
     const x = p.x + 0.5 + (i - (HEARTS - 1) / 2) * w;
@@ -617,7 +630,7 @@ function label(c, p, text, mine, size) {
   c.save();
   c.font = `700 0.32px ${FONT}`;
   const half = c.measureText(text).width / 2;
-  c.translate(Math.max(half, Math.min(size - half, p.x + 0.5)), Math.max(-0.3, p.y - (p.hearts < HEARTS ? 0.72 : 0.5))); // never outside the frame
+  c.translate(Math.max(half, Math.min(size - half, p.x + 0.5)), Math.max(-0.3, p.y - (p.hat ? 0.9 : p.hearts < p.most ? 0.72 : 0.5))); // never outside the frame
   c.textAlign = 'center';
   c.lineJoin = 'round';
   c.lineWidth = 0.1;
@@ -719,12 +732,13 @@ function effect(c, e) {
 export const debris = (map) => THEMES[map].block;
 
 /** One player for lists and results, on a canvas of its own. */
-export function drawAvatar(canvas, seat, teams = false) {
+/** `hat`: 'crown' or 'baron', for people of the story. They stand a little lower, so it fits. */
+export function drawAvatar(canvas, seat, teams = false, hat = '') {
   const c = canvas.getContext('2d');
-  const k = canvas.width / 1.12;
+  const k = canvas.width / (hat ? 1.4 : 1.12);
   c.setTransform(k, 0, 0, k, 0, 0);
   c.clearRect(0, 0, 2, 2);
-  person(c, { x: 0.06, y: 0.14, dir: 3, moving: false }, seat, { t: 0, mine: false, teams });
+  person(c, { x: hat ? 0.2 : 0.06, y: hat ? 0.42 : 0.14, dir: 3, moving: false, hat }, seat, { t: 0, mine: false, teams });
 }
 
 let cached = { key: '' };
@@ -787,7 +801,7 @@ function pitShade(c, size) {
  */
 export function drawBoard(c, given, px) {
   const scene = { walls: new Map(), roofs: new Map(), top: 0, ...given };
-  const { map, size, grid, teams = false, t = 0, shots = [], blasts = [], players = [], names = [], seat = -1, gone = [], rings = 0, warn = false, effects = [], emotes = [], talks = [], aim = null, loaded = 1, kicks = [], point = false, calm = false, sunken = false, walls, roofs, cores = null, chest: chestHits = 0, king, shaken = [], plan = null, top } = scene;
+  const { map, size, grid, teams = false, t = 0, shots = [], blasts = [], players = [], names = [], seat = -1, gone = [], rings = 0, warn = false, effects = [], emotes = [], talks = [], aim = null, loaded = 1, kicks = [], point = false, calm = false, sunken = false, walls, roofs, cores = null, chest: chestHits = 0, king, shaken = [], plan = null, top, hats = [], boss = -1 } = scene;
   const ground = groundOf(map);
   const seen = players.map((p, i) => !!p && (mates(scene, i, seat) || canSee(scene, players[seat], p)));
   const art = look(map, size, px);
@@ -822,7 +836,7 @@ export function drawBoard(c, given, px) {
 
   const rows = Array.from({ length: size }, () => []);
   players.forEach((p, i) => {
-    if (p && seen[i] && (p.alive || gone[i] < 1)) rows[Math.max(0, Math.min(size - 1, Math.round(p.y)))].push(() => person(c, p, i, { t, teams, mine: i === seat, gone: p.alive ? 0 : gone[i], size: GROWN, kick: kicks[i] ?? 0, loaded }));
+    if (p && seen[i] && (p.alive || gone[i] < 1)) rows[Math.max(0, Math.min(size - 1, Math.round(p.y)))].push(() => person(c, { ...p, hat: hats[i] }, i, { t, teams, mine: i === seat, gone: p.alive ? 0 : gone[i], size: i === boss ? GROWN * 1.45 : GROWN, kick: kicks[i] ?? 0, loaded }));
   });
   for (const [i, { owner, hits, turret: gun }] of walls) {
     const [x, y] = [i % size, Math.floor(i / size)];
@@ -886,7 +900,7 @@ export function drawBoard(c, given, px) {
   for (const s of shots) mark(c, s, colorOf(s.owner, teams));
   for (const s of shots) shot(c, s, t, teams);
   for (const e of effects) effect(c, e);
-  players.forEach((p, i) => { if (p?.alive && seen[i] && p.hearts < HEARTS) hearts(c, { ...p, king: i === king }); });
+  players.forEach((p, i) => { if (p?.alive && seen[i] && p.hearts < p.most) hearts(c, { ...p, king: i === king }); });
   players.forEach((p, i) => { if (p?.alive && seen[i] && names[i] && !talks[i] && !(point && i === seat)) label(c, p, names[i], i === seat, size); });
   players.forEach((p, i) => { if (p?.alive && seen[i] && emotes[i]) emote(c, p, emotes[i]); });
   players.forEach((p, i) => { if (p?.alive && seen[i] && talks[i]) speech(c, p, talks[i], size); });
