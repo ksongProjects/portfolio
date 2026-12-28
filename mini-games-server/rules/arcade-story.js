@@ -1,6 +1,6 @@
 // The story of Puddle Kings: one person against the Dust Gang, level by level.
 // The server decides who won and which stars it earned; the browser tells the story around it.
-import { isCrown, isSiege, ranking, seconds, sidesLeft, siegeLead, teamOf } from './arcade.js';
+import { isCrown, isSiege, isTrip, ranking, seconds, sidesLeft, siegeLead, teamOf } from './arcade.js';
 
 /**
  * Everyone who speaks or fights. `seat` gives them their colour and their side: you are 0, your friends are 1 and 2,
@@ -20,6 +20,7 @@ export const CHAPTERS = [{ id: 'dry', name: 'The Big Dry', about: 'Every puddle 
  * map: where, which also decides the rules; foes and friends: who plays, how good they are ('easy', 'normal', 'hard'), what they carry
  * and how many hearts they have; gang: the foes do not hurt each other; until: seconds you must stay in;
  * lend: a weapon for this level instead of your own; stars: two more things to do besides winning;
+ * trip: a long level beside the others, open once the level it names is won;
  * scene: what is said before, and after: once you have won.
  */
 export const STORY = [
@@ -110,6 +111,17 @@ export const STORY = [
     ],
     after: ['baron', 'Fine! Take the drop. But who do you think was buying all that water? Look up, little king.'],
   },
+  {
+    id: 'dry-pipe', chapter: 'dry', name: 'Down the drain', map: 'pipe', goal: 'Get out at the other end', trip: 'dry-1', gang: true,
+    foes: { crumb: { level: 'easy', hearts: 2 }, baron: { level: 'easy', hearts: 2, name: 'Dusty', hat: '' }, twig: { level: 'easy', hearts: 3 } },
+    stars: [{ kind: 'fast', n: 90 }, { kind: 'safe', n: 3 }],
+    scene: [
+      ['pebble', 'They sneak our water out through the old pipe under the town. It is a long way, so follow me with your eyes!'],
+      ['twig', 'Shut the gates! Nobody gets past us. Well, not past all of us.'],
+      ['pebble', 'Behind the second gate there is a big valve. Turn it, and then run. There is a LOT of water behind it.'],
+    ],
+    after: ['pebble', 'You outran a whole river! Now the pipe is full again, and the fountain works.'],
+  },
 ];
 
 /** Who plays in which seat: { name, hat, level, gun … }. */
@@ -120,15 +132,21 @@ export function rolesOf({ friends, foes }) {
 }
 
 export const levelNo = (id) => STORY.findIndex((l) => l.id === id);
-export const nextOf = (id) => STORY[levelNo(id) + 1] ?? null;
+const ROAD = STORY.filter((l) => !l.trip); // one after the other; trips lie beside it
+export const nextOf = (id) => { const n = ROAD.findIndex((l) => l.id === id); return n < 0 ? null : ROAD[n + 1] ?? null; };
 /** The first level is open to everyone, and each other one after a win in the one before. `story` holds the stars: { id: 1 to 3 }. */
-export const isOpen = (story, id) => { const n = levelNo(id); return n === 0 || (n > 0 && (story[STORY[n - 1].id] ?? 0) > 0); };
+export function isOpen(story, id) {
+  const trip = STORY[levelNo(id)]?.trip;
+  const n = ROAD.findIndex((l) => l.id === id);
+  return n === 0 || (story[trip ?? ROAD[n - 1]?.id] ?? 0) > 0;
+}
 export const starsIn = (story) => STORY.reduce((sum, { id }) => sum + (story[id] ?? 0), 0);
 export const PER_STAR = { gold: 30, xp: 30 }; // the first time you earn it
 
 /** Did the player in this seat win the level? Ask once the game is over. */
 export function wonLevel(w, seat, { until }) {
   if (until) return !!w.players[seat]?.alive;
+  if (isTrip(w.map)) return w.trip.done;
   if (isSiege(w.map)) return siegeLead(w) === teamOf(seat);
   if (isCrown(w.map)) { const best = ranking(w).filter((o) => o.place === 1); return best.length === 1 && best[0].seat === seat; }
   const left = sidesLeft(w);
