@@ -9,14 +9,23 @@ import {
   useState,
   type Ref,
 } from 'react'
-import type { Project, ProjectStatus } from '@/lib/types'
+import { PortfolioSection } from '@/features/portfolio/components/portfolio-section'
+import type {
+  GitHubPortfolioData,
+  Profile,
+  Project,
+  ProjectStatus,
+  SocialLink,
+} from '@/lib/types'
 
 const DEFAULT_PROJECTS_PER_PAGE = 4
 const MIN_PROJECTS_PER_PAGE = 1
 const VIEWPORT_BOTTOM_MARGIN_RATIO = 0.15
-const ACTIVITY_WEEKS = 13
-const ACTIVITY_DAYS_PER_WEEK = 7
-const ACTIVITY_TOTAL_DAYS = ACTIVITY_WEEKS * ACTIVITY_DAYS_PER_WEEK
+const WEEKLY_BAR_COUNT = 12
+const WEEKLY_BAR_MAX_HEIGHT = 28
+const OVERALL_WEEKS = 16
+const OVERALL_DAYS_PER_WEEK = 7
+const OVERALL_TOTAL_DAYS = OVERALL_WEEKS * OVERALL_DAYS_PER_WEEK
 
 const STATUS_LABELS: Record<ProjectStatus, string> = {
   'in-development': 'In Development',
@@ -24,15 +33,18 @@ const STATUS_LABELS: Record<ProjectStatus, string> = {
   inactive: 'Inactive',
 }
 
-type PortfolioProjectListProps = {
-  /** Null when they could not be loaded. */
-  projects: Project[] | null
+type PortfolioInteractiveSectionProps = {
+  profile: Profile
+  socialLinks: SocialLink[]
+  /** Null when GitHub could not be reached. */
+  initialData: GitHubPortfolioData | null
 }
 
 type ProjectRefreshState = 'idle' | 'refreshing' | 'success' | 'error'
 
 type ProjectRefreshResponse = {
   projects: Project[]
+  overallDailyContributions?: number[]
   refreshedAt: string
 }
 
@@ -52,7 +64,7 @@ function formatLiveLabel(url: string) {
   }
 }
 
-function getActivityLevel(count: number, maxCount: number) {
+function getContributionLevel(count: number, maxCount: number) {
   if (count <= 0) {
     return 0
   }
@@ -74,19 +86,16 @@ function getActivityLevel(count: number, maxCount: number) {
   return 4
 }
 
-function normalizeDailyCommits(dailyCommits?: number[]) {
-  if (!Array.isArray(dailyCommits) || dailyCommits.length === 0) {
-    return Array.from({ length: ACTIVITY_TOTAL_DAYS }, () => 0)
+function normalizeSeries(values: number[] | undefined, length: number) {
+  if (!Array.isArray(values) || values.length === 0) {
+    return Array.from({ length }, () => 0)
   }
 
-  if (dailyCommits.length >= ACTIVITY_TOTAL_DAYS) {
-    return dailyCommits.slice(-ACTIVITY_TOTAL_DAYS)
+  if (values.length >= length) {
+    return values.slice(-length)
   }
 
-  return [
-    ...Array.from({ length: ACTIVITY_TOTAL_DAYS - dailyCommits.length }, () => 0),
-    ...dailyCommits,
-  ]
+  return [...Array.from({ length: length - values.length }, () => 0), ...values]
 }
 
 function toPixels(value: string) {
@@ -179,12 +188,19 @@ function getListMessage({
     return 'The projects could not be loaded. Press refresh to try again.'
   }
 
-  return hasProjects ? null : 'No public projects yet.'
+  return hasProjects ? null : 'No projects yet.'
 }
 
-export function PortfolioProjectList({ projects }: PortfolioProjectListProps) {
-  const [currentProjects, setCurrentProjects] = useState(projects ?? [])
-  const [isLoaded, setIsLoaded] = useState(projects !== null)
+export function PortfolioInteractiveSection({
+  profile,
+  socialLinks,
+  initialData,
+}: PortfolioInteractiveSectionProps) {
+  const [currentProjects, setCurrentProjects] = useState(initialData?.projects ?? [])
+  const [overallContributions, setOverallContributions] = useState<number[] | null>(
+    initialData?.overallDailyContributions ?? null,
+  )
+  const [isLoaded, setIsLoaded] = useState(initialData !== null)
   const [page, setPage] = useState(1)
   const [projectsPerPage, setProjectsPerPage] = useState(DEFAULT_PROJECTS_PER_PAGE)
   const [refreshState, setRefreshState] = useState<ProjectRefreshState>('idle')
@@ -194,10 +210,11 @@ export function PortfolioProjectList({ projects }: PortfolioProjectListProps) {
   const measureRowRefs = useRef(new Map<string, HTMLElement>())
 
   useEffect(() => {
-    setCurrentProjects(projects ?? [])
-    setIsLoaded(projects !== null)
+    setCurrentProjects(initialData?.projects ?? [])
+    setOverallContributions(initialData?.overallDailyContributions ?? null)
+    setIsLoaded(initialData !== null)
     setPage(1)
-  }, [projects])
+  }, [initialData])
 
   useEffect(() => {
     if (refreshState !== 'success') {
@@ -236,6 +253,9 @@ export function PortfolioProjectList({ projects }: PortfolioProjectListProps) {
       }
 
       setCurrentProjects(data.projects)
+      if (Array.isArray(data.overallDailyContributions)) {
+        setOverallContributions(data.overallDailyContributions)
+      }
       setIsLoaded(true)
       setPage(1)
       setRefreshState('success')
@@ -314,56 +334,98 @@ export function PortfolioProjectList({ projects }: PortfolioProjectListProps) {
     refreshState,
   })
 
+  const hasOverallActivity = Boolean(overallContributions && overallContributions.length > 0)
+
   return (
-    <div className="monograph-list" ref={listRef}>
-      <ProjectsHeader onRefresh={refreshProjects} refreshState={refreshState} />
-      <p className="project-group__copy" role="status" hidden={!message}>
-        {message}
-      </p>
-      {currentProjects.length > 0 ? (
-        <>
-          {visibleProjects.map((project) => (
-            <ProjectRow key={project.slug} project={project} />
-          ))}
-          {pageCount > 1 ? (
-            <PortfolioPager
-              currentPage={currentPage}
-              pageCount={pageCount}
-              onNext={() => {
-                setPage(Math.min(pageCount, currentPage + 1))
-              }}
-              onPrevious={() => {
-                setPage(Math.max(1, currentPage - 1))
-              }}
-            />
-          ) : null}
-          <div className="monograph-list__measure" aria-hidden="true">
-            <ProjectsHeader
-              headerRef={measureHeaderRef}
-              isMeasurement
-              refreshState="idle"
-            />
-            {currentProjects.map((project) => (
-              <ProjectRow
-                key={project.slug}
-                project={project}
-                rowRef={(element) => {
-                  setMeasureRowRef(project.slug, element)
-                }}
-                isMeasurement
-              />
+    <PortfolioSection
+      profile={profile}
+      socialLinks={socialLinks}
+      introFooter={
+        hasOverallActivity && overallContributions ? (
+          <OverallActivityMap dailyContributions={overallContributions} />
+        ) : null
+      }
+    >
+      <div className="monograph-list" ref={listRef}>
+        <ProjectsHeader onRefresh={refreshProjects} refreshState={refreshState} />
+        <p className="project-group__copy" role="status" hidden={!message}>
+          {message}
+        </p>
+        {currentProjects.length > 0 ? (
+          <>
+            {visibleProjects.map((project) => (
+              <ProjectRow key={project.slug} project={project} />
             ))}
-            {currentProjects.length > 1 ? (
+            {pageCount > 1 ? (
               <PortfolioPager
-                currentPage={1}
-                pageCount={2}
-                isMeasurement
-                pagerRef={measurePagerRef}
+                currentPage={currentPage}
+                pageCount={pageCount}
+                onNext={() => {
+                  setPage(Math.min(pageCount, currentPage + 1))
+                }}
+                onPrevious={() => {
+                  setPage(Math.max(1, currentPage - 1))
+                }}
               />
             ) : null}
-          </div>
-        </>
-      ) : null}
+            <div className="monograph-list__measure" aria-hidden="true">
+              <ProjectsHeader
+                headerRef={measureHeaderRef}
+                isMeasurement
+                refreshState="idle"
+              />
+              {currentProjects.map((project) => (
+                <ProjectRow
+                  key={project.slug}
+                  project={project}
+                  rowRef={(element) => {
+                    setMeasureRowRef(project.slug, element)
+                  }}
+                  isMeasurement
+                />
+              ))}
+              {currentProjects.length > 1 ? (
+                <PortfolioPager
+                  currentPage={1}
+                  pageCount={2}
+                  isMeasurement
+                  pagerRef={measurePagerRef}
+                />
+              ) : null}
+            </div>
+          </>
+        ) : null}
+      </div>
+    </PortfolioSection>
+  )
+}
+
+function OverallActivityMap({ dailyContributions }: { dailyContributions: number[] }) {
+  const counts = normalizeSeries(dailyContributions, OVERALL_TOTAL_DAYS)
+  const maxCount = Math.max(0, ...counts)
+
+  return (
+    <div className="monograph-activity" aria-label="GitHub contribution activity">
+      <p className="monograph-activity__label">Activity</p>
+      <div className="monograph-activity__frame" aria-hidden="true">
+        <div className="activity-grid">
+          {Array.from({ length: OVERALL_WEEKS }, (_, weekIndex) => (
+            <div className="activity-grid__col" key={weekIndex}>
+              {Array.from({ length: OVERALL_DAYS_PER_WEEK }, (_, dayIndex) => {
+                const count = counts[weekIndex * OVERALL_DAYS_PER_WEEK + dayIndex] ?? 0
+                const level = getContributionLevel(count, maxCount)
+
+                return (
+                  <span
+                    key={dayIndex}
+                    className={`activity-grid__cell activity-grid__cell--${level}`}
+                  />
+                )
+              })}
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   )
 }
@@ -382,12 +444,12 @@ function ProjectsHeader({
   const isRefreshing = refreshState === 'refreshing'
   const refreshLabel =
     refreshState === 'error'
-      ? 'Refresh public GitHub repositories. Previous refresh failed.'
+      ? 'Refresh GitHub projects. Previous refresh failed.'
       : isRefreshing
-        ? 'Refreshing public GitHub repositories'
+        ? 'Refreshing GitHub projects'
         : refreshState === 'success'
-          ? 'Public GitHub repositories refreshed'
-          : 'Refresh public GitHub repositories'
+          ? 'GitHub projects refreshed'
+          : 'Refresh GitHub projects'
 
   return (
     <div className="project-group__header" ref={headerRef}>
@@ -463,34 +525,35 @@ function PortfolioPager({
   )
 }
 
-function ProjectActivityMap({
-  dailyCommits,
+function ProjectWeeklyChart({
+  weeklyCommits,
   status,
 }: {
-  dailyCommits: number[]
+  weeklyCommits: number[]
   status: ProjectStatus
 }) {
-  const counts = normalizeDailyCommits(dailyCommits)
-  const maxCount = Math.max(0, ...counts)
+  const counts = normalizeSeries(weeklyCommits, WEEKLY_BAR_COUNT)
+  const maxCount = Math.max(4, ...counts)
 
   return (
-    <div className={`mono-row__activity-map mono-row__activity-map--${status}`} aria-hidden="true">
-      <div className="activity-grid">
-        {Array.from({ length: ACTIVITY_WEEKS }, (_, weekIndex) => (
-          <div className="activity-grid__col" key={weekIndex}>
-            {Array.from({ length: ACTIVITY_DAYS_PER_WEEK }, (_, dayIndex) => {
-              const count = counts[weekIndex * ACTIVITY_DAYS_PER_WEEK + dayIndex] ?? 0
-              const level = getActivityLevel(count, maxCount)
+    <div className={`mono-row__weekly-chart mono-row__weekly-chart--${status}`} aria-hidden="true">
+      <div className="weekly-bars">
+        {counts.map((count, weekIndex) => {
+          const height =
+            count <= 0
+              ? 2
+              : Math.max(6, Math.round((count / maxCount) * WEEKLY_BAR_MAX_HEIGHT))
 
-              return (
-                <span
-                  key={dayIndex}
-                  className={`activity-grid__cell activity-grid__cell--${level}`}
-                />
-              )
-            })}
-          </div>
-        ))}
+          return (
+            <span
+              key={weekIndex}
+              className={
+                count > 0 ? 'weekly-bars__bar weekly-bars__bar--active' : 'weekly-bars__bar'
+              }
+              style={{ height: `${height}px` }}
+            />
+          )
+        })}
       </div>
     </div>
   )
@@ -524,7 +587,7 @@ function ProjectRow({
           </span>
         </div>
 
-        <p className="mono-row__strap">{project.strapline}</p>
+        {project.strapline ? <p className="mono-row__strap">{project.strapline}</p> : null}
 
         {project.liveHref || latestRelease || project.repoHref ? (
           <div className="mono-row__actions">
@@ -544,19 +607,29 @@ function ProjectRow({
             ) : null}
 
             {latestRelease ? (
-              <a
-                href={latestRelease.href}
-                target="_blank"
-                rel="noreferrer"
-                className="mono-row__action mono-row__action--release"
-                aria-label={`${project.title} release ${latestRelease.tag}`}
-                title={latestRelease.name ?? latestRelease.tag}
-                tabIndex={isMeasurement ? -1 : undefined}
-              >
-                <Tag aria-hidden="true" size={11} strokeWidth={2} />
-                <span>{latestRelease.tag}</span>
-                <ArrowUpRight aria-hidden="true" size={12} strokeWidth={2} />
-              </a>
+              latestRelease.href ? (
+                <a
+                  href={latestRelease.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mono-row__action mono-row__action--release"
+                  aria-label={`${project.title} release ${latestRelease.tag}`}
+                  title={latestRelease.name ?? latestRelease.tag}
+                  tabIndex={isMeasurement ? -1 : undefined}
+                >
+                  <Tag aria-hidden="true" size={11} strokeWidth={2} />
+                  <span>{latestRelease.tag}</span>
+                  <ArrowUpRight aria-hidden="true" size={12} strokeWidth={2} />
+                </a>
+              ) : (
+                <span
+                  className="mono-row__action mono-row__action--release mono-row__action--static"
+                  title={latestRelease.name ?? latestRelease.tag}
+                >
+                  <Tag aria-hidden="true" size={11} strokeWidth={2} />
+                  <span>{latestRelease.tag}</span>
+                </span>
+              )
             ) : null}
 
             {project.repoHref ? (
@@ -576,7 +649,7 @@ function ProjectRow({
         ) : null}
       </div>
 
-      <ProjectActivityMap dailyCommits={project.dailyCommits} status={status} />
+      <ProjectWeeklyChart weeklyCommits={project.weeklyCommits} status={status} />
     </article>
   )
 }

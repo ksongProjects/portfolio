@@ -659,6 +659,68 @@ code {
   color: rgba(220, 230, 255, 0.56);
 }
 
+.monograph-activity {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.85rem;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.monograph-activity__label {
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(220, 230, 255, 0.54);
+}
+
+.monograph-activity__frame {
+  max-width: 100%;
+  padding: 0.48rem;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.025);
+  overflow-x: auto;
+  pointer-events: none;
+  user-select: none;
+}
+
+.activity-grid {
+  display: flex;
+  gap: 3px;
+}
+
+.activity-grid__col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.activity-grid__cell {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 0;
+  background: rgba(141, 167, 232, 0.08);
+}
+
+.activity-grid__cell--1 {
+  background: rgba(110, 168, 178, 0.34);
+}
+
+.activity-grid__cell--2 {
+  background: rgba(120, 196, 174, 0.56);
+}
+
+.activity-grid__cell--3 {
+  background: rgba(140, 214, 178, 0.78);
+}
+
+.activity-grid__cell--4 {
+  background: rgba(182, 245, 214, 0.96);
+}
+
 .monograph-jump {
   color: var(--ink);
 }
@@ -937,6 +999,15 @@ code {
   background: rgba(140, 214, 178, 0.18);
 }
 
+.mono-row__action--static {
+  cursor: default;
+}
+
+.mono-row__action--static:hover {
+  border-color: var(--tier-dev-border);
+  background: var(--tier-dev-bg);
+}
+
 .mono-row__action:focus-visible {
   outline: none;
   box-shadow: 0 0 0 1px rgba(220, 230, 255, 0.28);
@@ -970,9 +1041,9 @@ code {
   box-shadow: 0 0 0 1px rgba(220, 230, 255, 0.22);
 }
 
-.mono-row__activity-map {
+.mono-row__weekly-chart {
   flex: none;
-  padding: 0.38rem;
+  padding: 0.42rem 0.5rem;
   border: 1px solid var(--line);
   border-radius: 0;
   background: rgba(255, 255, 255, 0.025);
@@ -980,71 +1051,30 @@ code {
   user-select: none;
 }
 
-.activity-grid {
+.weekly-bars {
   display: flex;
-  gap: 2px;
+  align-items: flex-end;
+  gap: 3px;
+  height: 28px;
 }
 
-.activity-grid__col {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.activity-grid__cell {
+.weekly-bars__bar {
   display: block;
-  width: 7px;
-  height: 7px;
+  width: 5px;
   border-radius: 0;
-  background: rgba(141, 167, 232, 0.08);
+  background: rgba(141, 167, 232, 0.16);
 }
 
-.mono-row__activity-map--in-development .activity-grid__cell--1 {
-  background: rgba(110, 168, 178, 0.34);
+.mono-row__weekly-chart--in-development .weekly-bars__bar--active {
+  background: var(--tier-dev);
 }
 
-.mono-row__activity-map--in-development .activity-grid__cell--2 {
-  background: rgba(120, 196, 174, 0.56);
+.mono-row__weekly-chart--live-production .weekly-bars__bar--active {
+  background: var(--tier-prod);
 }
 
-.mono-row__activity-map--in-development .activity-grid__cell--3 {
-  background: rgba(140, 214, 178, 0.78);
-}
-
-.mono-row__activity-map--in-development .activity-grid__cell--4 {
-  background: rgba(182, 245, 214, 0.96);
-}
-
-.mono-row__activity-map--live-production .activity-grid__cell--1 {
-  background: rgba(115, 148, 224, 0.32);
-}
-
-.mono-row__activity-map--live-production .activity-grid__cell--2 {
-  background: rgba(135, 168, 242, 0.54);
-}
-
-.mono-row__activity-map--live-production .activity-grid__cell--3 {
-  background: rgba(154, 188, 255, 0.76);
-}
-
-.mono-row__activity-map--live-production .activity-grid__cell--4 {
-  background: rgba(190, 214, 255, 0.95);
-}
-
-.mono-row__activity-map--inactive .activity-grid__cell--1 {
-  background: rgba(151, 178, 242, 0.22);
-}
-
-.mono-row__activity-map--inactive .activity-grid__cell--2 {
-  background: rgba(151, 178, 242, 0.38);
-}
-
-.mono-row__activity-map--inactive .activity-grid__cell--3 {
-  background: rgba(151, 178, 242, 0.54);
-}
-
-.mono-row__activity-map--inactive .activity-grid__cell--4 {
-  background: rgba(151, 178, 242, 0.72);
+.mono-row__weekly-chart--inactive .weekly-bars__bar--active {
+  background: rgba(151, 178, 242, 0.5);
 }
 
 .portfolio-pager {
@@ -1953,16 +1983,28 @@ code {
     height: 1.68rem;
   }
 
-  .mono-row__activity-map {
+  .mono-row__weekly-chart {
     grid-column: 2;
     grid-row: 2;
     justify-self: start;
-    padding: 0.32rem;
+    padding: 0.34rem 0.42rem;
+  }
+
+  .monograph-activity {
+    margin-top: 0.5rem;
+  }
+
+  .activity-grid {
+    gap: 2px;
+  }
+
+  .activity-grid__col {
+    gap: 2px;
   }
 
   .activity-grid__cell {
-    width: 6px;
-    height: 6px;
+    width: 7px;
+    height: 7px;
   }
 
   .site-index {

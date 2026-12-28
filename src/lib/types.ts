@@ -20,7 +20,7 @@ export type RepoActivity = {
 export type RepoRelease = {
   tag: string
   name?: string
-  href: string
+  href?: string
   iso?: string
 }
 
@@ -28,13 +28,19 @@ export type Project = {
   slug: string
   title: string
   strapline: string
+  isPrivate?: boolean
   repoHref?: string
   liveHref?: string
   index: string
   status: ProjectStatus
   repoActivity?: RepoActivity | null
   latestRelease?: RepoRelease | null
-  dailyCommits: number[]
+  weeklyCommits: number[]
+}
+
+export type GitHubPortfolioData = {
+  projects: Project[]
+  overallDailyContributions: number[]
 }
 
 export type SkyCatalogStar = {

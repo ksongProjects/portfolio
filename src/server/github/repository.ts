@@ -1,5 +1,11 @@
 import { revalidateTag, unstable_cache } from 'next/cache'
-import type { Project, ProjectStatus, RepoActivity, RepoRelease } from '@/lib/types'
+import type {
+  GitHubPortfolioData,
+  Project,
+  ProjectStatus,
+  RepoActivity,
+  RepoRelease,
+} from '@/lib/types'
 
 const GITHUB_ORGANIZATION = 'ksongProjects'
 const GITHUB_API_VERSION = '2022-11-28'
@@ -7,17 +13,43 @@ const GITHUB_PROJECTS_CACHE_TAG = 'github-organization-projects'
 const REPO_ACTIVITY_REVALIDATE_SECONDS = 60 * 60
 const FAILED_LOAD_RETRY_SECONDS = 60
 const GITHUB_PER_PAGE = 100
-const ACTIVITY_WINDOW_WEEKS = 13
-const ACTIVITY_WINDOW_DAYS = ACTIVITY_WINDOW_WEEKS * 7
+const WEEKLY_WINDOW_WEEKS = 12
+const WEEKLY_WINDOW_DAYS = WEEKLY_WINDOW_WEEKS * 7
+const OVERALL_CONTRIBUTION_WEEKS = 16
+const OVERALL_CONTRIBUTION_DAYS = OVERALL_CONTRIBUTION_WEEKS * 7
 const MAX_COMMIT_PAGES = 3
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 const IN_DEVELOPMENT_MAX_DAYS = 14
 const LIVE_PRODUCTION_MAX_DAYS = 30
 
+const TITLE_ACRONYMS: Record<string, string> = {
+  ai: 'AI',
+  api: 'API',
+  ar: 'AR',
+  cli: 'CLI',
+  css: 'CSS',
+  db: 'DB',
+  html: 'HTML',
+  http: 'HTTP',
+  ios: 'iOS',
+  json: 'JSON',
+  macos: 'macOS',
+  ml: 'ML',
+  os: 'OS',
+  sdk: 'SDK',
+  sql: 'SQL',
+  ui: 'UI',
+  ux: 'UX',
+  vr: 'VR',
+  '2d': '2D',
+  '3d': '3D',
+}
+
 type GitHubRepoResponse = {
   name: string
   full_name: string
   html_url: string
+  private?: boolean
   description?: string | null
   homepage?: string | null
   pushed_at?: string | null
@@ -45,6 +77,31 @@ type GitHubCommitResponse = {
   } | null
 }
 
+type GitHubContributionCalendar = {
+  weeks?: Array<{
+    contributionDays?: Array<{
+      date?: string
+      contributionCount?: number
+    }>
+  }>
+}
+
+type GitHubGraphQLContributionsResponse = {
+  data?: {
+    viewer?: {
+      contributionsCollection?: {
+        contributionCalendar?: GitHubContributionCalendar
+      }
+    } | null
+    user?: {
+      contributionsCollection?: {
+        contributionCalendar?: GitHubContributionCalendar
+      }
+    } | null
+  }
+  errors?: Array<{ message?: string }>
+}
+
 type GitHubFetchMode = 'cached' | 'fresh'
 
 // A token that GitHub has refused. Public data is also available without one.
@@ -54,6 +111,12 @@ function getGitHubToken() {
   const token = process.env.GITHUB_TOKEN?.trim()
 
   return token && token !== refusedToken ? token : undefined
+}
+
+function getContributionsUser() {
+  const login = process.env.GITHUB_CONTRIBUTIONS_USER?.trim()
+
+  return login || undefined
 }
 
 function buildGitHubHeaders(token?: string) {
@@ -89,7 +152,11 @@ function requestGitHub(url: string, fetchMode: GitHubFetchMode, token?: string) 
 }
 
 /** Throws when GitHub does not answer with data. */
-async function fetchGitHubJsonOrThrow<T>(url: string, fetchMode: GitHubFetchMode): Promise<T> {
+async function fetchGitHubJsonOrThrow<T>(
+  url: string,
+  fetchMode: GitHubFetchMode,
+  fallbackPublicUrl?: string,
+): Promise<T> {
   const token = getGitHubToken()
   let response = await requestGitHub(url, fetchMode, token)
 
@@ -99,7 +166,7 @@ async function fetchGitHubJsonOrThrow<T>(url: string, fetchMode: GitHubFetchMode
       console.error('GitHub refused GITHUB_TOKEN. Renew it. Going on without a token.')
     }
 
-    response = await requestGitHub(url, fetchMode)
+    response = await requestGitHub(fallbackPublicUrl ?? url, fetchMode)
   }
 
   if (!response.ok) {
@@ -149,6 +216,12 @@ function toProjectTitle(repoName: string) {
     .split(/[-_\s]+/)
     .filter(Boolean)
     .map((part) => {
+      const acronym = TITLE_ACRONYMS[part.toLowerCase()]
+
+      if (acronym) {
+        return acronym
+      }
+
       if (part === part.toUpperCase() && part.length > 1) {
         return part
       }
@@ -158,34 +231,10 @@ function toProjectTitle(repoName: string) {
     .join(' ')
 }
 
-function getProjectStatus(iso: string | null | undefined, nowMs: number): ProjectStatus {
-  if (!iso) {
-    return 'inactive'
-  }
-
-  const timestamp = Date.parse(iso)
-
-  if (!Number.isFinite(timestamp)) {
-    return 'inactive'
-  }
-
-  const elapsedDays = Math.max(0, Math.floor((nowMs - timestamp) / MS_PER_DAY))
-
-  if (elapsedDays <= IN_DEVELOPMENT_MAX_DAYS) {
-    return 'in-development'
-  }
-
-  if (elapsedDays <= LIVE_PRODUCTION_MAX_DAYS) {
-    return 'live-production'
-  }
-
-  return 'inactive'
-}
-
 function toProjectStrapline(repo: GitHubRepoResponse) {
-  const source = repo.description?.trim() || repo.full_name
+  const source = repo.description?.trim() || (repo.private ? '' : repo.full_name)
 
-  if (source.length <= 76) {
+  if (!source || source.length <= 76) {
     return source
   }
 
@@ -229,13 +278,49 @@ function getRepoActivityTime(repo: GitHubRepoResponse) {
   return Number.isFinite(timestamp) ? timestamp : 0
 }
 
+function getProjectStatus(iso: string | null | undefined, nowMs: number): ProjectStatus {
+  if (!iso) {
+    return 'inactive'
+  }
+
+  const timestamp = Date.parse(iso)
+
+  if (!Number.isFinite(timestamp)) {
+    return 'inactive'
+  }
+
+  const elapsedDays = Math.max(0, Math.floor((nowMs - timestamp) / MS_PER_DAY))
+
+  if (elapsedDays <= IN_DEVELOPMENT_MAX_DAYS) {
+    return 'in-development'
+  }
+
+  if (elapsedDays <= LIVE_PRODUCTION_MAX_DAYS) {
+    return 'live-production'
+  }
+
+  return 'inactive'
+}
+
+function getUtcDayStartMs(timestampMs: number) {
+  const date = new Date(timestampMs)
+
+  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+}
+
 async function fetchOrganizationRepos(fetchMode: GitHubFetchMode) {
   const repos: GitHubRepoResponse[] = []
 
   for (let page = 1; page < 100; page += 1) {
+    const token = getGitHubToken()
+    const repoType = token ? 'all' : 'public'
+    const baseUrl = `https://api.github.com/orgs/${encodeURIComponent(GITHUB_ORGANIZATION)}/repos`
+    const url = `${baseUrl}?type=${repoType}&sort=pushed&direction=desc&per_page=${GITHUB_PER_PAGE}&page=${page}`
+    const publicUrl = `${baseUrl}?type=public&sort=pushed&direction=desc&per_page=${GITHUB_PER_PAGE}&page=${page}`
     const pageRepos = await fetchGitHubJsonOrThrow<GitHubRepoResponse[]>(
-      `https://api.github.com/orgs/${encodeURIComponent(GITHUB_ORGANIZATION)}/repos?type=public&sort=pushed&direction=desc&per_page=${GITHUB_PER_PAGE}&page=${page}`,
+      url,
       fetchMode,
+      publicUrl,
     )
 
     repos.push(...pageRepos)
@@ -270,28 +355,24 @@ async function fetchLatestRelease(
   return {
     tag,
     name: name && name !== tag ? name : undefined,
-    href,
+    // Private repo release pages return 404 to public visitors.
+    href: repo.private ? undefined : href,
     iso: release.published_at || release.created_at || undefined,
   }
 }
 
-function getUtcDayStartMs(timestampMs: number) {
-  const date = new Date(timestampMs)
-
-  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
-}
-
-async function fetchRepoDailyCommits(
+async function fetchRepoCommitActivity(
   repo: GitHubRepoResponse,
   fetchMode: GitHubFetchMode,
   todayUtcStartMs: number,
-): Promise<number[]> {
-  const dailyCommits = Array.from({ length: ACTIVITY_WINDOW_DAYS }, () => 0)
-  const windowStartMs = todayUtcStartMs - (ACTIVITY_WINDOW_DAYS - 1) * MS_PER_DAY
+): Promise<{ dailyCommits: number[]; weeklyCommits: number[] }> {
+  const dailyCommits = Array.from({ length: WEEKLY_WINDOW_DAYS }, () => 0)
+  const weeklyCommits = Array.from({ length: WEEKLY_WINDOW_WEEKS }, () => 0)
+  const windowStartMs = todayUtcStartMs - (WEEKLY_WINDOW_DAYS - 1) * MS_PER_DAY
   const lastActivityMs = getRepoActivityTime(repo)
 
   if (lastActivityMs < windowStartMs) {
-    return dailyCommits
+    return { dailyCommits, weeklyCommits }
   }
 
   const sinceIso = new Date(windowStartMs).toISOString()
@@ -321,8 +402,9 @@ async function fetchRepoDailyCommits(
 
       const dayIndex = Math.floor((getUtcDayStartMs(timestampMs) - windowStartMs) / MS_PER_DAY)
 
-      if (dayIndex >= 0 && dayIndex < ACTIVITY_WINDOW_DAYS) {
+      if (dayIndex >= 0 && dayIndex < WEEKLY_WINDOW_DAYS) {
         dailyCommits[dayIndex] += 1
+        weeklyCommits[Math.floor(dayIndex / 7)] += 1
       }
     }
 
@@ -331,48 +413,204 @@ async function fetchRepoDailyCommits(
     }
   }
 
-  return dailyCommits
+  return { dailyCommits, weeklyCommits }
 }
 
-async function loadOrganizationProjects(fetchMode: GitHubFetchMode): Promise<Project[]> {
-  const repos = await fetchOrganizationRepos(fetchMode)
+/**
+ * Fetches anonymous daily contribution counts (public + private repos)
+ * via GitHub GraphQL when GITHUB_TOKEN is configured.
+ */
+async function fetchGraphQLContributions(
+  fetchMode: GitHubFetchMode,
+  todayUtcStartMs: number,
+): Promise<number[] | null> {
+  const token = getGitHubToken()
+
+  if (!token) {
+    return null
+  }
+
+  const windowStartMs = todayUtcStartMs - (OVERALL_CONTRIBUTION_DAYS - 1) * MS_PER_DAY
+  const fromIso = new Date(windowStartMs).toISOString()
+  const toIso = new Date(todayUtcStartMs + MS_PER_DAY - 1).toISOString()
+  const login = getContributionsUser()
+
+  const query = login
+    ? `query($login: String!, $from: DateTime!, $to: DateTime!) {
+        user(login: $login) {
+          contributionsCollection(from: $from, to: $to) {
+            contributionCalendar {
+              weeks {
+                contributionDays {
+                  date
+                  contributionCount
+                }
+              }
+            }
+          }
+        }
+      }`
+    : `query($from: DateTime!, $to: DateTime!) {
+        viewer {
+          contributionsCollection(from: $from, to: $to) {
+            contributionCalendar {
+              weeks {
+                contributionDays {
+                  date
+                  contributionCount
+                }
+              }
+            }
+          }
+        }
+      }`
+
+  const variables = login ? { login, from: fromIso, to: toIso } : { from: fromIso, to: toIso }
+
+  try {
+    const response = await fetch('https://api.github.com/graphql', {
+      method: 'POST',
+      headers: {
+        ...buildGitHubHeaders(token),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ query, variables }),
+      ...(fetchMode === 'fresh'
+        ? { cache: 'no-store' as const }
+        : {
+            next: {
+              revalidate: REPO_ACTIVITY_REVALIDATE_SECONDS,
+              tags: [GITHUB_PROJECTS_CACHE_TAG],
+            },
+          }),
+    })
+
+    if (!response.ok) {
+      return null
+    }
+
+    const payload = (await response.json()) as GitHubGraphQLContributionsResponse
+    const calendar =
+      payload.data?.user?.contributionsCollection?.contributionCalendar ??
+      payload.data?.viewer?.contributionsCollection?.contributionCalendar
+
+    if (!calendar?.weeks?.length) {
+      return null
+    }
+
+    const daily = Array.from({ length: OVERALL_CONTRIBUTION_DAYS }, () => 0)
+
+    for (const week of calendar.weeks) {
+      for (const day of week.contributionDays ?? []) {
+        if (!day.date || typeof day.contributionCount !== 'number') {
+          continue
+        }
+
+        const timestampMs = Date.parse(`${day.date}T00:00:00Z`)
+
+        if (!Number.isFinite(timestampMs)) {
+          continue
+        }
+
+        const dayIndex = Math.floor((timestampMs - windowStartMs) / MS_PER_DAY)
+
+        if (dayIndex >= 0 && dayIndex < OVERALL_CONTRIBUTION_DAYS) {
+          daily[dayIndex] = day.contributionCount
+        }
+      }
+    }
+
+    return daily
+  } catch {
+    return null
+  }
+}
+
+function aggregateRepoDailyFallback(repoDailyLists: number[][]): number[] {
+  const overall = Array.from({ length: OVERALL_CONTRIBUTION_DAYS }, () => 0)
+  const offset = OVERALL_CONTRIBUTION_DAYS - WEEKLY_WINDOW_DAYS
+
+  for (const list of repoDailyLists) {
+    for (let i = 0; i < list.length && offset + i < OVERALL_CONTRIBUTION_DAYS; i += 1) {
+      overall[offset + i] += list[i] ?? 0
+    }
+  }
+
+  return overall
+}
+
+async function loadPortfolioGitHubData(fetchMode: GitHubFetchMode): Promise<GitHubPortfolioData> {
   const nowMs = Date.now()
   const todayUtcStartMs = getUtcDayStartMs(nowMs)
+
+  const [repos, graphQLContributions] = await Promise.all([
+    fetchOrganizationRepos(fetchMode),
+    fetchGraphQLContributions(fetchMode, todayUtcStartMs),
+  ])
 
   const sortedRepos = [...repos].sort(
     (left, right) => getRepoActivityTime(right) - getRepoActivityTime(left),
   )
 
-  const projects = await Promise.all(
-    sortedRepos.map(async (repo, index) => {
-      const [latestRelease, dailyCommits] = await Promise.all([
-        fetchLatestRelease(repo, fetchMode),
-        fetchRepoDailyCommits(repo, fetchMode, todayUtcStartMs),
-      ])
+  const enriched = await Promise.all(
+    sortedRepos.map(async (repo) => {
+      const liveHref = sanitizeUrl(repo.homepage)
+      const latestRelease = await fetchLatestRelease(repo, fetchMode)
+
+      // Only showcase private repos that have a public website or published release.
+      if (repo.private && !liveHref && !latestRelease) {
+        return null
+      }
+
+      const { dailyCommits, weeklyCommits } = await fetchRepoCommitActivity(
+        repo,
+        fetchMode,
+        todayUtcStartMs,
+      )
       const repoActivity = getRepoActivity(repo)
 
       return {
-        slug: repo.name,
-        title: toProjectTitle(repo.name),
-        strapline: toProjectStrapline(repo),
-        repoHref: repo.html_url,
-        liveHref: sanitizeUrl(repo.homepage),
-        index: String(index + 1).padStart(2, '0'),
-        status: getProjectStatus(repoActivity?.iso, nowMs),
-        repoActivity,
-        latestRelease,
         dailyCommits,
-      } satisfies Project
+        project: {
+          slug: repo.name,
+          title: toProjectTitle(repo.name),
+          strapline: toProjectStrapline(repo),
+          isPrivate: Boolean(repo.private) || undefined,
+          repoHref: repo.private ? undefined : repo.html_url,
+          liveHref,
+          index: '',
+          status: getProjectStatus(repoActivity?.iso, nowMs),
+          repoActivity,
+          latestRelease,
+          weeklyCommits,
+        } satisfies Project,
+      }
     }),
   )
 
-  return projects
+  const visibleEntries = enriched.filter(
+    (entry): entry is NonNullable<typeof entry> => entry !== null,
+  )
+
+  const projects = visibleEntries.map((entry, index) => ({
+    ...entry.project,
+    index: String(index + 1).padStart(2, '0'),
+  }))
+
+  const overallDailyContributions =
+    graphQLContributions ??
+    aggregateRepoDailyFallback(visibleEntries.map((entry) => entry.dailyCommits))
+
+  return {
+    projects,
+    overallDailyContributions,
+  }
 }
 
-// When loading throws, Next.js keeps the list it saved before.
-const getCachedOrganizationProjects = unstable_cache(
-  () => loadOrganizationProjects('cached'),
-  ['github-organization-projects-v3', GITHUB_ORGANIZATION],
+// When loading throws, Next.js keeps the data it saved before.
+const getCachedPortfolioGitHubData = unstable_cache(
+  () => loadPortfolioGitHubData('cached'),
+  ['github-organization-projects-v4', GITHUB_ORGANIZATION],
   {
     revalidate: REPO_ACTIVITY_REVALIDATE_SECONDS,
     tags: [GITHUB_PROJECTS_CACHE_TAG],
@@ -384,10 +622,10 @@ const retrySoon = unstable_cache(async () => true, ['github-organization-project
   revalidate: FAILED_LOAD_RETRY_SECONDS,
 })
 
-/** Null when GitHub does not answer and no earlier list is saved. */
-export async function getOrganizationProjects(): Promise<Project[] | null> {
+/** Null when GitHub does not answer and no earlier data is saved. */
+export async function getPortfolioGitHubData(): Promise<GitHubPortfolioData | null> {
   try {
-    return await getCachedOrganizationProjects()
+    return await getCachedPortfolioGitHubData()
   } catch (error) {
     console.error('Unable to load the projects', error)
     await retrySoon()
@@ -396,12 +634,12 @@ export async function getOrganizationProjects(): Promise<Project[] | null> {
   }
 }
 
-/** Throws when GitHub does not answer. The saved list stays as it is then. */
-export async function refreshOrganizationProjects(): Promise<Project[]> {
-  const projects = await loadOrganizationProjects('fresh')
+/** Throws when GitHub does not answer. The saved data stays as it is then. */
+export async function refreshPortfolioGitHubData(): Promise<GitHubPortfolioData> {
+  const data = await loadPortfolioGitHubData('fresh')
 
-  // 'max' marks the saved list as old but keeps it in case the next load fails.
+  // 'max' marks the saved data as old but keeps it in case the next load fails.
   revalidateTag(GITHUB_PROJECTS_CACHE_TAG, 'max')
 
-  return projects
+  return data
 }
