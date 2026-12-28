@@ -244,14 +244,60 @@ export const MAPS = {
     ],
   },
 };
+/**
+ * Long maps, only for the story: several screens from left to right, always eleven cells tall, and all of it written down.
+ * Besides the signs above:   S you   a b c where the gang waits (seats 3 to 5)   G gate   V valve   E the way out
+ * `gates` tells what opens each of them, from left to right: the last of the gang in front of it, or the valve.
+ * With the last gate the water comes, from the column `water` on, and follows you to the end.
+ */
+export const TRIPS = {
+  pipe: {
+    name: 'The Old Pipe', about: 'A long way under the town', fill: 0.5, gates: ['foes', 'valve'], water: 26,
+    rows: [
+      '..?x?..#..??x?#..?.#?..x?.#...?x..#..?.######..?...###....?.#..?..###...?.#.####....#',
+      '.#?#.#.#.#?#.#?.#?.#.#.#.?#.#?#.#.?.#..###....#..#.....#.x.###.#.....##.#.#......#..#',
+      '..?..?.?..?...?.a?.#.?..?...x...?.#x.?.##..?.##..x..##.#...#...#.x.#....#...##.?..#.#',
+      '?#.#?#.#?#.#x#.#.#.#.#x#.#.##.#?#.#.#..#..#..?..##.?.#...#...#...#.#.##...#.#..#..?..',
+      '..?x...?.x.?..?....G....?..#..?.x..?...G.>>>>>..?..x..>>>>>....x.....<<<<<..?..x...EE',
+      'S..#?x..#?.#..x..#.G.?#..#....#..c.#x..G.>>>>>#....x..>>>>>##..x..#..<<<<<.....x..#EE',
+      '..?x...?.x.?..?....G....?..#..?.x..?...G.>>>>>..?..x..>>>>>....x.....<<<<<..?..x...EE',
+      '?#.#?#.#?#.#x#.#.#.#.#x#.#.##.#?#.###.##..#..?..##.?.#...#...#...#.#.##...#.#..#..?..',
+      '..?..?.?..?...?.b?.#.?..?...x...?.#..?.##..?.##..x..##.#...#...#.x.#....#...##.?..#.#',
+      '.#?#.#.#.#?#.#?.#?.#.#.#.?#.#?#.#.x.V.####....#..#.....#.x.###.#.....##.#.#......#..#',
+      '..?x?..#..??x?#..?.#?..x?.#...?x..#...#######..?...###....?.#..?..###...?.#.####....#',
+    ],
+  },
+};
+/** How long a trip may take and how long you turn a valve, how fast the water comes, and from how many cells ahead on it hurries, by how much for each.
+ * Every gate gives you `rest` hearts back. */
+export const TRIP = { time: 240, valve: ticks(2), speed: 2.6, near: 5, hurry: 0.35, hold: ticks(1.2), rest: 2 };
+export const isTrip = (map) => !!TRIPS[map];
+export const mapOf = (map) => MAPS[map] ?? TRIPS[map];
 export const isSiege = (map) => !!MAPS[map]?.siege;
 export const isCrown = (map) => !!MAPS[map]?.crown;
 /** Do players come back after a knockout? Then there is no tide either. */
 export const comesBack = (map) => isSiege(map) || isCrown(map);
+const hasTide = (map) => !comesBack(map) && !isTrip(map);
 export const modeOf = (map) => (isSiege(map) ? 'teams' : isCrown(map) ? 'crown' : 'solo');
 export const mapsFor = (mode) => Object.keys(MAPS).filter((m) => modeOf(m) === mode);
 /** How many cells a map is wide and tall. */
-export const sizeOf = (map) => ({ wide: MAPS[map].quarter[0].length * 2 - 1, tall: MAPS[map].quarter.length * 2 - 1 });
+export const sizeOf = (map) => (isTrip(map)
+  ? { wide: TRIPS[map].rows[0].length, tall: TRIPS[map].rows.length }
+  : { wide: MAPS[map].quarter[0].length * 2 - 1, tall: MAPS[map].quarter.length * 2 - 1 });
+/** What the map says about a cell. */
+function signAt(map, x, y, { wide, tall }) {
+  if (isTrip(map)) return TRIPS[map].rows[y][x];
+  return MAPS[map].quarter[Math.min(y, tall - 1 - y)][Math.min(x, wide - 1 - x)];
+}
+const signs = {};
+/** All cells with this sign on a trip, as numbers. */
+export function cellsOf(map, sign) {
+  if (!isTrip(map)) return [];
+  return signs[map + sign] ??= [...TRIPS[map].rows.join('')].flatMap((c, i) => (c === sign ? [i] : []));
+}
+/** The columns with the gates, and in which part of the trip a column lies. */
+const gateColumns = (map) => [...new Set(cellsOf(map, 'G').map((i) => i % sizeOf(map).wide))].sort((a, b) => a - b);
+export const partOf = (map, x) => gateColumns(map).filter((c) => c <= x).length;
 
 /**
  * What the map is up to at this moment: { kind, round, on, warn }, or null on a quiet map. Everyone can work it out from the time.
@@ -281,7 +327,7 @@ export function surpriseCells(map, n) {
 }
 const NOWHERE = new Set();
 /** Is this cell a gate, open or shut? */
-export const isGate = (map, i) => MAPS[map].surprise?.kind === 'gates' && MAPS[map].surprise.cells.some((_, n) => surpriseCells(map, n).has(i));
+export const isGate = (map, i) => (isTrip(map) ? cellsOf(map, 'G').includes(i) : MAPS[map].surprise?.kind === 'gates' && MAPS[map].surprise.cells.some((_, n) => surpriseCells(map, n).has(i)));
 /** Is this cell under water for a while? You can walk there, but it costs hearts. */
 export function isFlooded(w, i) {
   const s = surpriseNow(w);
@@ -295,14 +341,13 @@ const BELT_SPEED = 1.5; // cells a second
 const grounds = {};
 /** What never changes during a game: '%' corn, '^>v<' belts, or '' for each cell. */
 export function groundOf(map) {
-  const { quarter } = MAPS[map];
   const { wide, tall } = sizeOf(map);
   grounds[map] ??= Array.from({ length: wide * tall }, (_, i) => {
     const x = i % wide;
     const y = Math.floor(i / wide);
-    let c = quarter[Math.min(y, tall - 1 - y)][Math.min(x, wide - 1 - x)];
-    if (x > (wide - 1) / 2) c = FLIP_X[c] ?? c;
-    if (y > (tall - 1) / 2) c = FLIP_Y[c] ?? c;
+    let c = signAt(map, x, y, { wide, tall });
+    if (!isTrip(map) && x > (wide - 1) / 2) c = FLIP_X[c] ?? c;
+    if (!isTrip(map) && y > (tall - 1) / 2) c = FLIP_Y[c] ?? c;
     return c === '%' || BELTS[c] ? c : '';
   });
   return grounds[map];
@@ -328,6 +373,7 @@ export const secondsToCross = (w, p, x, y, dir) => {
 export function spawnsOf(map) {
   const { wide, tall } = sizeOf(map);
   const [right, bottom] = [wide - 1, tall - 1];
+  if (isTrip(map)) return [...'Sabc'].flatMap((c) => cellsOf(map, c).map((i) => [i % wide, Math.floor(i / wide)]));
   if (!isSiege(map)) return [[0, 0], [right, bottom], [right, 0], [0, bottom]];
   const list = [];
   MAPS[map].quarter.forEach((row, y) => [...row].forEach((c, x) => { if (c === 'S') for (const sy of new Set([y, bottom - y])) list.push([x, sy], [right - x, sy]); }));
@@ -335,16 +381,17 @@ export function spawnsOf(map) {
 }
 
 export function createGrid(map, random = Math.random) {
-  const { quarter, fill } = MAPS[map];
+  const { fill } = mapOf(map);
   const { wide, tall } = sizeOf(map);
   const spawns = spawnsOf(map);
   const grid = [];
   for (let i = 0; i < wide * tall; i += 1) {
     const x = i % wide;
     const y = Math.floor(i / wide);
-    const kind = quarter[Math.min(y, tall - 1 - y)][Math.min(x, wide - 1 - x)];
+    const kind = signAt(map, x, y, { wide, tall });
     if (isSiege(map) && x > wide - 1 - x) grid.push(grid[y * wide + wide - 1 - x]); // the same for both teams
-    else if ('#.C3'.includes(kind)) grid.push(kind);
+    else if ('#G'.includes(kind)) grid.push('#'); // gates are shut at first
+    else if ('.C3'.includes(kind)) grid.push(kind);
     else if (!'?x'.includes(kind) || spawns.some(([sx, sy]) => Math.abs(sx - x) + Math.abs(sy - y) <= 2)) grid.push('.'); // room to dodge the first shot
     else grid.push(kind === 'x' || random() < fill ? (random() < TOUGH ? '3' : 'x') : '.');
   }
@@ -370,7 +417,7 @@ export function createWorld({ map, kits, teams = false, gang = false, until = 0,
   const sides = teams ? shuffle([spawns.filter(([x]) => x < mid), spawns.filter(([x]) => x > mid)], random).map((side) => shuffle(side, random)) : [];
   const players = kits.map((kit, seat) => {
     if (!kit) return null;
-    const [x, y] = (teams ? sides[teamOf(seat)] : any).pop();
+    const [x, y] = isTrip(map) ? spawns[Math.max(0, seat - 2)] : (teams ? sides[teamOf(seat)] : any).pop();
     return {
       seat, home: [x, y], alive: true, x, y, dir: 3, moving: false, gun: kit.gun, ammo: [...kit.ammo], hearts: kit.hearts ?? HEARTS, most: kit.hearts ?? HEARTS, lost: 0, aim: null, load: 0, wish: null,
       safe: 0, cold: 0, by: -1, kos: 0, outAt: null, back: 0, bricks: BRICKS.start,
@@ -382,6 +429,7 @@ export function createWorld({ map, kits, teams = false, gang = false, until = 0,
     walls: new Map(), roofs: new Map(), // by cell: { owner, hits }
     boxes: grid.flatMap((c, i) => (isBox(c) ? [i] : [])), // where they can come back
     crown: isCrown(map) ? { king: -1, points: players.map(() => 0) } : null, // points in ticks
+    trip: isTrip(map) ? { open: 0, valve: 0, water: -1, hold: 0, done: false } : null, // gates open, ticks at the valve, how far the water is
     chest: 0, // hits until it opens, while there is one
     chestAt: 0, // when the next one may come
     chests: [0, 0], // opened by each team
@@ -410,8 +458,8 @@ export function isFree(w, x, y, p) {
   return !wall || friends(w, wall.owner, p.seat);
 }
 
-/** The tide now. There is none where players come back. */
-export const tideNow = (w) => (comesBack(w.map) ? { rings: 0, warn: false, last: 0 } : tideOf(seconds(w), w.wide));
+/** The tide now. There is none where players come back, and none on a trip. */
+export const tideNow = (w) => (hasTide(w.map) ? tideOf(seconds(w), w.wide) : { rings: 0, warn: false, last: 0 });
 /** How far the tide has come in: whole rings under water, and whether the next one is about to go. */
 export function tideOf(t, wide) {
   const last = (wide - 1) / 2 - TIDE.island;
@@ -746,7 +794,7 @@ function pickUp(w, p) {
 }
 /** Now and then a box comes back where one was, so there are always bricks to find. */
 function growBox(w) {
-  if (w.tick % GROW.every || tideNow(w).rings) return;
+  if (w.tick % GROW.every || tideNow(w).rings || w.trip) return;
   if (w.boxes.filter((i) => isBox(w.grid[i])).length >= w.boxes.length * GROW.upTo) return;
   const free = w.boxes.filter((i) => w.grid[i] === '.' && !w.walls.has(i) && !w.roofs.has(i) && !w.players.some((p) => p?.alive && Math.hypot(p.x - (i % w.wide), p.y - Math.floor(i / w.wide)) < GROW.away));
   if (free.length) change(w, free[Math.floor(w.random() * free.length)], 'x');
@@ -855,8 +903,9 @@ export function step(w, inputs) {
     growBox(w);
     placeChest(w);
     if (w.crown) crownThem(w);
-    const end = w.until ? w.until : isSiege(w.map) ? SIEGE.time : w.crown ? CROWN.time : TIDE.start + tideOf(0, w.wide).last * TIDE.every + TIDE.end;
-    const won = w.crown ? w.players.some((p, seat) => p && pointsOf(w, seat) >= CROWN.points) : sidesLeft(w).size <= 1;
+    if (w.trip) travel(w);
+    const end = w.until ? w.until : w.trip ? TRIP.time : isSiege(w.map) ? SIEGE.time : w.crown ? CROWN.time : TIDE.start + tideOf(0, w.wide).last * TIDE.every + TIDE.end;
+    const won = w.trip ? w.trip.done : w.crown ? w.players.some((p, seat) => p && pointsOf(w, seat) >= CROWN.points) : sidesLeft(w).size <= 1;
     if (won || seconds(w) >= end) w.over = w.tick;
   }
 }
@@ -891,11 +940,11 @@ function become(w, i, c) {
 /** Gates shut like walls, but never on anybody. Ice breaks into open water, and freezes again. */
 function changeMap(w) {
   const s = surpriseNow(w);
-  const kind = MAPS[w.map].surprise?.kind;
+  const kind = mapOf(w.map).surprise?.kind;
   if ((kind !== 'gates' && kind !== 'ice') || tideNow(w).rings) return;
   const shut = kind === 'gates' ? '#' : '~';
   const now = s?.on ? surpriseCells(w.map, s.round) : NOWHERE;
-  MAPS[w.map].surprise.cells.forEach((_, n) => { for (const i of surpriseCells(w.map, n)) if (w.grid[i] === shut && !now.has(i)) change(w, i, '.'); });
+  mapOf(w.map).surprise.cells.forEach((_, n) => { for (const i of surpriseCells(w.map, n)) if (w.grid[i] === shut && !now.has(i)) change(w, i, '.'); });
   for (const i of now) {
     if (w.grid[i] === shut || (kind === 'gates' && w.players.some((p) => p?.alive && Math.hypot(p.x - (i % w.wide), p.y - Math.floor(i / w.wide)) < 1))) continue;
     become(w, i, shut);
@@ -907,7 +956,7 @@ function fallIn(w, p) {
   if (!p.safe) {
     p.lost += 1;
     p.hearts -= 1;
-    Object.assign(p, { safe: SAFE, cold: COLD });
+    Object.assign(p, { safe: SAFE, cold: w.trip ? 0 : COLD }); // nobody runs from the water with cold feet
     if (p.hearts <= 0) { knockOut(w, p, -1); return; }
   }
   const far = (i) => Math.hypot(p.x - (i % w.wide), p.y - Math.floor(i / w.wide));
@@ -915,6 +964,34 @@ function fallIn(w, p) {
   if (!free.length) return;
   const i = free.reduce((a, b) => (far(b) < far(a) ? b : a));
   Object.assign(p, { x: i % w.wide, y: Math.floor(i / w.wide) });
+}
+
+/** Where to go now on a trip: a list of cells, or none while the gang has to be knocked out first. */
+export function wayOf(w) {
+  const by = TRIPS[w.map].gates[w.trip.open];
+  return by === 'foes' ? [] : cellsOf(w.map, by === 'valve' ? 'V' : 'E');
+}
+/** A trip: gates open one after the other, a valve is turned by standing on it, and then the water comes. */
+function travel(w) {
+  const t = w.trip;
+  const { gates, water } = TRIPS[w.map];
+  const [me] = w.players;
+  const on = (i, far) => me.alive && Math.hypot(me.x - (i % w.wide), me.y - Math.floor(i / w.wide)) < far;
+  const by = gates[t.open];
+  if (by === 'valve' && on(cellsOf(w.map, 'V')[0], 0.8)) t.valve += 1;
+  if (by === 'foes' ? !w.players.some((p, seat) => p?.alive && seat && partOf(w.map, p.home[0]) === t.open) : by && t.valve >= TRIP.valve) {
+    const column = gateColumns(w.map)[t.open];
+    for (const i of cellsOf(w.map, 'G')) if (i % w.wide === column) change(w, i, '.');
+    t.open += 1;
+    if (me.alive) me.hearts = Math.min(me.most, me.hearts + TRIP.rest);
+    if (t.open === gates.length) t.water = water;
+  }
+  if (t.water >= 0) {
+    if (t.hold) t.hold -= 1; else t.water += (TRIP.speed + Math.max(0, me.x - t.water - TRIP.near) * TRIP.hurry) * DT;
+    for (let i = 0; i < w.grid.length; i += 1) if (i % w.wide <= t.water && w.grid[i] !== '~') become(w, i, '~');
+    for (const p of w.players) if (p?.alive && at(w, ...cellOf(p)) === '~') { if (p === me) { fallIn(w, p); t.hold = TRIP.hold; } else knockOut(w, p, -1); }
+  }
+  if (cellsOf(w.map, 'E').some((i) => on(i, 0.7))) t.done = true;
 }
 
 /** Best first: who held the crown longest, or stayed in longest, then who knocked out more. Equal players share a place, and so does a team. */
@@ -951,6 +1028,7 @@ export function pack(w) {
     ]),
     cores: w.cores?.map((core) => core.hearts) ?? null,
     crown: w.crown && [w.crown.king, ...w.crown.points],
+    trip: w.trip && [w.trip.open, w.trip.valve, round(w.trip.water), w.trip.done ? 1 : 0],
     chest: w.chest,
     chests: w.chests,
     shots: w.shots.map((s) => [s.id, s.owner, KINDS.findIndex((kind) => s[kind]), round(s.fx), round(s.fy), s.x, s.y, s.left, s.time, s.splash, s.round ? 1 : 0, s.cold ? 1 : 0, s.hop ? 1 : 0, s.turret ? 1 : 0]),
@@ -967,6 +1045,7 @@ export function unpack(s) {
     }),
     cores: s.cores?.map((hearts) => ({ hearts })) ?? null,
     crown: s.crown && { king: s.crown[0], points: s.crown.slice(1) },
+    trip: s.trip ? { open: s.trip[0], valve: s.trip[1], water: s.trip[2], done: !!s.trip[3] } : null,
     chest: s.chest,
     chests: s.chests,
     shots: s.shots.map(([id, owner, kind, fx, fy, x, y, left, time, splash, wide, cold, hop, turret]) => ({ id, owner, rocket: kind === 0, roll: kind === 1, pierce: kind === 2, fx, fy, x, y, left, time, splash, round: !!wide, cold: !!cold, hop: !!hop, turret: !!turret })),

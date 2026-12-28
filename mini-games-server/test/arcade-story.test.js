@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { test } from 'node:test';
-import { DT, MAPS, SEATS, createWorld, isSiege, mates, pack, step, unpack } from '../rules/arcade.js';
+import { DT, MAPS, SEATS, TRIP, TRIPS, at, beltAt, cellsOf, createWorld, isGate, isSiege, isTrip, mapOf, mapsFor, mates, pack, packBoard, partOf, seconds, sizeOf, step, tideNow, unpack, unpackBoard, wayOf } from '../rules/arcade.js';
 import { AMMO, GUNS, HEARTS } from '../rules/arcade-gear.js';
-import { CAST, CHAPTERS, PER_STAR, STORY, goalText, isOpen, nextOf, starsIn, starsOf, wonLevel } from '../rules/arcade-story.js';
+import { CAST, CHAPTERS, PER_STAR, STORY, goalText, isOpen, nextOf, rolesOf, starsIn, starsOf, wonLevel } from '../rules/arcade-story.js';
+import { createArcadeBot } from '../rules/arcade-bot.js';
 import { createProfiles } from '../arcade-profiles.js';
 import { ArcadeRoom } from '../arcade-room.js';
+import { seeded } from './seeded.js';
 
 const KEY = 'a-key-for-the-story-1';
 const soon = () => new Promise((done) => { setTimeout(done, 5); });
@@ -25,7 +27,7 @@ function playOut(room) { for (let n = 0; n < 200 && room.world; n += 1) room.tic
 test('every level can be played: its map, people, weapons and words exist', () => {
   assert.equal(new Set(STORY.map((l) => l.id)).size, STORY.length);
   for (const l of STORY) {
-    assert.ok(MAPS[l.map] && CHAPTERS.some((c) => c.id === l.chapter), l.id);
+    assert.ok(mapOf(l.map) && CHAPTERS.some((c) => c.id === l.chapter), l.id);
     assert.equal(l.stars.length, 2);
     for (const star of l.stars) assert.match(goalText(star), /\w/);
     assert.ok(l.scene.length);
@@ -43,7 +45,10 @@ test('levels open one after the other', () => {
   const [one, two, three] = STORY;
   assert.deepEqual([isOpen({}, one.id), isOpen({}, two.id), isOpen({ [one.id]: 1 }, two.id), isOpen({ [one.id]: 3 }, three.id), isOpen({}, 'nothing')], [true, false, true, false, false]);
   assert.equal(nextOf(one.id), two);
-  assert.equal(nextOf(STORY.at(-1).id), null);
+  assert.equal(nextOf('dry-8'), null);
+  const trip = STORY.find((l) => l.trip);
+  assert.deepEqual([isOpen({}, trip.id), isOpen({ [trip.trip]: 1 }, trip.id), nextOf(trip.id)], [false, true, null], 'a trip lies beside the road');
+  assert.ok(STORY.every((l) => nextOf(l.id) !== trip));
   assert.equal(starsIn({ [one.id]: 2, [two.id]: 3 }), 5);
 });
 
@@ -133,4 +138,111 @@ test('in the siege your friends play on your side, with the weapon the story giv
   assert.equal(room.world.players.filter(Boolean).length, SEATS);
   assert.equal(room.world.players[CAST.granny.seat].gun, 'bazooka');
   assert.equal(mates(room.world, 0, CAST.granny.seat), true);
+});
+
+const pistol = (hearts) => ({ gun: 'pistol', ammo: [], ...(hearts && { hearts }) });
+const still = { dir: 0, also: 0, aim: null, fire: 0 };
+function trip(map = 'pipe') {
+  const w = createWorld({ map, kits: [pistol(), null, null, pistol(1), pistol(2), pistol(3)], gang: true, random: seeded(4) });
+  w.tick = 0;
+  return w;
+}
+const run = (w, n) => { for (let i = 0; i < n; i += 1) step(w, [still]); };
+const put = (w, p, i) => Object.assign(p, { x: i % w.wide, y: Math.floor(i / w.wide) });
+
+test('a trip is long, can be walked from one end to the other, and is no map for a match', () => {
+  for (const [map, { rows, gates, water }] of Object.entries(TRIPS)) {
+    const { wide, tall } = sizeOf(map);
+    assert.ok(tall === 11 && wide > 40 && rows.every((row) => row.length === wide), map);
+    assert.ok(!['solo', 'crown', 'teams'].some((mode) => mapsFor(mode).includes(map)));
+    assert.deepEqual(['S', 'a', 'b', 'c', 'V'].map((c) => cellsOf(map, c).length), [1, 1, 1, 1, 1]);
+    assert.equal(partOf(map, wide - 1), gates.length);
+    // One part after the other: nothing leads around a gate, and boxes are all that is ever in the way.
+    const walkable = (open) => {
+      const seen = new Set(cellsOf(map, 'S'));
+      for (const i of seen) for (const d of [1, -1, wide, -wide]) {
+        const j = i + d;
+        const c = Math.abs((i % wide) - (j % wide)) > 1 ? '#' : rows.join('')[j] ?? '#';
+        if (c !== '#' && (c !== 'G' || partOf(map, j % wide) <= open)) seen.add(j);
+      }
+      return seen;
+    };
+    gates.forEach((by, n) => {
+      const seen = walkable(n);
+      assert.equal([...seen].some((i) => partOf(map, i % wide) > n), false, `${map}: a way around gate ${n}`);
+      if (by === 'valve') assert.ok(seen.has(cellsOf(map, 'V')[0]) && water < cellsOf(map, 'V')[0] % wide);
+    });
+    assert.ok(cellsOf(map, 'E').every((i) => walkable(gates.length).has(i)));
+  }
+});
+
+test('gates open for who beats the gang and turns the valve, and the way out wins', () => {
+  const w = trip();
+  const [me] = w.players;
+  const open = () => cellsOf('pipe', 'G').filter((i) => w.grid[i] === '.').length;
+  assert.deepEqual([me.x, w.players[3].x < 19, w.players[5].x > 19, isGate('pipe', cellsOf('pipe', 'G')[0])], [0, true, true, true]);
+  put(w, me, cellsOf('pipe', 'V')[0]);
+  run(w, TRIP.valve + 5);
+  assert.deepEqual([w.trip.open, w.trip.valve], [0, 0], 'the valve only turns once you are there');
+  Object.assign(me, { hearts: 1 });
+  w.players[3].alive = false;
+  run(w, 2);
+  assert.equal(open(), 0);
+  w.players[4].alive = false;
+  run(w, 2);
+  assert.deepEqual([w.trip.open, open(), me.hearts], [1, 3, 1 + TRIP.rest]);
+  assert.deepEqual(wayOf(w), cellsOf('pipe', 'V'));
+  run(w, TRIP.valve - 10);
+  assert.deepEqual([w.trip.open, w.trip.water, w.over], [1, -1, null]);
+  const copy = Object.assign(unpack(JSON.parse(JSON.stringify(pack(w)))), unpackBoard(JSON.parse(JSON.stringify(packBoard(w)))));
+  assert.deepEqual([copy.trip.open, copy.trip.valve, copy.trip.water, copy.trip.done, copy.wide], [1, w.trip.valve, -1, false, w.wide]);
+  run(w, 12);
+  assert.deepEqual([w.trip.open, open()], [2, 3], 'the first gate is under water by now');
+  assert.ok(w.trip.water > 0);
+  assert.deepEqual(wayOf(w), cellsOf('pipe', 'E'));
+  put(w, me, cellsOf('pipe', 'E')[0]);
+  step(w, [still]);
+  assert.deepEqual([w.trip.done, w.over, wonLevel(w, 0, {}), wonLevel(trip(), 0, {})], [true, w.tick, true, false]);
+});
+
+test('the water follows, takes a heart, washes you on, and waits a moment', () => {
+  const w = trip();
+  const [me] = w.players;
+  Object.assign(w.trip, { open: 2, water: 41 });
+  for (const i of cellsOf('pipe', 'G')) w.grid[i] = '.';
+  Object.assign(me, { x: 47, y: 5 });
+  while (w.trip.water < 46.9) step(w, [still]);
+  assert.deepEqual([me.hearts, me.alive, w.players[3].alive, w.players[5].alive], [HEARTS, true, false, false]);
+  run(w, 5);
+  assert.equal(me.hearts, HEARTS - 1);
+  assert.ok(me.x > w.trip.water && w.grid[Math.round(me.y) * w.wide + Math.round(me.x)] !== '~');
+  const { water } = w.trip;
+  run(w, TRIP.hold - 10);
+  assert.equal(w.trip.water, water);
+  run(w, 60);
+  assert.ok(w.trip.water > water);
+  while (w.over === null && me.alive) step(w, [still]);
+  assert.equal(me.alive, false, 'whoever never runs loses in the end');
+  assert.equal(w.trip.done, false);
+  const late = trip();
+  late.tick = 200 / DT;
+  assert.equal(tideNow(late).rings, 0, 'no tide');
+  late.tick = TRIP.time / DT;
+  step(late, [still]);
+  assert.ok(late.over !== null && !wonLevel(late, 0, {}));
+  assert.equal(beltAt(w, 41, 4), 2);
+  assert.equal(at(w, 84, 0), '#');
+});
+
+test('a bot of some skill gets through the long level more often than not', () => {
+  const level = STORY.find((l) => l.map === 'pipe');
+  let won = 0;
+  for (let n = 0; n < 16; n += 1) {
+    const random = seeded(60 + n * 31);
+    const w = createWorld({ map: 'pipe', gang: true, random, kits: [pistol(), null, null, ...rolesOf(level).slice(3).map((role) => pistol(role.hearts))] });
+    const bots = w.players.map((p, i) => p && createArcadeBot(i ? 0.1 : 0.75, random));
+    while (w.over === null && w.players[0].alive) step(w, bots.map((b, i) => b?.(w, i)));
+    if (wonLevel(w, 0, level)) { won += 1; assert.ok(seconds(w) > 25 && isTrip(w.map)); }
+  }
+  assert.ok(won >= 9, `${won} of 16`);
 });
