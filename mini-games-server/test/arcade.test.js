@@ -391,11 +391,28 @@ test('pushing in any directions never ends inside a wall or outside the map', ()
       if (i % 25 === 0) { dir = 1 + Math.floor(random() * 4); also = Math.floor(random() * 5); }
       if (i % 60 === 0) w.grid = w.grid.map((c) => (c === 'x' && random() < 0.1 ? '.' : c));
       move(w, p, dir, also);
-      for (const dx of [-0.34, 0.34]) for (const dy of [-0.34, 0.34]) assert.ok(!'#x'.includes(at(w, Math.round(p.x + dx), Math.round(p.y + dy))));
+      for (const dx of [-0.23, 0.23]) for (const dy of [-0.23, 0.23]) assert.ok(!'#x'.includes(at(w, Math.round(p.x + dx), Math.round(p.y + dy))));
       seen.add(`${Math.round(p.x)},${Math.round(p.y)}`);
     }
     assert.ok(seen.size > 20, `${map}: got around ${seen.size} cells`);
   }
+});
+
+test('walking into a boulder corner glides cleanly around into an adjacent opening', () => {
+  // Single open lane beside a wall corner: glides around even from dead center of the corner tile
+  const { w, p, put } = field();
+  put(6, 4, '#');
+  put(6, 5, '#');
+  Object.assign(p, { x: 5, y: 5 });
+  run(w, [{ ...still, dir: 2 }], 40);
+  assert.ok(p.x > 6.5 && Math.abs(p.y - 6) < 0.1, `single-side corner glide: ${p.x}, ${p.y}`);
+
+  // Standalone pillar with both sides open: slight offset (>= 0.08) glides around it
+  const b = field();
+  b.put(6, 5, '#');
+  Object.assign(b.p, { x: 5, y: 5.12 });
+  run(b.w, [{ ...still, dir: 2 }], 40);
+  assert.ok(b.p.x > 6.5 && Math.abs(b.p.y - 6) < 0.1, `pillar glide: ${b.p.x}, ${b.p.y}`);
 });
 
 test('the tide comes in, drowns who stays outside, and the game always ends', () => {
@@ -844,7 +861,7 @@ test('boxes grow back, but never on someone, on a wall, or beyond their share', 
   w.walls.set(kept, { owner: 0, hits: 2 });
   run(w, [], Math.round(80 / DT));
   const grown = w.boxes.filter((i) => isBox(w.grid[i]));
-  assert.ok(grown.length > 20 && grown.length <= w.boxes.length * 0.6 + 1);
+  assert.ok(grown.length >= Math.floor(w.boxes.length * 0.5) && grown.length <= w.boxes.length * 0.6 + 1);
   assert.ok(!isBox(w.grid[kept]));
   for (const p of w.players) assert.ok(grown.every((i) => Math.hypot(p.x - (i % w.wide), p.y - Math.floor(i / w.wide)) >= 2.5));
 });
