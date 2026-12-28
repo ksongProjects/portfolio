@@ -1,5 +1,5 @@
 import { revalidateTag, unstable_cache } from 'next/cache'
-import type { Project, RepoActivity, RepoRelease } from '@/lib/types'
+import type { Project, ProjectStatus, RepoActivity, RepoRelease } from '@/lib/types'
 
 const GITHUB_ORGANIZATION = 'ksongProjects'
 const GITHUB_API_VERSION = '2022-11-28'
@@ -7,7 +7,12 @@ const GITHUB_PROJECTS_CACHE_TAG = 'github-organization-projects'
 const REPO_ACTIVITY_REVALIDATE_SECONDS = 60 * 60
 const FAILED_LOAD_RETRY_SECONDS = 60
 const GITHUB_PER_PAGE = 100
-const MAX_TECH_STACK_ITEMS = 4
+const ACTIVITY_WINDOW_WEEKS = 13
+const ACTIVITY_WINDOW_DAYS = ACTIVITY_WINDOW_WEEKS * 7
+const MAX_COMMIT_PAGES = 3
+const MS_PER_DAY = 24 * 60 * 60 * 1000
+const IN_DEVELOPMENT_MAX_DAYS = 14
+const LIVE_PRODUCTION_MAX_DAYS = 30
 
 type GitHubRepoResponse = {
   name: string
@@ -15,9 +20,6 @@ type GitHubRepoResponse = {
   html_url: string
   description?: string | null
   homepage?: string | null
-  language?: string | null
-  languages_url: string
-  topics?: string[]
   pushed_at?: string | null
   updated_at?: string | null
 }
@@ -32,7 +34,17 @@ type GitHubReleaseResponse = {
   prerelease?: boolean
 }
 
-type GitHubLanguagesResponse = Record<string, number>
+type GitHubCommitResponse = {
+  commit?: {
+    author?: {
+      date?: string | null
+    } | null
+    committer?: {
+      date?: string | null
+    } | null
+  } | null
+}
+
 type GitHubFetchMode = 'cached' | 'fresh'
 
 // A token that GitHub has refused. Public data is also available without one.
@@ -131,15 +143,43 @@ function sanitizeUrl(url?: string | null) {
 }
 
 function toProjectTitle(repoName: string) {
-  if (!/[-_]/.test(repoName)) {
-    return repoName
+  const spaced = repoName.replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+
+  return spaced
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((part) => {
+      if (part === part.toUpperCase() && part.length > 1) {
+        return part
+      }
+
+      return part.charAt(0).toUpperCase() + part.slice(1)
+    })
+    .join(' ')
+}
+
+function getProjectStatus(iso: string | null | undefined, nowMs: number): ProjectStatus {
+  if (!iso) {
+    return 'inactive'
   }
 
-  return repoName
-    .split(/[-_]+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ')
+  const timestamp = Date.parse(iso)
+
+  if (!Number.isFinite(timestamp)) {
+    return 'inactive'
+  }
+
+  const elapsedDays = Math.max(0, Math.floor((nowMs - timestamp) / MS_PER_DAY))
+
+  if (elapsedDays <= IN_DEVELOPMENT_MAX_DAYS) {
+    return 'in-development'
+  }
+
+  if (elapsedDays <= LIVE_PRODUCTION_MAX_DAYS) {
+    return 'live-production'
+  }
+
+  return 'inactive'
 }
 
 function toProjectStrapline(repo: GitHubRepoResponse) {
@@ -235,46 +275,69 @@ async function fetchLatestRelease(
   }
 }
 
-function buildTechStack(
+function getUtcDayStartMs(timestampMs: number) {
+  const date = new Date(timestampMs)
+
+  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+}
+
+async function fetchRepoDailyCommits(
   repo: GitHubRepoResponse,
-  languages: GitHubLanguagesResponse | null,
-) {
-  const items: string[] = []
-  const seen = new Set<string>()
+  fetchMode: GitHubFetchMode,
+  todayUtcStartMs: number,
+): Promise<number[]> {
+  const dailyCommits = Array.from({ length: ACTIVITY_WINDOW_DAYS }, () => 0)
+  const windowStartMs = todayUtcStartMs - (ACTIVITY_WINDOW_DAYS - 1) * MS_PER_DAY
+  const lastActivityMs = getRepoActivityTime(repo)
 
-  const pushItem = (item?: string | null) => {
-    const value = item?.trim()
-    const normalized = value?.toLowerCase()
+  if (lastActivityMs < windowStartMs) {
+    return dailyCommits
+  }
 
-    if (!value || !normalized || seen.has(normalized)) {
-      return
+  const sinceIso = new Date(windowStartMs).toISOString()
+
+  for (let page = 1; page <= MAX_COMMIT_PAGES; page += 1) {
+    const commits = await fetchGitHubJson<GitHubCommitResponse[]>(
+      `https://api.github.com/repos/${repo.full_name}/commits?since=${encodeURIComponent(sinceIso)}&per_page=${GITHUB_PER_PAGE}&page=${page}`,
+      fetchMode,
+    )
+
+    if (!Array.isArray(commits) || commits.length === 0) {
+      break
     }
 
-    seen.add(normalized)
-    items.push(value)
+    for (const entry of commits) {
+      const dateIso = entry.commit?.author?.date || entry.commit?.committer?.date
+
+      if (!dateIso) {
+        continue
+      }
+
+      const timestampMs = Date.parse(dateIso)
+
+      if (!Number.isFinite(timestampMs)) {
+        continue
+      }
+
+      const dayIndex = Math.floor((getUtcDayStartMs(timestampMs) - windowStartMs) / MS_PER_DAY)
+
+      if (dayIndex >= 0 && dayIndex < ACTIVITY_WINDOW_DAYS) {
+        dailyCommits[dayIndex] += 1
+      }
+    }
+
+    if (commits.length < GITHUB_PER_PAGE) {
+      break
+    }
   }
 
-  if (languages) {
-    Object.entries(languages)
-      .sort((left, right) => right[1] - left[1])
-      .forEach(([language]) => {
-        pushItem(language)
-      })
-  }
-
-  repo.topics?.forEach((topic) => {
-    pushItem(topic)
-  })
-
-  if (items.length === 0) {
-    pushItem(repo.language)
-  }
-
-  return items.slice(0, MAX_TECH_STACK_ITEMS)
+  return dailyCommits
 }
 
 async function loadOrganizationProjects(fetchMode: GitHubFetchMode): Promise<Project[]> {
   const repos = await fetchOrganizationRepos(fetchMode)
+  const nowMs = Date.now()
+  const todayUtcStartMs = getUtcDayStartMs(nowMs)
 
   const sortedRepos = [...repos].sort(
     (left, right) => getRepoActivityTime(right) - getRepoActivityTime(left),
@@ -282,11 +345,11 @@ async function loadOrganizationProjects(fetchMode: GitHubFetchMode): Promise<Pro
 
   const projects = await Promise.all(
     sortedRepos.map(async (repo, index) => {
-      const [languages, latestRelease] = await Promise.all([
-        fetchGitHubJson<GitHubLanguagesResponse>(repo.languages_url, fetchMode),
+      const [latestRelease, dailyCommits] = await Promise.all([
         fetchLatestRelease(repo, fetchMode),
+        fetchRepoDailyCommits(repo, fetchMode, todayUtcStartMs),
       ])
-      const techStack = buildTechStack(repo, languages)
+      const repoActivity = getRepoActivity(repo)
 
       return {
         slug: repo.name,
@@ -294,10 +357,11 @@ async function loadOrganizationProjects(fetchMode: GitHubFetchMode): Promise<Pro
         strapline: toProjectStrapline(repo),
         repoHref: repo.html_url,
         liveHref: sanitizeUrl(repo.homepage),
-        techStack: techStack.length > 0 ? techStack : undefined,
         index: String(index + 1).padStart(2, '0'),
-        repoActivity: getRepoActivity(repo),
+        status: getProjectStatus(repoActivity?.iso, nowMs),
+        repoActivity,
         latestRelease,
+        dailyCommits,
       } satisfies Project
     }),
   )
@@ -308,7 +372,7 @@ async function loadOrganizationProjects(fetchMode: GitHubFetchMode): Promise<Pro
 // When loading throws, Next.js keeps the list it saved before.
 const getCachedOrganizationProjects = unstable_cache(
   () => loadOrganizationProjects('cached'),
-  ['github-organization-projects-v2', GITHUB_ORGANIZATION],
+  ['github-organization-projects-v3', GITHUB_ORGANIZATION],
   {
     revalidate: REPO_ACTIVITY_REVALIDATE_SECONDS,
     tags: [GITHUB_PROJECTS_CACHE_TAG],

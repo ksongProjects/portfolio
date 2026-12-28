@@ -10,6 +10,8 @@ export type Profile = {
   intro: string
 }
 
+export type ProjectStatus = 'in-development' | 'live-production' | 'inactive'
+
 export type RepoActivity = {
   label: 'Last active' | 'Last updated'
   iso: string
@@ -28,10 +30,11 @@ export type Project = {
   strapline: string
   repoHref?: string
   liveHref?: string
-  techStack?: string[]
   index: string
+  status: ProjectStatus
   repoActivity?: RepoActivity | null
   latestRelease?: RepoRelease | null
+  dailyCommits: number[]
 }
 
 export type SkyCatalogStar = {
