@@ -20,7 +20,7 @@ const ARM = 2; // cells; how far away you can build
 export const TIDE = { start: 90, every: 6, warn: 3, island: 1, end: 20 }; // seconds; the island is 3 by 3 cells
 
 const FRONT = 0.5; // from the middle of a player to the front, in cells: against a wall you stand right in the middle of your cell
-const BODY = 0.35; // and to each side; less, so an opening is easy to walk into
+const BODY = 0.24; // and to each side; slim enough that openings feel wide and easy to enter
 const EDGE = 1e-3; // so touching a wall does not count as being in it
 
 export const COLORS = ['#ff5a5f', '#3fa7ff', '#ffd23f', '#4ccf6b'];
@@ -91,8 +91,14 @@ function roundCorner(w, p, axis, sign, dist) {
   const off = p[across] - line;
   let to = line;
   if (!open(here + sign, line)) {
-    to = line + Math.sign(off);
-    if (Math.abs(off) < 0.25 || !open(here, to) || !open(here + sign, to)) return;
+    const neg = open(here, line - 1) && open(here + sign, line - 1);
+    const pos = open(here, line + 1) && open(here + sign, line + 1);
+    if (neg && pos) {
+      if (Math.abs(off) < 0.08) return;
+      to = line + Math.sign(off);
+    } else if (neg && off <= 0.35) to = line - 1;
+    else if (pos && off >= -0.35) to = line + 1;
+    else return;
   }
   const gap = to - p[across];
   if (gap) slide(w, p, across, Math.sign(gap), Math.min(dist, Math.abs(gap)));
@@ -121,8 +127,10 @@ export function move(w, p, dir, also = 0) {
   const straight = (d, far) => {
     const across = axisOf(d) === 'x' ? 'y' : 'x';
     const aside = Math.min(Math.abs(Math.round(p[across]) - p[across]), far * 0.6);
-    const done = go(d, Math.sqrt(far * far - aside * aside));
-    if (done > tiny) centre(w, p, across, aside);
+    const want = Math.sqrt(far * far - aside * aside);
+    const done = go(d, want);
+    if (done >= want - tiny) centre(w, p, across, aside);
+    else if (done > tiny) corner(d, far - done);
     else if (!corner(d, far)) centre(w, p, axisOf(d), far); // nowhere to go
     return done;
   };
