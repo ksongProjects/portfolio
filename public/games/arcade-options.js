@@ -9,7 +9,7 @@ export const ACTIONS = {
   left: { name: 'Walk left', keys: ['ArrowLeft', 'KeyA'] },
   down: { name: 'Walk down', keys: ['ArrowDown', 'KeyS'] },
   right: { name: 'Walk right', keys: ['ArrowRight', 'KeyD'] },
-  fire: { name: 'Aim and shoot', keys: ['Space', ''] },
+  fire: { name: 'Shoot the nearest rival', keys: ['Space', ''] },
   wall: { name: 'Build a wall', keys: ['KeyE', ''] },
   roof: { name: 'Build a roof', keys: ['KeyQ', ''] },
   turret: { name: 'Build a turret', keys: ['KeyR', ''] },

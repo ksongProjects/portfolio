@@ -34,7 +34,7 @@ const at = (w, x, y) => (inside(w, x, y) ? w.grid[y * w.wide + x] : '#');
 export const isBox = (c) => 'x123'.includes(c);
 const wallAt = (w, x, y) => (inside(w, x, y) ? w.walls.get(y * w.wide + x) : undefined);
 /** Can this player walk into this cell? Your own walls let you through. */
-function isFree(w, x, y, p) {
+export function isFree(w, x, y, p) {
   if ('#x123~'.includes(at(w, x, y))) return false;
   const wall = wallAt(w, x, y);
   return !wall || wall.owner === p.seat;

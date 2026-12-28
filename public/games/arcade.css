@@ -100,8 +100,9 @@ body { --side: 188px; }
 #demo > div { display: grid; gap: 12px; align-content: start; padding: 16px 18px 20px; background: var(--well); border-radius: 16px; box-shadow: var(--sunk); }
 #demo .main { align-self: end; min-height: 56px; font-size: 1.15rem; }
 #demo > div:first-child { grid-template-rows: auto auto 1fr; }
-#fullGame { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
-#fullGame li { padding-left: 18px; background: radial-gradient(circle at 5px .75em, #ffd23f 4px, #0000 4.5px); }
+#fullGame { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+#fullGame li { display: grid; gap: 6px; align-content: start; font-size: .9rem; line-height: 1.3; }
+#fullGame img { display: block; width: 100%; height: auto; border-radius: 10px; box-shadow: 0 0 0 1px #ffffff24, 0 4px 0 #0a1224; }
 .stores { display: flex; flex-wrap: wrap; gap: 10px; }
 .store { flex: 1 1 130px; display: grid; padding: 6px 16px 9px; line-height: 1.25; text-align: center; text-decoration: none; color: var(--text); background: linear-gradient(#2c3a58, #18233c); border-radius: 12px; box-shadow: inset 0 1px 0 #ffffff2e, 0 4px 0 #0a1224; }
 .store small { font-size: .8rem; color: #ffd23f; }
@@ -134,6 +135,9 @@ a.store:hover { filter: brightness(1.2); }
 #aimPad i { display: grid; place-items: center; width: 74px; height: 74px; background: linear-gradient(#7fe8ff, #33c3f2); border-radius: 50%; box-shadow: inset 0 2px 0 #ffffff80, 0 5px 0 #11759c, 0 9px 12px #00000066; pointer-events: none; }
 #aimPad canvas { position: static; width: 58px; height: 58px; }
 #aimPad.busy i { filter: saturate(.35) brightness(.8); }
+#aimPad.cancel { border-color: #ff5a6ecc; }
+#aimPad.cancel canvas { display: none; }
+#aimPad.cancel i::after { content: '✕'; color: #06222b; font: 700 1.7rem/1 system-ui, sans-serif; }
 body.lefty #aimPad { right: auto; left: 18px; }
 #stick { position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; border: 2px solid #ffffff66; border-radius: 50%; background: #08111f55; }
 #stick i { position: absolute; top: 34px; left: 34px; width: 48px; height: 48px; border-radius: 50%; background: #ffffff99; }
@@ -298,6 +302,8 @@ body.flat #tip { font-size: .9rem; }
   #lessons { grid-template-columns: repeat(4, 1fr); gap: 9px; padding: 10px 14px 14px; }
   #lessons p { padding: 6px 6px 8px; font-size: .85rem; }
   #demo > div { gap: 8px; padding: 10px 14px 14px; }
+  #fullGame { gap: 10px; }
+  #fullGame li { gap: 4px; font-size: .8rem; line-height: 1.25; }
   #demo .main { min-height: 46px; }
   #results { gap: 10px 16px; padding: 10px 14px 0; }
   #score { gap: 8px; }

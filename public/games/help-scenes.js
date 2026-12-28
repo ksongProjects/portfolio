@@ -33,11 +33,15 @@ export const SCENES = {
       };
     },
   },
-  cancel: {
-    long: 2.8, still: 1.7,
+  tap: {
+    long: 3, still: 1.3,
     at(t) {
-      const aims = t > 0.3 && t < 1.5;
-      return { grid: PILLARS, players: [hero(1, 3, 2, { aim: aims ? 0 : null }), hero(5, 3, 4)], aim: aims ? pointAt(5) : null, hand: { press: aims, cancel: t >= 1.5 && t < 2.1, pull: t < 1.1 ? part(t, 0.3, 0.6) : 1 - part(t, 1.1, 1.5) } };
+      const step = walk(t, 0.2, 1.5, 3, 1); // walks away, and still hits who is behind
+      const press = t > 0.8 && t < 1.05;
+      return {
+        grid: PILLARS, players: [hero(step.at, 3, 4, { moving: step.moving, aim: t > 0.8 && t < 1.3 ? 0 : null }), hero(5, 3, 4, { hearts: t < 1.6 ? 4 : 3 })], shots: fly(t, 1.05, 0.55, { fx: 1.7, fy: 3, x: 5, y: 3 }), splashes: wet(t, 1.6, 5, 3),
+        effects: pop(t, 1.6, '-1', 5.5, 2.3, '#ff8b98'), hand: { press, key: true },
+      };
     },
   },
   rings: {
@@ -88,8 +92,8 @@ export const SCENES = {
   },
 };
 
-/** The mouse of a computer, or the round button of a phone, below what it does. */
-function hand(c, { press = false, cancel = false, pull = 0 }, touch) {
+/** The mouse or the long key of a computer, or the round button of a phone, below what it does. */
+function hand(c, { press = false, pull = 0, key = false }, touch) {
   const ring = (r, fill, line, wide) => { c.beginPath(); c.arc(0, 0, r, 0, 2 * Math.PI); c.fillStyle = fill; c.fill(); c.strokeStyle = line; c.lineWidth = wide; c.stroke(); };
   c.save();
   c.translate(2.3, 4.02);
@@ -97,11 +101,12 @@ function hand(c, { press = false, cancel = false, pull = 0 }, touch) {
     ring(0.5, '#0a142799', '#6ae0ff', 0.05);
     c.translate(pull * 0.4, 0);
     ring(0.25, press ? '#7fe8ff' : '#e4eefc', '#22304d', 0.05);
+  } else if (key) {
+    c.translate(0, press ? 0.06 : 0);
+    c.beginPath(); c.roundRect(-0.95, -0.2, 1.9, 0.5, 0.12); c.fillStyle = press ? '#33c3f2' : '#f4f8ff'; c.fill(); c.strokeStyle = '#22304d'; c.lineWidth = 0.06; c.stroke();
   } else {
     c.beginPath(); c.roundRect(-0.33, -0.45, 0.66, 0.92, 0.32); c.fillStyle = '#f4f8ff'; c.fill();
-    for (const [on, x, corners] of [[press, -0.33, [0.32, 0, 0, 0]], [cancel, 0, [0, 0.32, 0, 0]]]) {
-      if (on) { c.beginPath(); c.roundRect(x, -0.45, 0.33, 0.42, corners); c.fillStyle = cancel ? '#ff8b98' : '#33c3f2'; c.fill(); }
-    }
+    if (press) { c.beginPath(); c.roundRect(-0.33, -0.45, 0.33, 0.42, [0.32, 0, 0, 0]); c.fillStyle = '#33c3f2'; c.fill(); }
     c.strokeStyle = '#22304d'; c.lineWidth = 0.06;
     c.beginPath(); c.roundRect(-0.33, -0.45, 0.66, 0.92, 0.32); c.stroke();
     c.beginPath(); c.moveTo(-0.33, -0.03); c.lineTo(0.33, -0.03); c.moveTo(0, -0.45); c.lineTo(0, -0.03); c.stroke();
