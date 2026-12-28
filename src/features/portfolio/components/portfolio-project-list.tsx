@@ -1,6 +1,6 @@
 'use client'
 
-import { GitBranch, Globe, RefreshCw, Tag } from 'lucide-react'
+import { ArrowUpRight, GitBranch, Globe, RefreshCw, Tag } from 'lucide-react'
 import {
   useCallback,
   useEffect,
@@ -9,11 +9,20 @@ import {
   useState,
   type Ref,
 } from 'react'
-import type { Project } from '@/lib/types'
+import type { Project, ProjectStatus } from '@/lib/types'
 
 const DEFAULT_PROJECTS_PER_PAGE = 4
 const MIN_PROJECTS_PER_PAGE = 1
 const VIEWPORT_BOTTOM_MARGIN_RATIO = 0.15
+const ACTIVITY_WEEKS = 13
+const ACTIVITY_DAYS_PER_WEEK = 7
+const ACTIVITY_TOTAL_DAYS = ACTIVITY_WEEKS * ACTIVITY_DAYS_PER_WEEK
+
+const STATUS_LABELS: Record<ProjectStatus, string> = {
+  'in-development': 'In Development',
+  'live-production': 'Live Production',
+  inactive: 'Inactive',
+}
 
 type PortfolioProjectListProps = {
   /** Null when they could not be loaded. */
@@ -27,21 +36,57 @@ type ProjectRefreshResponse = {
   refreshedAt: string
 }
 
-const repoActivityDateFormatter = new Intl.DateTimeFormat('en', {
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric',
-  timeZone: 'UTC',
-})
+function formatLiveLabel(url: string) {
+  try {
+    const parsed = new URL(url)
+    const host = parsed.hostname.replace(/^www\./, '')
+    const path = parsed.pathname.replace(/\/+$/, '')
 
-function formatRepoActivityDate(iso: string) {
-  const value = new Date(iso)
+    if (!path || path.length > 22) {
+      return host
+    }
 
-  if (Number.isNaN(value.getTime())) {
-    return null
+    return `${host}${path}`
+  } catch {
+    return 'Website'
+  }
+}
+
+function getActivityLevel(count: number, maxCount: number) {
+  if (count <= 0) {
+    return 0
   }
 
-  return repoActivityDateFormatter.format(value)
+  const ratio = count / Math.max(4, maxCount)
+
+  if (ratio <= 0.25) {
+    return 1
+  }
+
+  if (ratio <= 0.5) {
+    return 2
+  }
+
+  if (ratio <= 0.78) {
+    return 3
+  }
+
+  return 4
+}
+
+function normalizeDailyCommits(dailyCommits?: number[]) {
+  if (!Array.isArray(dailyCommits) || dailyCommits.length === 0) {
+    return Array.from({ length: ACTIVITY_TOTAL_DAYS }, () => 0)
+  }
+
+  if (dailyCommits.length >= ACTIVITY_TOTAL_DAYS) {
+    return dailyCommits.slice(-ACTIVITY_TOTAL_DAYS)
+  }
+
+  return [
+    ...Array.from({ length: ACTIVITY_TOTAL_DAYS - dailyCommits.length }, () => 0),
+    ...dailyCommits,
+  ]
 }
 
 function toPixels(value: string) {
@@ -418,6 +463,39 @@ function PortfolioPager({
   )
 }
 
+function ProjectActivityMap({
+  dailyCommits,
+  status,
+}: {
+  dailyCommits: number[]
+  status: ProjectStatus
+}) {
+  const counts = normalizeDailyCommits(dailyCommits)
+  const maxCount = Math.max(0, ...counts)
+
+  return (
+    <div className={`mono-row__activity-map mono-row__activity-map--${status}`} aria-hidden="true">
+      <div className="activity-grid">
+        {Array.from({ length: ACTIVITY_WEEKS }, (_, weekIndex) => (
+          <div className="activity-grid__col" key={weekIndex}>
+            {Array.from({ length: ACTIVITY_DAYS_PER_WEEK }, (_, dayIndex) => {
+              const count = counts[weekIndex * ACTIVITY_DAYS_PER_WEEK + dayIndex] ?? 0
+              const level = getActivityLevel(count, maxCount)
+
+              return (
+                <span
+                  key={dayIndex}
+                  className={`activity-grid__cell activity-grid__cell--${level}`}
+                />
+              )
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function ProjectRow({
   isMeasurement = false,
   project,
@@ -427,92 +505,78 @@ function ProjectRow({
   project: Project
   rowRef?: Ref<HTMLElement>
 }) {
-  const repoActivityDate = project.repoActivity
-    ? formatRepoActivityDate(project.repoActivity.iso)
-    : null
+  const status: ProjectStatus = project.status ?? 'inactive'
   const latestRelease = project.latestRelease
-  const releaseDate = latestRelease?.iso ? formatRepoActivityDate(latestRelease.iso) : null
+  const liveLabel = project.liveHref ? formatLiveLabel(project.liveHref) : null
 
   return (
-    <article className="mono-row" ref={rowRef}>
-      <p className="mono-row__index">{project.index}</p>
+    <article className={`mono-row mono-row--${status}`} ref={rowRef}>
+      <div className="mono-row__index-col">
+        <p className="mono-row__index">{project.index}</p>
+        <span className={`mono-row__pip mono-row__pip--${status}`} aria-hidden="true" />
+      </div>
+
       <div className="mono-row__body">
-        <h3>{project.title}</h3>
+        <div className="mono-row__heading">
+          <h3>{project.title}</h3>
+          <span className={`mono-row__status mono-row__status--${status}`}>
+            {STATUS_LABELS[status]}
+          </span>
+        </div>
+
         <p className="mono-row__strap">{project.strapline}</p>
-        {project.repoActivity && repoActivityDate ? (
-          <p className="mono-row__repo-activity">
-            <span>{project.repoActivity.label}</span>
-            <strong>{repoActivityDate}</strong>
-          </p>
-        ) : null}
-        {latestRelease ? (
-          <p className="mono-row__repo-activity mono-row__release">
-            <span>Latest release</span>
-            <a
-              href={latestRelease.href}
-              target="_blank"
-              rel="noreferrer"
-              className="mono-row__release-link"
-              title={latestRelease.name ?? latestRelease.tag}
-              tabIndex={isMeasurement ? -1 : undefined}
-            >
-              <Tag aria-hidden="true" size={10} strokeWidth={2} />
-              <strong>{latestRelease.tag}</strong>
-            </a>
-            {releaseDate ? <span>{releaseDate}</span> : null}
-          </p>
-        ) : null}
-        {project.techStack?.length ? (
-          <ul className="mono-row__stack" aria-label={`${project.title} tech stack`}>
-            {project.techStack.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
+
+        {project.liveHref || latestRelease || project.repoHref ? (
+          <div className="mono-row__actions">
+            {project.liveHref && liveLabel ? (
+              <a
+                href={project.liveHref}
+                target="_blank"
+                rel="noreferrer"
+                className="mono-row__action mono-row__action--site"
+                aria-label={`${project.title} website (${liveLabel})`}
+                tabIndex={isMeasurement ? -1 : undefined}
+              >
+                <Globe aria-hidden="true" size={12} strokeWidth={1.8} />
+                <span>{liveLabel}</span>
+                <ArrowUpRight aria-hidden="true" size={12} strokeWidth={2} />
+              </a>
+            ) : null}
+
+            {latestRelease ? (
+              <a
+                href={latestRelease.href}
+                target="_blank"
+                rel="noreferrer"
+                className="mono-row__action mono-row__action--release"
+                aria-label={`${project.title} release ${latestRelease.tag}`}
+                title={latestRelease.name ?? latestRelease.tag}
+                tabIndex={isMeasurement ? -1 : undefined}
+              >
+                <Tag aria-hidden="true" size={11} strokeWidth={2} />
+                <span>{latestRelease.tag}</span>
+                <ArrowUpRight aria-hidden="true" size={12} strokeWidth={2} />
+              </a>
+            ) : null}
+
+            {project.repoHref ? (
+              <a
+                href={project.repoHref}
+                target="_blank"
+                rel="noreferrer"
+                className="mono-row__icon-link"
+                aria-label={`${project.title} GitHub repository`}
+                title={`${project.title} GitHub repository`}
+                tabIndex={isMeasurement ? -1 : undefined}
+              >
+                <GitBranch aria-hidden="true" size={14} strokeWidth={1.8} />
+              </a>
+            ) : null}
+          </div>
         ) : null}
       </div>
-      {project.repoHref || project.liveHref || latestRelease ? (
-        <p className="mono-row__links">
-          {project.repoHref ? (
-            <a
-              href={project.repoHref}
-              target="_blank"
-              rel="noreferrer"
-              className="mono-row__icon-link"
-              aria-label={`${project.title} GitHub repository`}
-              title={`${project.title} GitHub repository`}
-              tabIndex={isMeasurement ? -1 : undefined}
-            >
-              <GitBranch aria-hidden="true" size={15} strokeWidth={1.8} />
-            </a>
-          ) : null}
-          {project.liveHref ? (
-            <a
-              href={project.liveHref}
-              target="_blank"
-              rel="noreferrer"
-              className="mono-row__icon-link"
-              aria-label={`${project.title} website`}
-              title={`${project.title} website`}
-              tabIndex={isMeasurement ? -1 : undefined}
-            >
-              <Globe aria-hidden="true" size={15} strokeWidth={1.8} />
-            </a>
-          ) : null}
-          {latestRelease ? (
-            <a
-              href={latestRelease.href}
-              target="_blank"
-              rel="noreferrer"
-              className="mono-row__icon-link"
-              aria-label={`${project.title} latest release ${latestRelease.tag}`}
-              title={`${project.title} latest release ${latestRelease.tag}`}
-              tabIndex={isMeasurement ? -1 : undefined}
-            >
-              <Tag aria-hidden="true" size={15} strokeWidth={1.8} />
-            </a>
-          ) : null}
-        </p>
-      ) : null}
+
+      <ProjectActivityMap dailyCommits={project.dailyCommits} status={status} />
     </article>
   )
 }
