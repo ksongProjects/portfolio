@@ -41,6 +41,7 @@ export type Project = {
 export type GitHubPortfolioData = {
   projects: Project[]
   overallDailyContributions: number[]
+  overallActivityEndIso: string
 }
 
 export type SkyCatalogStar = {

@@ -10,6 +10,7 @@ export async function POST() {
     return NextResponse.json({
       projects: data.projects,
       overallDailyContributions: data.overallDailyContributions,
+      overallActivityEndIso: data.overallActivityEndIso,
       refreshedAt: new Date().toISOString(),
     })
   } catch (error) {

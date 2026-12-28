@@ -600,17 +600,19 @@ async function loadPortfolioGitHubData(fetchMode: GitHubFetchMode): Promise<GitH
   const overallDailyContributions =
     graphQLContributions ??
     aggregateRepoDailyFallback(visibleEntries.map((entry) => entry.dailyCommits))
+  const overallActivityEndIso = new Date(todayUtcStartMs).toISOString().slice(0, 10)
 
   return {
     projects,
     overallDailyContributions,
+    overallActivityEndIso,
   }
 }
 
 // When loading throws, Next.js keeps the data it saved before.
 const getCachedPortfolioGitHubData = unstable_cache(
   () => loadPortfolioGitHubData('cached'),
-  ['github-organization-projects-v4', GITHUB_ORGANIZATION],
+  ['github-organization-projects-v5', GITHUB_ORGANIZATION],
   {
     revalidate: REPO_ACTIVITY_REVALIDATE_SECONDS,
     tags: [GITHUB_PROJECTS_CACHE_TAG],
