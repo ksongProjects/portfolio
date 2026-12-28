@@ -9,5 +9,6 @@ export async function getPortfolioPageData() {
     socialLinks,
     projects: githubData?.projects ?? null,
     overallDailyContributions: githubData?.overallDailyContributions ?? null,
+    overallActivityEndIso: githubData?.overallActivityEndIso ?? null,
   }
 }

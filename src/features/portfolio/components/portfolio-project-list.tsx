@@ -26,6 +26,21 @@ const WEEKLY_BAR_MAX_HEIGHT = 28
 const OVERALL_WEEKS = 16
 const OVERALL_DAYS_PER_WEEK = 7
 const OVERALL_TOTAL_DAYS = OVERALL_WEEKS * OVERALL_DAYS_PER_WEEK
+const MS_PER_DAY = 24 * 60 * 60 * 1000
+const SHORT_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const
 
 const STATUS_LABELS: Record<ProjectStatus, string> = {
   'in-development': 'In Development',
@@ -45,7 +60,76 @@ type ProjectRefreshState = 'idle' | 'refreshing' | 'success' | 'error'
 type ProjectRefreshResponse = {
   projects: Project[]
   overallDailyContributions?: number[]
+  overallActivityEndIso?: string
   refreshedAt: string
+}
+
+type ActivityMonthMarker = {
+  weekIndex: number
+  label: string
+}
+
+function buildActivityTimeline(endIso?: string | null): {
+  rangeLabel: string | null
+  monthMarkers: ActivityMonthMarker[]
+} {
+  if (!endIso) {
+    return { rangeLabel: null, monthMarkers: [] }
+  }
+
+  const endMs = Date.parse(`${endIso}T00:00:00Z`)
+
+  if (!Number.isFinite(endMs)) {
+    return { rangeLabel: null, monthMarkers: [] }
+  }
+
+  const windowStartMs = endMs - (OVERALL_TOTAL_DAYS - 1) * MS_PER_DAY
+  const startDate = new Date(windowStartMs)
+  const endDate = new Date(endMs)
+  const startMonth = SHORT_MONTHS[startDate.getUTCMonth()]
+  const endMonth = SHORT_MONTHS[endDate.getUTCMonth()]
+  const startYear = startDate.getUTCFullYear()
+  const endYear = endDate.getUTCFullYear()
+
+  const rangeLabel =
+    startYear === endYear
+      ? `${startMonth} – ${endMonth} ${endYear}`
+      : `${startMonth} ${startYear} – ${endMonth} ${endYear}`
+
+  const rawMarkers: ActivityMonthMarker[] = []
+  let previousMonth = -1
+
+  for (let weekIndex = 0; weekIndex < OVERALL_WEEKS; weekIndex += 1) {
+    const weekStartDate = new Date(
+      windowStartMs + weekIndex * OVERALL_DAYS_PER_WEEK * MS_PER_DAY,
+    )
+    const month = weekStartDate.getUTCMonth()
+
+    if (month !== previousMonth) {
+      rawMarkers.push({
+        weekIndex,
+        label: SHORT_MONTHS[month],
+      })
+      previousMonth = month
+    }
+  }
+
+  // Drop overlapping edge markers so 3-letter labels stay crisp inside the frame.
+  const monthMarkers = rawMarkers.filter((marker, index) => {
+    if (marker.weekIndex > OVERALL_WEEKS - 3) {
+      return false
+    }
+
+    const nextMarker = rawMarkers[index + 1]
+
+    if (index === 0 && nextMarker && nextMarker.weekIndex - marker.weekIndex < 3) {
+      return false
+    }
+
+    return true
+  })
+
+  return { rangeLabel, monthMarkers }
 }
 
 function formatLiveLabel(url: string) {
@@ -200,6 +284,9 @@ export function PortfolioInteractiveSection({
   const [overallContributions, setOverallContributions] = useState<number[] | null>(
     initialData?.overallDailyContributions ?? null,
   )
+  const [overallActivityEndIso, setOverallActivityEndIso] = useState<string | null>(
+    initialData?.overallActivityEndIso ?? null,
+  )
   const [isLoaded, setIsLoaded] = useState(initialData !== null)
   const [page, setPage] = useState(1)
   const [projectsPerPage, setProjectsPerPage] = useState(DEFAULT_PROJECTS_PER_PAGE)
@@ -212,6 +299,7 @@ export function PortfolioInteractiveSection({
   useEffect(() => {
     setCurrentProjects(initialData?.projects ?? [])
     setOverallContributions(initialData?.overallDailyContributions ?? null)
+    setOverallActivityEndIso(initialData?.overallActivityEndIso ?? null)
     setIsLoaded(initialData !== null)
     setPage(1)
   }, [initialData])
@@ -255,6 +343,9 @@ export function PortfolioInteractiveSection({
       setCurrentProjects(data.projects)
       if (Array.isArray(data.overallDailyContributions)) {
         setOverallContributions(data.overallDailyContributions)
+      }
+      if (typeof data.overallActivityEndIso === 'string') {
+        setOverallActivityEndIso(data.overallActivityEndIso)
       }
       setIsLoaded(true)
       setPage(1)
@@ -342,7 +433,10 @@ export function PortfolioInteractiveSection({
       socialLinks={socialLinks}
       introFooter={
         hasOverallActivity && overallContributions ? (
-          <OverallActivityMap dailyContributions={overallContributions} />
+          <OverallActivityMap
+            dailyContributions={overallContributions}
+            endIso={overallActivityEndIso}
+          />
         ) : null
       }
     >
@@ -400,14 +494,42 @@ export function PortfolioInteractiveSection({
   )
 }
 
-function OverallActivityMap({ dailyContributions }: { dailyContributions: number[] }) {
+function OverallActivityMap({
+  dailyContributions,
+  endIso,
+}: {
+  dailyContributions: number[]
+  endIso?: string | null
+}) {
   const counts = normalizeSeries(dailyContributions, OVERALL_TOTAL_DAYS)
   const maxCount = Math.max(0, ...counts)
+  const { rangeLabel, monthMarkers } = buildActivityTimeline(endIso)
 
   return (
-    <div className="monograph-activity" aria-label="GitHub contribution activity">
-      <p className="monograph-activity__label">Activity</p>
+    <div
+      className="monograph-activity"
+      aria-label={
+        rangeLabel ? `GitHub contribution activity, ${rangeLabel}` : 'GitHub contribution activity'
+      }
+    >
+      <div className="monograph-activity__head">
+        <p className="monograph-activity__label">Activity</p>
+        {rangeLabel ? <p className="monograph-activity__range">{rangeLabel}</p> : null}
+      </div>
       <div className="monograph-activity__frame" aria-hidden="true">
+        {monthMarkers.length > 0 ? (
+          <div className="activity-months">
+            {monthMarkers.map((marker) => (
+              <span
+                key={`${marker.weekIndex}-${marker.label}`}
+                className="activity-months__item"
+                style={{ gridColumnStart: marker.weekIndex + 1 }}
+              >
+                {marker.label}
+              </span>
+            ))}
+          </div>
+        ) : null}
         <div className="activity-grid">
           {Array.from({ length: OVERALL_WEEKS }, (_, weekIndex) => (
             <div className="activity-grid__col" key={weekIndex}>
