@@ -2,9 +2,10 @@ import { Suspense } from 'react'
 import type { Metadata } from 'next'
 import { PortfolioLandingPage } from '@/features/portfolio/components/portfolio-landing-page'
 import { PortfolioLoadingState } from '@/features/portfolio/components/portfolio-loading-state'
-import { PortfolioProjectList } from '@/features/portfolio/components/portfolio-project-list'
+import { PortfolioInteractiveSection } from '@/features/portfolio/components/portfolio-project-list'
+import { PortfolioSection } from '@/features/portfolio/components/portfolio-section'
 import { profile, socialLinks } from '@/lib/portfolio-content'
-import { getOrganizationProjects } from '@/server/github/repository'
+import { getPortfolioGitHubData } from '@/server/github/repository'
 
 export const metadata: Metadata = {
   title: 'Portfolio',
@@ -13,8 +14,14 @@ export const metadata: Metadata = {
 
 export default function Home() {
   return (
-    <PortfolioLandingPage profile={profile} socialLinks={socialLinks}>
-      <Suspense fallback={<PortfolioLoadingState />}>
+    <PortfolioLandingPage>
+      <Suspense
+        fallback={
+          <PortfolioSection profile={profile} socialLinks={socialLinks}>
+            <PortfolioLoadingState />
+          </PortfolioSection>
+        }
+      >
         <PortfolioProjectsContent />
       </Suspense>
     </PortfolioLandingPage>
@@ -22,7 +29,13 @@ export default function Home() {
 }
 
 async function PortfolioProjectsContent() {
-  const projects = await getOrganizationProjects()
+  const initialData = await getPortfolioGitHubData()
 
-  return <PortfolioProjectList projects={projects} />
+  return (
+    <PortfolioInteractiveSection
+      profile={profile}
+      socialLinks={socialLinks}
+      initialData={initialData}
+    />
+  )
 }

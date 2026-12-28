@@ -1,12 +1,13 @@
 import { profile, socialLinks } from '@/lib/portfolio-content'
-import { getOrganizationProjects } from '@/server/github/repository'
+import { getPortfolioGitHubData } from '@/server/github/repository'
 
 export async function getPortfolioPageData() {
-  const projects = await getOrganizationProjects()
+  const githubData = await getPortfolioGitHubData()
 
   return {
     profile,
     socialLinks,
-    projects,
+    projects: githubData?.projects ?? null,
+    overallDailyContributions: githubData?.overallDailyContributions ?? null,
   }
 }

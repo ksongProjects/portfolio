@@ -1,14 +1,15 @@
 import { NextResponse } from 'next/server'
-import { refreshOrganizationProjects } from '@/server/github/repository'
+import { refreshPortfolioGitHubData } from '@/server/github/repository'
 
 export const runtime = 'nodejs'
 
 export async function POST() {
   try {
-    const projects = await refreshOrganizationProjects()
+    const data = await refreshPortfolioGitHubData()
 
     return NextResponse.json({
-      projects,
+      projects: data.projects,
+      overallDailyContributions: data.overallDailyContributions,
       refreshedAt: new Date().toISOString(),
     })
   } catch (error) {

@@ -7,11 +7,12 @@ import { PageMobileNav } from '@/components/site-nav'
 type PortfolioSectionProps = {
   profile: Profile
   socialLinks: SocialLink[]
+  introFooter?: ReactNode
   children: ReactNode
 }
 
 export const PortfolioSection = forwardRef<HTMLElement, PortfolioSectionProps>(
-  function PortfolioSection({ profile, socialLinks, children }, ref) {
+  function PortfolioSection({ profile, socialLinks, introFooter, children }, ref) {
     return (
       <section className="portfolio" id="portfolio" ref={ref}>
         <div className="portfolio__inner">
@@ -29,6 +30,7 @@ export const PortfolioSection = forwardRef<HTMLElement, PortfolioSectionProps>(
                   </a>
                 ))}
               </div>
+              {introFooter}
             </div>
 
             {children}
