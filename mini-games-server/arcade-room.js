@@ -77,7 +77,8 @@ export class ArcadeRoom {
     return this.seats.reduce((best, s, i) => (i < this.size && ok(s, i) && (best < 0 || crowd(i) < crowd(best)) ? i : best), -1);
   }
 
-  join(ws, { token, name, key }) {
+  /** `v` is what the app of this player can do: from 2 on it knows the duels with a boss. */
+  join(ws, { token, name, key, v }) {
     let seat = token ? this.seats.findIndex((s) => s.token === token) : -1;
     const back = seat >= 0;
     if ((this.done || (this.alone && this.joins)) && !back) return false;
@@ -90,7 +91,7 @@ export class ArcadeRoom {
     const s = this.seats[seat];
     const old = s.ws;
     this.joins += 1;
-    Object.assign(s, { ws, joined: this.joins, name: cleanName(name) || `Player ${seat + 1}`, queue: [], ack: 0, silent: 0 });
+    Object.assign(s, { ws, joined: this.joins, name: cleanName(name) || `Player ${seat + 1}`, queue: [], ack: 0, silent: 0, duels: v >= 2 });
     if (!back) s.from = this.world ? Math.max(0, this.world.tick) : 0;
     if (!this.level && !this.wave && !this.stop) this.recognise(s, key);
     this.bots[seat] = null;
@@ -282,8 +283,8 @@ export class ArcadeRoom {
       const [low, high] = LEVELS[s.ws ? 'normal' : this.bots[i]]?.skill ?? [0, 1]; // a person's bot only plays if they leave
       s.skill = low + Math.random() * (high - low);
     });
-    const own = this.seats[0].profile;
-    this.world = this.stage ? createStage(this.stage) : this.stop ? createTale(this.stop.id, { ...kitOf(own ?? newProfile(), true), found: foundBefore(own?.found ?? {}, this.stop.id) }) : this.wave ? createWaves(this.wave) : createWorld({
+    const { profile: own, duels } = this.seats[0];
+    this.world = this.stage ? createStage(this.stage, Math.random, duels) : this.stop ? createTale(this.stop.id, { ...kitOf(own ?? newProfile(), true), found: foundBefore(own?.found ?? {}, this.stop.id), duels }) : this.wave ? createWaves(this.wave) : createWorld({
       teams: this.teams,
       gang: level?.gang,
       until: level?.until,

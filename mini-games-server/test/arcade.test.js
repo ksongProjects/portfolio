@@ -5,7 +5,7 @@ import { botKit, createArcadeBot } from '../rules/arcade-bot.js';
 import {
   DASH, CHEST, CROWN, DROPS, isCrown, isDrop, isFloor, pointsOf, seatsOf,  BLAST, COLD, COUNTDOWN, DT, LEVELS, MAPS, SAFE, SEATS, TIDE, at, beltAt, canSee, createWorld, groundOf, isBox, isFlooded, isFree, isGate, isSiege, landings, mapsFor, move, pack, packBoard, ranking, reach, seconds, sidesLeft, sizeOf, spawnsOf, speedOf, step, surpriseCells, surpriseNow, surpriseOf, teamOf, tideNow, towerAt, unpack, unpackBoard, SIEGE,
 } from '../rules/arcade.js';
-import { AMMO, GUNS, HEARTS, statsOf } from '../rules/arcade-gear.js';
+import { AMMO, GUNS, HEARTS, statsOf, FAIR_SLOTS, slotsOf } from '../rules/arcade-gear.js';
 import { ArcadeRoom, readAct } from '../arcade-room.js';
 import { startServer } from '../server.js';
 import { seeded } from './seeded.js';
@@ -524,7 +524,7 @@ test('better bots bring more, and hit more', () => {
   for (let seed = 0; seed < 40; seed += 1) {
     const [weak, strong] = [botKit(0.1, seeded(seed)), botKit(1, seeded(seed))];
     assert.deepEqual(weak, kit());
-    assert.ok(GUNS[strong.gun] && new Set(strong.ammo).size === 2 && strong.ammo.every((a) => AMMO[a]));
+    assert.ok(GUNS[strong.gun] && strong.ammo.length === Math.min(FAIR_SLOTS, slotsOf(strong)) && new Set(strong.ammo).size === strong.ammo.length && strong.ammo.every((a) => AMMO[a]));
   }
   let better = 0;
   for (let seed = 1; seed <= 12; seed += 1) {

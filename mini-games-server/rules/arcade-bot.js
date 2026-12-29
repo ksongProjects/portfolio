@@ -1,5 +1,5 @@
 import { BLAST, DASH, DIRS, DT, TIDE, at, canSee, cellOf, comesBack, hopOf, inRush, isBox, isCrown, isDrop, isFloor, isFree, isSiege, landings, mates, onHill, partOf, ringOf, rollAt, seconds, secondsToCross, speedOf, splashOf, surpriseCells, surpriseNow, teamOf, tideOf, towerAt, wantsDrop, wayOf } from './arcade.js';
-import { AMMO, AMMO_SLOTS, GUNS, STARTER, statsOf } from './arcade-gear.js';
+import { AMMO, FAIR_SLOTS, GUNS, STARTER, slotsOf, statsOf } from './arcade-gear.js';
 
 const MARGIN = 0.12; // seconds kept free before and after a splash
 const TIDE_AHEAD = 5; // seconds before the water comes that a bot starts to leave
@@ -10,7 +10,7 @@ export function botKit(skill, random = Math.random) {
   const some = (list) => list[Math.floor(random() * list.length)];
   const ammo = Object.keys(AMMO);
   const kit = { gun: skill < 0.3 ? STARTER : some(Object.keys(GUNS)), ammo: [] };
-  while (kit.ammo.length < Math.min(AMMO_SLOTS, Math.floor(skill * 2.4))) kit.ammo.push(ammo.splice(Math.floor(random() * ammo.length), 1)[0]);
+  while (kit.ammo.length < Math.min(FAIR_SLOTS, slotsOf(kit), Math.floor(skill * 2.4))) kit.ammo.push(ammo.splice(Math.floor(random() * ammo.length), 1)[0]);
   return kit;
 }
 

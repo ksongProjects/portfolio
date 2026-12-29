@@ -6,6 +6,7 @@ import { KINDS, kindOf } from './arcade-waves.js';
 import { FIRST_FOE, PICK, READY, bombAt, dealCards, enter, pickCard, popper, rain, ticks, wayTo } from './arcade-wave-run.js';
 import { createArcadeBot, distances } from './arcade-bot.js';
 import { stopOf } from './arcade-tale.js';
+import { duelMind, openDuel, runDuel } from './arcade-duel.js';
 
 const KIND_IDS = Object.keys(KINDS);
 const TOO_LONG = ticks(360); // nobody is that patient
@@ -62,7 +63,7 @@ function places(w, n, from, { room = 5, middle = false } = {}) {
 
 // ---------- the start ----------
 
-/** `kit` is { gun, ammo, traits, found }: your own gear and traits, and what you found on the way here. `id` may also be a stop of its own, as in the weekly challenge. */
+/** `kit` is { gun, ammo, traits, found, duels }: your own gear and traits, what you found on the way here, and whether your app can show a duel with a boss. `id` may also be a stop of its own, as in the weekly challenge. */
 export function createTale(id, kit = {}, random = Math.random) {
   const stop = typeof id === 'string' ? stopOf(id) : id;
   const { goal } = stop;
@@ -77,6 +78,7 @@ export function createTale(id, kit = {}, random = Math.random) {
   const tale = { stop: stop.id, done: 0, need: 1, left: 0, spots: [], event: null, won: false, why: '' };
   w.wave = {
     variant: 'tale', tale, stop, hard: hardOf(stop), n: 1, phase: 'ready', left: READY, list: [], next: 0, cards: [], picks: 0, cleared: 0, kos: 0, points: 0, time: 0, minds: [],
+    duels: !!kit.duels, duel: false, bullets: [],
     found: '', since: 0, fired: new Set(), stage: 0, holes: new Map(), wait: 0, gust: 0, tide: 0, carries: -1, back: [], fed: 0,
   };
   const start = { x: me.x, y: me.y };
@@ -284,7 +286,7 @@ const MINDS = {
   fountain: () => STILL,
   copy: (w, seat, mind) => mind.bot(w, seat),
 };
-for (const id of ['boss', 'mirage', 'king', 'thirst', 'twig', 'crumb']) MINDS[id] = (w, seat, mind) => { if (seat < FIRST_FOE) return mind.bot(w, seat); tricks(w, seat, mind, id); return mind.bot(w, seat); };
+for (const id of ['boss', 'mirage', 'king', 'thirst', 'twig', 'crumb']) MINDS[id] = (w, seat, mind) => { if (seat < FIRST_FOE) return mind.bot(w, seat); if (w.wave.duel) return duelMind(w, seat, mind, id, TRICKS); tricks(w, seat, mind, id); return mind.bot(w, seat); };
 
 function think(w, seat) {
   const p = w.players[seat];
@@ -529,6 +531,7 @@ function win(w) {
   Object.assign(tale, { won: true, event: null });
   Object.assign(wave, { list: [], drinks: null, gust: 0, cleared: stop.waves.length });
   w.shots = [];
+  Object.assign(wave, { duel: false, bullets: [] });
   w.players.forEach((p, seat) => { if (seat >= FIRST_FOE && p?.alive) vanish(w, p); });
   if (stop.last) { w.over = w.tick; return; }
   Object.assign(wave, { phase: 'pick', left: PICK, cards: dealCards(w, stop.no + stop.chapter).filter((id) => id !== 'bath') });
@@ -573,12 +576,14 @@ function drinkUp(w, falling, hearts) {
 }
 
 function came(w, seat, id) {
+  const { wave } = w;
   const p = w.players[seat];
   const me = w.players[0];
   p.walk = p.pace;
   if (id === 'king') Object.assign(p, { gun: me.gun, ammo: me.ammo.filter((a) => !['homing', 'power', 'quick', 'twin'].includes(a)) }); // your own weapon
   if (id === 'thirst') Object.assign(p, { cover: 2 });
   if (id === 'mirage') split(w, seat, 2);
+  if (wave.duels && BOSSES.has(id)) openDuel(w, seat, id);
 }
 
 /** One tick of a stop. */
@@ -620,6 +625,14 @@ export function stepTale(w, input) {
     friend(w, seat, kindOf(w.players[seat]), roomNear(w, me));
   });
   wave.time += 1;
+  if (wave.duel) {
+    const foes = w.players.filter((p, seat) => seat >= FIRST_FOE && p?.alive);
+    if (foes.some((p) => p.big) || wave.list.some((o) => BOSSES.has(o.id))) runDuel(w);
+    else { // it is beaten, so everybody who came to help runs away
+      Object.assign(wave, { duel: false, bullets: [], list: [] });
+      for (const p of foes) vanish(w, p);
+    }
+  }
   runEvents(w);
   tale.event = wave.event ? { kind: wave.event.kind, left: wave.event.left, warn: wave.event.warn, ...(wave.event.warn && { cells: wave.event.cells }) } : null;
   if (!me.alive) { lose(w, 'out'); return; }

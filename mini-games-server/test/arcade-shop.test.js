@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { COLD, createWorld, pack, seatsOf, speedOf, step, unpack } from '../rules/arcade.js';
 import { createTale } from '../rules/arcade-tale-run.js';
-import { AMMO, AMMO_SLOTS, GUNS, MOST_SLOTS, PATHS, STARTER, TRAITS, buy, equip, forget, kitOf, learn, levelOf, newProfile, pointsLeft, rewardOf, slotsOf, statsOf, whyNot, whyNotLearn, xpFor } from '../rules/arcade-gear.js';
+import { AMMO, FAIR_SLOTS, GUNS, MOST_SLOTS, PATHS, STARTER, TIERS, TRAITS, buy, equip, forget, kitOf, learn, levelOf, newProfile, pointsLeft, rewardOf, slotsOf, statsOf, tierOf, whyNot, whyNotLearn, xpFor } from '../rules/arcade-gear.js';
 import { Profiles, createProfiles, showProfile } from '../arcade-profiles.js';
 import { ArcadeRoom } from '../arcade-room.js';
 import { startServer } from '../server.js';
@@ -36,7 +36,6 @@ test('the shop asks for the level first, then for the gold, and sells everything
   assert.deepEqual(p.ammo, ['ice']);
   assert.equal(equip(p, 'wide'), false, 'not bought');
   assert.equal(equip(p, STARTER) && p.gun, STARTER);
-  assert.equal(AMMO_SLOTS, 2);
   assert.deepEqual([Object.keys(GUNS).length, Object.keys(AMMO).length], [6, 10]);
 });
 
@@ -105,18 +104,28 @@ test('traits form three paths, and each level after the first gives a point', ()
   assert.deepEqual([p.traits, pointsLeft(p)], [[], 3]);
 });
 
-test('two traits open a third and a fourth place for ammo, and forgetting them closes these again', () => {
+test('a better weapon holds more upgrades, and each keeps its own', () => {
+  assert.deepEqual(Object.values(TIERS).map((t) => t.slots), [1, 2, 3, MOST_SLOTS]);
+  for (const tier of Object.keys(TIERS)) assert.ok(Object.values(GUNS).some((g) => g.tier === tier), tier);
+  for (const [id, a] of Object.entries(AMMO)) assert.ok(['weapon', 'water'].includes(a.on), id);
   const p = newProfile();
   Object.assign(p, { xp: xpFor(12), gold: 1e5 });
-  for (const id of ['eye', 'pocket']) learn(p, id);
-  for (const id of ['quick', 'long', 'ice', 'bounce']) buy(p, id);
-  assert.deepEqual([slotsOf(p), p.ammo], [3, ['quick', 'long', 'ice']]);
-  for (const id of ['stretch', 'pockets']) learn(p, id);
-  equip(p, 'bounce');
-  assert.deepEqual([slotsOf(p), p.ammo.length], [MOST_SLOTS, 4]);
-  assert.deepEqual([kitOf(p).ammo, kitOf(p).traits, kitOf(p, true).ammo.length], [['quick', 'long'], undefined, 4], 'against others everybody has two');
-  forget(p);
-  assert.deepEqual(p.ammo, ['quick', 'long']);
+  for (const id of ['quick', 'long', 'ice', 'bounce', 'twin']) buy(p, id);
+  assert.deepEqual([slotsOf(p), p.ammo], [1, ['quick']], 'the first weapon is a common one');
+  equip(p, 'ice');
+  assert.deepEqual(p.ammo, ['ice']);
+  buy(p, 'mortar');
+  assert.deepEqual([tierOf(p.gun).name, p.ammo], ['Legendary', ['ice']]);
+  for (const id of ['quick', 'long', 'bounce']) equip(p, id);
+  assert.deepEqual(p.ammo, ['ice', 'quick', 'long', 'bounce']);
+  equip(p, 'twin');
+  assert.deepEqual(p.ammo, ['quick', 'long', 'bounce', 'twin'], 'the one that was in for longest makes room');
+  assert.deepEqual([kitOf(p).ammo, kitOf(p).traits, kitOf(p, true).ammo.length], [['quick', 'long'], undefined, 4], `against others ${FAIR_SLOTS} count`);
+  equip(p, STARTER);
+  assert.deepEqual(p.ammo, ['ice']);
+  equip(p, 'mortar');
+  equip(p, 'mortar');
+  assert.deepEqual(p.ammo, ['quick', 'long', 'bounce', 'twin']);
 });
 
 test('traits make the hero of the story stronger, and the phone knows them too', () => {
@@ -129,7 +138,7 @@ test('traits make the hero of the story stronger, and the phone knows them too',
   assert.ok(b.range === a.range + 1 && b.reload < a.reload && b.rest < a.rest && b.crush === a.crush + 1);
   const seen = unpack(JSON.parse(JSON.stringify(pack(w)))).players[0];
   assert.deepEqual([[...seen.traits].sort(), speedOf(seen), statsOf(seen)], [[...me.traits].sort(), speedOf(me), statsOf(me)]);
-  assert.deepEqual([seen.lives, seen.bubble, seen.perk, !!seen.kind], [0, 0, 0, false]);
+  assert.deepEqual([seen.lives, seen.bubble, seen.perk, !!seen.kind], [0, 1, 0, false], 'one of them starts in a bubble');
   assert.equal(pack(createTale('a1')).players[0].length, 22, 'nothing more to send without traits');
 });
 
@@ -150,10 +159,10 @@ test('warm socks halve the cold, and who is slippery stays safe for longer', () 
 
 test('saved traits come back, but only as many as the points allow', async () => {
   const load = (row) => new Profiles({ load: async () => ({ owned: ['ice', 'quick', 'long'], gun: 'pistol', gold: 0, ...row }), save() {}, waits: () => false, retry() {} }).get(KEY);
-  const good = await load({ xp: xpFor(3), traits: ['eye', 'pocket'], ammo: ['ice', 'quick', 'long'] });
-  assert.deepEqual([good.traits, good.ammo], [['eye', 'pocket'], ['ice', 'quick', 'long']]);
+  const good = await load({ xp: xpFor(3), traits: ['eye', 'pocket'], ammo: ['ice', 'quick', 'long'], loads: { pistol: ['quick'], mortar: ['ice'], gone: ['ice'] } });
+  assert.deepEqual([good.traits, good.ammo, good.loads], [['eye', 'pocket'], ['ice'], { pistol: ['quick'] }], 'as many upgrades as fit into this weapon');
   const bad = await load({ xp: xpFor(2), traits: ['pocket', 'eye', 'gone', 'feet'], ammo: ['ice', 'quick', 'long'] });
-  assert.deepEqual([bad.traits, bad.ammo], [['eye'], ['ice', 'quick']]);
+  assert.deepEqual([bad.traits, bad.ammo], [['eye'], ['ice']]);
   assert.deepEqual((await load({ xp: 0, ammo: [] })).traits, [], 'a row from before there were traits');
 });
 
@@ -228,7 +237,7 @@ const ask = (body, headers = {}) => fetch(`http://127.0.0.1:${server.port}/arcad
 
 test('the shop over http: own gear, buying, and nothing for strangers', async () => {
   const first = await ask({ key: KEY });
-  assert.deepEqual([first.status, first.headers.get('access-control-allow-origin'), await first.json()], [200, null, { ...newProfile(), no: '' }]);
+  assert.deepEqual([first.status, first.headers.get('access-control-allow-origin'), await first.json()], [200, null, { ...showProfile(newProfile()), no: '' }]);
   const p = await server.profiles.get(KEY);
   server.profiles.pay(p, { gold: 200, xp: 100 });
   assert.deepEqual(await (await ask({ key: KEY, buy: 'quick' })).json(), { xp: 100, gold: 80, owned: ['pistol', 'quick'], gun: 'pistol', ammo: ['quick'], traits: [], story: {}, found: {}, no: '' });

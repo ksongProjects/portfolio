@@ -2,9 +2,15 @@
 // The server decides about gold and levels; the browser uses the same rules to show them.
 
 export const HEARTS = 4;
-export const AMMO_SLOTS = 2; // from the start, and in every match against others
-export const MOST_SLOTS = 4; // for each weapon, with the traits that open more
-export const GUN_SLOTS = 2; // the second one is still to come: the app shows its place, locked
+export const MOST_SLOTS = 4; // the upgrades that the best weapons hold
+export const FAIR_SLOTS = 2; // and no more than this against others
+/** How good a weapon is. It says how many upgrades fit in, whether they are for the weapon itself or for its water. */
+export const TIERS = {
+  common: { name: 'Common', slots: 1, color: '#b9c6de' },
+  uncommon: { name: 'Uncommon', slots: 2, color: '#6fdc8c' },
+  rare: { name: 'Rare', slots: 3, color: '#5cb8ff' },
+  legendary: { name: 'Legendary', slots: 4, color: '#ffb938' },
+};
 
 /**
  * range: cells, mag: shots before it reloads all of them at once, gap: seconds between two of those, reload: seconds from the last shot, flight: seconds in the air [at least, more per cell], splash: how far the water goes,
@@ -13,26 +19,26 @@ export const GUN_SLOTS = 2; // the second one is still to come: the app shows it
  * roll: along the ground until it meets something, pierce: only looks different
  */
 export const GUNS = {
-  pistol: { name: 'Splash Pistol', about: 'Two water bombs, one right after the other', level: 1, price: 0, range: 6, mag: 2, gap: 0.3, reload: 1.5, flight: [0.24, 0.04], splash: 1, damage: 1, drops: [0] },
-  blaster: { name: 'Triple Blaster', about: 'Lobs three water bombs in a row', level: 3, price: 300, range: 7, mag: 1, gap: 0.4, reload: 1, flight: [0.22, 0.035], splash: 1, damage: 1, drops: [1.7, 0, -1.7] },
-  bazooka: { name: 'Water Bazooka', about: 'Fires a rocket high up. A big splash that takes two hearts', level: 5, price: 900, range: 9, mag: 1, gap: 0.5, reload: 2.8, flight: [0.45, 0.05], splash: 2, round: true, damage: 2, rocket: true, drops: [0] },
-  rapid: { name: 'Rapid Squirter', about: 'Six quick squirts, but each wets one block only. Weak against towers', level: 6, price: 1300, range: 6, mag: 6, gap: 0.15, reload: 1.35, flight: [0.14, 0.028], splash: 0, damage: 1, soft: 0.5, drops: [0] },
-  bowler: { name: 'Bomb Bowler', about: 'Rolls a heavy bomb through boxes until it meets someone', level: 7, price: 1700, range: 11, mag: 1, gap: 0.5, reload: 0.75, flight: [0, 0.04], splash: 1, damage: 2, roll: true, drops: [0] },
-  mortar: { name: 'Sky Mortar', about: 'Reaches right across the map. Not for close fights', level: 8, price: 2200, range: 13, near: 3, mag: 1, gap: 0.6, reload: 2.3, flight: [0.55, 0.048], splash: 2, round: true, damage: 2, pierce: true, drops: [0] },
+  pistol: { tier: 'common', name: 'Splash Pistol', about: 'Two water bombs, one right after the other', level: 1, price: 0, range: 6, mag: 2, gap: 0.3, reload: 1.5, flight: [0.24, 0.04], splash: 1, damage: 1, drops: [0] },
+  blaster: { tier: 'uncommon', name: 'Triple Blaster', about: 'Lobs three water bombs in a row', level: 3, price: 300, range: 7, mag: 1, gap: 0.4, reload: 1, flight: [0.22, 0.035], splash: 1, damage: 1, drops: [1.7, 0, -1.7] },
+  bazooka: { tier: 'uncommon', name: 'Water Bazooka', about: 'Fires a rocket high up. A big splash that takes two hearts', level: 5, price: 900, range: 9, mag: 1, gap: 0.5, reload: 2.8, flight: [0.45, 0.05], splash: 2, round: true, damage: 2, rocket: true, drops: [0] },
+  rapid: { tier: 'rare', name: 'Rapid Squirter', about: 'Six quick squirts, but each wets one block only. Weak against towers', level: 6, price: 1300, range: 6, mag: 6, gap: 0.15, reload: 1.35, flight: [0.14, 0.028], splash: 0, damage: 1, soft: 0.5, drops: [0] },
+  bowler: { tier: 'rare', name: 'Bomb Bowler', about: 'Rolls a heavy bomb through boxes until it meets someone', level: 7, price: 1700, range: 11, mag: 1, gap: 0.5, reload: 0.75, flight: [0, 0.04], splash: 1, damage: 2, roll: true, drops: [0] },
+  mortar: { tier: 'legendary', name: 'Sky Mortar', about: 'Reaches right across the map. Not for close fights', level: 8, price: 2200, range: 13, near: 3, mag: 1, gap: 0.6, reload: 2.3, flight: [0.55, 0.048], splash: 2, round: true, damage: 2, pierce: true, drops: [0] },
 };
 
-/** What you load into it, two at a time. They work with every weapon. */
+/** The upgrades. They fit every weapon, and all that are in it work at the same time. `on`: what they change, the weapon or its water. */
 export const AMMO = {
-  quick: { name: 'Quick Loader', about: 'Reloads a third faster', level: 2, price: 120 },
-  long: { name: 'Long Shot', about: 'Reaches 2 blocks further and flies faster', level: 2, price: 120 },
-  ice: { name: 'Ice Water', about: 'Whoever gets wet is slow for 2.5 seconds', level: 3, price: 250 },
-  bounce: { name: 'Bouncer', about: 'Bounces on 2 blocks and splashes again', level: 4, price: 400 },
-  crush: { name: 'Box Breaker', about: 'Breaks even the toughest boxes sooner', level: 4, price: 350 },
-  wide: { name: 'Big Splash', about: 'The water goes one block further, but reloading takes a little longer', level: 5, price: 500 },
-  heart: { name: 'Second Wind', about: 'Every knockout gives you one heart back', level: 6, price: 700 },
-  boots: { name: 'Spring Boots', about: 'You can dash again a third sooner', level: 3, price: 250 },
-  twin: { name: 'Extra Round', about: 'One more shot before you reload', level: 7, price: 1200 },
-  homing: { name: 'Homing Sensor', about: 'Your bombs follow the target you picked', level: 10, price: 4000 },
+  quick: { on: 'weapon', name: 'Quick Loader', about: 'Reloads a third faster', level: 2, price: 120 },
+  long: { on: 'weapon', name: 'Long Shot', about: 'Reaches 2 blocks further and flies faster', level: 2, price: 120 },
+  ice: { on: 'water', name: 'Ice Water', about: 'Whoever gets wet is slow for 2.5 seconds', level: 3, price: 250 },
+  bounce: { on: 'water', name: 'Bouncer', about: 'Bounces on 2 blocks and splashes again', level: 4, price: 400 },
+  crush: { on: 'water', name: 'Box Breaker', about: 'Breaks even the toughest boxes sooner', level: 4, price: 350 },
+  wide: { on: 'water', name: 'Big Splash', about: 'The water goes one block further, but reloading takes a little longer', level: 5, price: 500 },
+  heart: { on: 'water', name: 'Second Wind', about: 'Every knockout gives you one heart back', level: 6, price: 700 },
+  boots: { on: 'weapon', name: 'Spring Boots', about: 'You can dash again a third sooner', level: 3, price: 250 },
+  twin: { on: 'weapon', name: 'Extra Round', about: 'One more shot before you reload', level: 7, price: 1200 },
+  homing: { on: 'water', name: 'Homing Sensor', about: 'Your bombs follow the target you picked', level: 10, price: 4000 },
 };
 /** Only found between waves, see arcade-waves.js. They work like ammo, and you may find some of them more than once. */
 export const PERKS = {
@@ -58,14 +64,14 @@ export const TRAITS = {
   breaker: { path: 'splasher', name: 'Box Kicker', about: 'Tough boxes break sooner', cost: 2, after: 'hands' },
   brave: { path: 'splasher', name: 'Big Heart', about: 'You have one heart more', cost: 2, after: 'breaker' },
   eye: { path: 'collector', name: 'Keen Eye', about: 'Boxes leave something behind more often', cost: 1 },
-  pocket: { path: 'collector', name: 'Third Pocket', about: 'Your weapon takes a third ammo', cost: 1, after: 'eye' },
+  pocket: { path: 'collector', name: 'Soap Bubble', about: 'You start in a bubble that stops one hit', cost: 1, after: 'eye' },
   stretch: { path: 'collector', name: 'Long Surprise', about: 'What you find lasts half as long again', cost: 2, after: 'pocket' },
-  pockets: { path: 'collector', name: 'Fourth Pocket', about: 'Your weapon takes a fourth ammo', cost: 2, after: 'stretch' },
+  pockets: { path: 'collector', name: 'Big Gulp', about: 'A heart you find gives two back', cost: 2, after: 'stretch' },
 };
 export const isTrait = (id) => typeof id === 'string' && Object.hasOwn(TRAITS, id);
-/** How many kinds of ammo this player can load.
- * @param {{ traits?: string[] }} profile */
-export const slotsOf = ({ traits = [] }) => AMMO_SLOTS + ['pocket', 'pockets'].filter((id) => traits.includes(id)).length;
+export const tierOf = (gun) => TIERS[GUNS[gun].tier];
+/** How many upgrades fit into the weapon of this player. */
+export const slotsOf = ({ gun }) => tierOf(gun).slots;
 
 /** What a weapon does together with its ammo, and with the traits of who holds it. */
 export function statsOf({ gun, ammo, traits = [] }) {
@@ -97,9 +103,9 @@ export function statsOf({ gun, ammo, traits = [] }) {
 export const xpFor = (level) => 50 * level * (level - 1);
 export const levelOf = (xp) => Math.floor((1 + Math.sqrt(1 + (4 * Math.max(0, xp)) / 50)) / 2);
 
-export const newProfile = () => ({ xp: 0, gold: 0, owned: [STARTER], gun: STARTER, ammo: [], traits: [], story: {}, found: {} });
-/** What a player brings into a game. Only the story takes the traits and what the extra places hold. */
-export const kitOf = ({ gun, ammo, traits = [] }, story = false) => (story ? { gun, ammo, traits } : { gun, ammo: ammo.slice(0, AMMO_SLOTS) });
+export const newProfile = () => ({ xp: 0, gold: 0, owned: [STARTER], gun: STARTER, ammo: [], traits: [], story: {}, found: {}, loads: {} });
+/** What a player brings into a game. Only the story takes the traits and more than two upgrades. */
+export const kitOf = ({ gun, ammo, traits = [] }, story = false) => (story ? { gun, ammo, traits } : { gun, ammo: ammo.slice(0, FAIR_SLOTS) });
 
 // ---------- traits ----------
 
@@ -118,11 +124,8 @@ export function learn(profile, id) {
   if (!no) profile.traits.push(id);
   return no;
 }
-/** All points back, for free. Ammo in a place that closes is unloaded. */
-export function forget(profile) {
-  profile.traits = [];
-  profile.ammo = profile.ammo.slice(0, slotsOf(profile));
-}
+/** All points back, for free. */
+export function forget(profile) { profile.traits = []; }
 
 // ---------- the shop ----------
 
@@ -135,22 +138,28 @@ export function whyNot(profile, id) {
   return profile.gold < thing.price ? 'gold' : '';
 }
 
+/** Takes another weapon in hand. Each one keeps its own upgrades in `loads`; a new one gets those of the last, as many as fit. */
+function hold(profile, gun) {
+  profile.loads = { ...profile.loads, [profile.gun]: [...profile.ammo] };
+  profile.gun = gun;
+  profile.ammo = (profile.loads[gun] ?? profile.ammo).slice(0, slotsOf(profile));
+}
+
 /** Buys it and puts it to use, if there is a place for it. Returns why not, or ''. */
 export function buy(profile, id) {
   const no = whyNot(profile, id);
   if (no) return no;
   profile.gold -= (GUNS[id] ?? AMMO[id]).price;
   profile.owned.push(id);
-  if (isGun(id)) profile.gun = id;
+  if (isGun(id)) hold(profile, id);
   else if (profile.ammo.length < slotsOf(profile)) profile.ammo.push(id);
   return '';
 }
 
-/** Takes a weapon, or loads or unloads ammo. With all places full, the ammo that was loaded first makes room. */
+/** Takes a weapon, or puts an upgrade in or out. With all places full, the one that has been in for longest makes room. */
 export function equip(profile, id) {
   if (!profile.owned.includes(id)) return false;
-  if (isGun(id)) profile.gun = id;
-  else if (profile.ammo.includes(id)) profile.ammo = profile.ammo.filter((a) => a !== id);
+  if (isGun(id)) { if (id !== profile.gun) hold(profile, id); } else if (profile.ammo.includes(id)) profile.ammo = profile.ammo.filter((a) => a !== id);
   else profile.ammo = [...profile.ammo, id].slice(-slotsOf(profile));
   return true;
 }
