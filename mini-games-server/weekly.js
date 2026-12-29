@@ -1,13 +1,14 @@
 import { goalOf } from './rules/arcade-tale.js';
 import { numberOf, routeOf, weekEnds, weekOf } from './rules/arcade-weekly-run.js';
 import { fingerprint, isKey } from './arcade-profiles.js';
+import { createBrowserSignIn } from './browser-sign-in.js';
 
 /** The weekly challenge as the players see it, and their accounts. */
 export class Weekly {
-  constructor({ accounts, profiles, records, signIn, clock = Date.now }) { Object.assign(this, { accounts, profiles, records, signIn, clock }); }
+  constructor({ accounts, profiles, records, signIn, browser = createBrowserSignIn(), clock = Date.now }) { Object.assign(this, { accounts, profiles, records, signIn, browser, clock }); }
 
   /** Is there a way to sign in at all? Until then everybody is on the list. */
-  get signs() { return !!(this.signIn.ways.google || this.signIn.ways.apple); }
+  get signs() { return !!(this.signIn.ways.google || this.signIn.ways.apple || this.browser.ways.length); }
 
   /** The stage with this number of this week, or null. */
   stage(no) { return routeOf(weekOf(this.clock())).find((s) => s.no === no) ?? null; }
@@ -32,17 +33,18 @@ export class Weekly {
         const run = runs.find((r) => r.stage === s.no);
         return { no: s.no, name: s.name, map: s.map, goal: goalOf(s), events: [...new Set(s.events.map((e) => e.kind))], comers: comersOf(s), points: run?.points ?? 0, won: !!run?.won, open: s.no === 1 || runs.some((r) => r.stage === s.no - 1 && r.won) };
       }),
-      points: runs.reduce((sum, r) => sum + r.points, 0), total, boards: { week: now, ever }, account: { providers, ways: this.signIn.ways },
+      points: runs.reduce((sum, r) => sum + r.points, 0), total, boards: { week: now, ever }, account: { providers, ways: this.signIn.ways, browser: this.browser.ways },
     };
   }
 
   /**
    * Ties an account to the player of this key. If the account has a player already, from another phone, this key becomes theirs,
    * and what a guest had here is added: the higher of the two everywhere, so nobody loses anything and nothing counts twice.
+   * The app sends the ticket of a sign-in in the browser; app 1.0.13 and older send a token of the provider.
    * Returns '' or why not: 'token' or 'other', when this player has another account of that provider.
    */
-  async join(key, { provider, token }) {
-    const sub = await this.signIn.check(provider, token);
+  async join(key, { provider: from, token, ticket }) {
+    const { provider, sub } = (ticket ? this.browser.redeem(key, ticket) : { provider: from, sub: await this.signIn.check(from, token) }) ?? {};
     if (!sub) return 'token';
     const own = fingerprint(key);
     const { accounts, profiles } = this;

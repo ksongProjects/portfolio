@@ -107,15 +107,16 @@ test('in the demo you aim at whoever you walk towards', () => {
   assert.equal(walkPick(list, me, 4, 1, 0, true), 1);
 });
 
+// The main page looks like the one of the app, so it says which ways to play there are, and nothing more about them.
 test('the website has nothing of the full game', async () => {
   const folder = new URL('../../public/games/', import.meta.url);
   const names = (await readdir(folder, { recursive: true })).filter((name) => /\.(js|html|css)$/.test(name));
   assert.ok(names.length > 8);
   const text = (await Promise.all(names.map((name) => readFile(new URL(name.replaceAll('\\', '/'), folder), 'utf8')))).join('\n');
   const secrets = [...Object.values(full.MAPS).map((m) => m.name), ...Object.entries(GUNS).filter(([id]) => id !== STARTER).map(([, g]) => g.name), 'Core Siege', 'quarter:',
-    ...STOPS.map((s) => s.name), ...TALE.map((c) => c.name), ...RANKS.filter((r) => r.id !== 'king').map((r) => r.name), 'Weekly', 'Challenge', 'Pebble', 'Baron', 'Nimbus'];
+    ...STOPS.map((s) => s.name), ...TALE.map((c) => c.name), ...RANKS.filter((r) => r.id !== 'king').map((r) => r.name), 'Weekly', 'Pebble', 'Baron', 'Nimbus'];
   // Whole words, because `puddle` and `sea` are also parts of other words.
   assert.deepEqual(secrets.filter((s) => new RegExp(`(?<!\\w)${s}(?!\\w)(?! Kings)`).test(text)), []);
   const pictures = (await readdir(folder, { recursive: true })).filter((name) => /\.(png|jpe?g|webp|gif|svg)$/.test(name));
-  assert.deepEqual(pictures, ['invite.png'], 'no pictures of the full game either');
+  assert.deepEqual(pictures.sort(), ['invite.png', 'logo.png'], 'no pictures of the full game either');
 });

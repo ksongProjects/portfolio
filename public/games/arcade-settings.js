@@ -1,5 +1,5 @@
-// The settings page, a dialog on top of the lobby or the game.
-import { ACTIONS, bind, keyName, options, reset, save, volume } from './arcade-options.js';
+// Your page with the settings, a dialog on top of the menu or the game. It is a form: changes work at once, but only Save keeps them.
+import { ACTIONS, bind, drop, isChanged, keyName, options, reset, save, volume } from './arcade-options.js';
 import { isMuted, musicWorks, setMuted, play, setVolumes, wakeSound } from './arcade-sound.js';
 
 const $ = (id) => document.getElementById(id);
@@ -10,8 +10,14 @@ let asking = null; // the key button that waits for a key: { action, slot }
 
 export function openSheet(sheet) { sheet.showModal(); play('open'); }
 export const sheetOpen = () => !!document.querySelector('.sheet[open]');
-export function openSettings() {
+let mutedBefore = isMuted();
+const changes = () => isChanged() || isMuted() !== mutedBefore;
+/** `mine`: your whole page, and not only the settings as in the middle of a game. */
+export function openSettings(mine) {
   wakeSound();
+  mutedBefore = isMuted();
+  dialog.classList.toggle('yours', mine);
+  $('settingsTitle').textContent = mine ? 'Your page' : 'Settings';
   fill();
   $('keyNote').textContent = HINT;
   openSheet(dialog);
@@ -26,7 +32,6 @@ for (const input of dialog.querySelectorAll('[data-option]')) {
   input.addEventListener('input', () => {
     if (input.type === 'range') options[`${key}On`] = true; // moving the slider brings the sound back
     options[key] = input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value;
-    save();
     setVolumes();
     fill();
     changed(key);
@@ -37,14 +42,13 @@ for (const b of dialog.querySelectorAll('.mute')) {
   b.onclick = () => {
     options[`${key}On`] = !volume(key);
     if (options[`${key}On`] && !options[key]) options[key] = 40; // the slider was at nothing
-    save();
     setVolumes();
     if (key === 'effects') play('pick');
     fill();
   };
 }
 $('effects').addEventListener('change', () => play('pick'));
-$('allSound').addEventListener('input', () => { setMuted(!$('allSound').checked); changed(); });
+$('allSound').addEventListener('input', () => { setMuted(!$('allSound').checked, false); fill(); changed(); });
 
 function fill() {
   for (const input of dialog.querySelectorAll('[data-option]')) {
@@ -53,6 +57,7 @@ function fill() {
     else input.value = String(value);
   }
   $('allSound').checked = !isMuted();
+  for (const id of ['saveSettings', 'dropSettings']) $(id).disabled = !changes();
   for (const b of dialog.querySelectorAll('.mute')) {
     const key = b.dataset.mute;
     const off = !volume(key);
@@ -97,7 +102,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   const { action, slot } = asking;
   let note = HINT;
-  if (e.code === 'Backspace') { options.keys[action][slot] = ''; save(); }
+  if (e.code === 'Backspace') options.keys[action][slot] = '';
   else if (e.code !== 'Escape') {
     const lost = bind(action, slot, e.code);
     if (lost === null) { $('keyNote').textContent = 'That key cannot be used. Press another one.'; return; }
@@ -112,16 +117,27 @@ addEventListener('keydown', (e) => {
 }, true);
 // A space or Enter that sets a key must not press the button again when it is let go.
 addEventListener('keyup', (e) => { if (dialog.open && e.target.closest?.('#keyList')) e.preventDefault(); }, true);
-dialog.addEventListener('cancel', (e) => { if (asking) { e.preventDefault(); ask(null); $('keyNote').textContent = HINT; } });
+dialog.addEventListener('cancel', (e) => {
+  if (asking) { e.preventDefault(); ask(null); $('keyNote').textContent = HINT; } else if (changes()) { e.preventDefault(); openSheet($('unsaved')); }
+});
+
+function keepAll() { save(); setMuted(isMuted()); mutedBefore = isMuted(); play('ready'); }
+function dropAll() { drop(); setMuted(mutedBefore); asking = null; setVolumes(); changed(); }
+$('saveSettings').onclick = () => { keepAll(); fill(); $('keyNote').textContent = 'Saved.'; };
+$('dropSettings').onclick = () => { dropAll(); fill(); $('keyNote').textContent = HINT; };
+$('saveAll').onclick = () => { keepAll(); $('unsaved').close(); dialog.close(); };
+$('dropAll').onclick = () => { dropAll(); $('unsaved').close(); dialog.close(); };
+/** Asks first when something is not saved yet. */
+const closeSheet = (sheet) => { if (sheet === dialog && changes()) openSheet($('unsaved')); else sheet.close(); };
 
 $('resetAll').onclick = () => { reset(); asking = null; setVolumes(); fill(); $('keyNote').textContent = 'Everything is back to how it was at first.'; changed(); };
 for (const sheet of document.querySelectorAll('.sheet')) {
-  sheet.querySelector('.closeSheet').onclick = () => sheet.close();
+  sheet.querySelector('.closeSheet').onclick = () => closeSheet(sheet);
   sheet.addEventListener('close', () => play('close'));
-  sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); }); // beside the page
+  sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(sheet); }); // beside the page
 }
 
 export function onSettings(change, close) {
   changed = change;
-  dialog.addEventListener('close', () => { asking = null; close(); });
+  dialog.addEventListener('close', () => { asking = null; if (changes()) dropAll(); close(); }); // some browsers close it without asking
 }

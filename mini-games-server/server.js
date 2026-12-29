@@ -9,6 +9,7 @@ import { ArcadeRoom, cleanName } from './arcade-room.js';
 import { createTowers, readRecord } from './towers.js';
 import { createWaveRecords } from './wave-records.js';
 import { createAccounts } from './accounts.js';
+import { createBrowserSignIn, pageBack } from './browser-sign-in.js';
 import { createSignIn } from './sign-in.js';
 import { Weekly } from './weekly.js';
 import { stopOf } from './rules/arcade-tale.js';
@@ -27,9 +28,10 @@ const APP_ORIGIN = 'puddlekings://app';
 const isApp = (origin) => origin === undefined || origin === APP_ORIGIN;
 const MAX_WAITING_BYTES = 64 * 1024; // a slow connection skips snapshots instead of piling them up
 
-export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = [], pingMs = 10_000, accounts = createAccounts(), profiles = createProfiles(undefined, accounts), signIn = createSignIn(), clock = Date.now, towers = createTowers(), records = createWaveRecords(), queueMs } = {}) {
+export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = [], pingMs = 10_000, accounts = createAccounts(), profiles = createProfiles(undefined, accounts), signIn = createSignIn(), publicUrl = '', clients = {}, clock = Date.now, towers = createTowers(), records = createWaveRecords(), queueMs } = {}) {
   const rooms = new Map();
-  const weekly = new Weekly({ accounts, profiles, records, signIn, clock });
+  const browser = createBrowserSignIn({ signIn, publicUrl, clients, clock });
+  const weekly = new Weekly({ accounts, profiles, records, signIn, browser, clock });
   const perIp = new Map();
   const asks = new Map(); // address: questions for the shop in this second
 
@@ -40,6 +42,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
     else if (req.url === '/arcade/waves') answerPost(req, res, waveRecords);
     else if (req.url === '/arcade/weekly') answerPost(req, res, challenge);
     else if (req.url === '/arcade/account') answerPost(req, res, account);
+    else if (req.url === '/arcade/sign-in/google' || req.url === '/arcade/sign-in/apple') signedIn(req, res, req.url.split('/').at(-1));
     else if (req.url === '/gladiator') answerPost(req, res, gladiator);
     else res.writeHead(404).end('Not found');
   });
@@ -57,7 +60,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
     };
   }
 
-  /** The gold and gear of one player, and the shop. POST { key } with `buy` or `equip`. */
+  /** The gold and gear of one player, and the shop. POST { key } with `buy`, `equip`, `learn` or `forget: true`. */
   async function arcadeMe(wish) {
     const profile = await profiles.get(wish.key);
     if (!profile) return null;
@@ -82,15 +85,47 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
     return weekly.page(player);
   }
 
-  /** POST { key, provider, token } signs in, and { key, remove: true } deletes this player for good. Answers like the challenge, with `no` if it did not work. */
-  async function account({ key, provider, token, remove }) {
+  /**
+   * POST { key, begin: provider } answers with the `url` of the page to sign in on, and { key, ticket } with what came back from there.
+   * { key, provider, token } is the way of older apps. { key, remove: true } deletes this player for good.
+   * Answers like the challenge, with `no` if it did not work.
+   */
+  async function account({ key, begin, ticket, provider, token, remove }) {
     if (!isKey(key)) return null;
     const player = await weekly.playerOf(key);
     if ([...rooms.values()].some((r) => r.seats.some((s) => s.profile?.id === player))) return { ...await weekly.page(player), no: 'busy' }; // a game that ends now would bring them back
+    if (begin) {
+      const url = browser.begin(key, begin);
+      return { ...await weekly.page(player), ...(url ? { no: '', url } : { no: 'token' }) };
+    }
     let no = '';
     if (remove === true) await weekly.remove(key);
-    else no = await weekly.join(key, { provider, token });
+    else no = await weekly.join(key, { provider, token, ticket });
     return { ...await weekly.page(await weekly.playerOf(key)), no };
+  }
+
+  /** The browser comes here from the page of Google or Apple, with a form, and goes on to the app. */
+  async function signedIn(req, res, provider) {
+    const show = (status, address) => res.writeHead(status, {
+      'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    }).end(pageBack(address));
+    const failed = 'puddlekings://signed-in?no=1';
+    const ip = ipOf(req);
+    asks.set(ip, (asks.get(ip) ?? 0) + 1);
+    if (req.method !== 'POST') { show(405, failed); return; }
+    if (asks.get(ip) > MAX_ASKS_PER_SECOND) { show(429, failed); return; }
+    try {
+      let text = '';
+      for await (const part of req) {
+        text += part;
+        if (text.length > MAX_TOKEN) { show(413, failed); return; }
+      }
+      show(200, await browser.finish(provider, Object.fromEntries(new URLSearchParams(text))));
+    } catch (error) {
+      console.error(`${req.url}:`, error.message);
+      show(503, failed);
+    }
   }
 
   /** Records of the standalone game Gladiator. POST { player, tower } for the list, and with `climb` to save one first. */
@@ -256,13 +291,16 @@ function send(ws, msg, canSkip = false) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const ids = (text) => (text ?? '').split(',').map((id) => id.trim()).filter(Boolean);
+  const google = ids(process.env.GOOGLE_CLIENT_IDS);
   const accounts = createAccounts(process.env.DATABASE_URL);
   const { port } = await startServer({
     port: Number(process.env.PORT ?? 4600),
     host: process.env.HOST ?? '127.0.0.1',
     accounts,
     profiles: createProfiles(process.env.DATABASE_URL, accounts),
-    signIn: createSignIn({ google: ids(process.env.GOOGLE_CLIENT_IDS), apple: ids(process.env.APPLE_CLIENT_IDS) }),
+    signIn: createSignIn({ google, apple: ids(process.env.APPLE_CLIENT_IDS) }),
+    publicUrl: process.env.PUBLIC_URL ?? (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : ''),
+    clients: { google: google[0], apple: process.env.APPLE_SERVICE_ID?.trim() },
     towers: createTowers(process.env.DATABASE_URL),
     records: createWaveRecords(process.env.DATABASE_URL),
     allowedOrigins: (process.env.ALLOWED_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean),

@@ -62,12 +62,12 @@ function places(w, n, from, { room = 5, middle = false } = {}) {
 
 // ---------- the start ----------
 
-/** `kit` is { gun, ammo, found }: your own gear and what you found on the way here. `id` may also be a stop of its own, as in the weekly challenge. */
+/** `kit` is { gun, ammo, traits, found }: your own gear and traits, and what you found on the way here. `id` may also be a stop of its own, as in the weekly challenge. */
 export function createTale(id, kit = {}, random = Math.random) {
   const stop = typeof id === 'string' ? stopOf(id) : id;
   const { goal } = stop;
   const own = { gun: STARTER, ammo: [], ...kit, ...stop.lend };
-  const w = createWorld({ map: stop.map, kits: Array.from({ length: seatsOf('solo') }, (_, i) => (i ? null : { gun: own.gun, ammo: own.ammo })), random });
+  const w = createWorld({ map: stop.map, kits: Array.from({ length: seatsOf('solo') }, (_, i) => (i ? null : { gun: own.gun, ammo: own.ammo, traits: own.traits })), random });
   w.players.length = FIRST_FOE;
   const me = w.players[0];
   for (const f of kit.found ?? []) {

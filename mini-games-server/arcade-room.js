@@ -1,7 +1,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { botKit, createArcadeBot } from './rules/arcade-bot.js';
 import { DT, EMOTES, LEVELS, MODES, SEATS, TEAMS, comesBack, createWorld, mapsFor, modeOf, pack, packBoard, ranking, seatsOf, seconds, step, teamOf } from './rules/arcade.js';
-import { STARTER, WORTH, levelOf, newProfile, rewardOf } from './rules/arcade-gear.js';
+import { STARTER, WORTH, kitOf, levelOf, newProfile, rewardOf } from './rules/arcade-gear.js';
 import { PER_STAR, STORY, isOpen, rolesOf, starsOf } from './rules/arcade-story.js';
 import { foundBefore, stopOf, stopOpen } from './rules/arcade-tale.js';
 import { createTale, starsOfRun, stepTale } from './rules/arcade-tale-run.js';
@@ -318,13 +318,13 @@ export class ArcadeRoom {
       s.skill = low + Math.random() * (high - low);
     });
     const own = this.seats[0].profile;
-    this.world = this.stage ? createStage(this.stage) : this.stop ? createTale(this.stop.id, { gun: own?.gun ?? STARTER, ammo: own?.ammo ?? [], found: foundBefore(own?.found ?? {}, this.stop.id) }) : this.wave ? createWaves(this.wave) : createWorld({
+    this.world = this.stage ? createStage(this.stage) : this.stop ? createTale(this.stop.id, { ...kitOf(own ?? newProfile(), true), found: foundBefore(own?.found ?? {}, this.stop.id) }) : this.wave ? createWaves(this.wave) : createWorld({
       teams: this.teams,
       gang: level?.gang,
       until: level?.until,
       ...(this.demo && { drops: 'h' }),
       map: this.map === 'random' ? maps[randomInt(maps.length)] : this.map,
-      kits: this.entries().map((who, i) => who && (who === 'person' ? level?.lend ?? this.seats[i].profile ?? newProfile() : level ? { gun: STARTER, ammo: [], ...this.roles[i] } : botKit(this.seats[i].skill))),
+      kits: this.entries().map((who, i) => who && (who === 'person' ? level?.lend ?? kitOf(this.seats[i].profile ?? newProfile(), !!level) : level ? { gun: STARTER, ammo: [], ...this.roles[i] } : botKit(this.seats[i].skill))),
     });
     Object.assign(this, { phase: 'play', lastMap: this.world.map, startsAt: null, result: null, version: 0, peopleOut: 0 });
     this.levels = this.bots.map((level, i) => (this.seats[i].ws ? 'person' : level)); // who began this game

@@ -115,6 +115,23 @@ function playDemo() {
   connect({ t: 'arcade', demo: true });
 }
 $('playDemo').onclick = playDemo;
+$('inApp').querySelector('.playDemo').onclick = () => { $('inApp').close(); playDemo(); };
+/** The ways to play that only the app has. */
+const ONLY_APP = {
+  story: ['Story', 'Go from level to level, meet friends and foes, and win up to three stars in each one.'],
+  challenge: ['Challenge', 'A new route every week, the same for everybody, and a list of the best.'],
+  crown: ['Crown Hill', 'Everybody wants the same crown. Hold it for long enough and you win.'],
+  teams: ['Teams', 'Two teams, two towers. Break theirs before they break yours.'],
+  custom: ['Custom', 'Host a room, pick the map and the rules, and invite your friends.'],
+};
+document.querySelectorAll('[data-app]').forEach((b) => {
+  b.onclick = () => {
+    const [name, about] = ONLY_APP[b.dataset.app];
+    $('inAppTitle').textContent = name;
+    $('inApp').querySelector('p').textContent = `${about} ${name} is in the app.`;
+    openSheet($('inApp'));
+  };
+});
 
 let attempt = 0;
 async function connect(first) {
@@ -160,7 +177,10 @@ const nth = (n) => `${n}${['th', 'st', 'nd', 'rd'][n] ?? 'th'}`; // four at most
 const nameOf = (i) => (i === seat ? 'You' : lobby.players[i]?.name ?? `Player ${i + 1}`);
 
 document.querySelectorAll('.stores').forEach((box) => box.append(...storeButtons()));
-document.querySelectorAll('.crew').forEach((crew) => crew.append(...[1, 0, 2].map((i) => avatar(i, 128))));
+document.querySelectorAll('[data-face], [data-icon]').forEach((c) => {
+  Object.assign(c, { width: 160, height: 160 });
+  if (c.dataset.icon) drawIcon(c, c.dataset.icon); else drawAvatar(c, Number(c.dataset.face), c.dataset.hat);
+});
 
 for (const c of document.querySelectorAll('#weapon canvas, #aimPad canvas')) drawIcon(c, 'pistol');
 for (const c of document.querySelectorAll('.dash canvas')) drawIcon(c, 'dash');
@@ -175,7 +195,8 @@ function useOptions() {
   keys.length = 0;
 }
 onSettings((key) => { useOptions(); if (key === 'lobbyMusic') music(); }, music);
-document.querySelectorAll('.openSettings').forEach((b) => { b.onclick = () => { b.blur(); keys.length = 0; openSettings(); }; });
+document.querySelectorAll('.openSettings').forEach((b) => { b.onclick = () => { b.blur(); keys.length = 0; openSettings(false); }; });
+$('banner').onclick = () => openSettings(true);
 
 function onLobby(msg) {
   const before = lobby;
@@ -452,8 +473,10 @@ function letGo() {
   picked = -1;
   targets = [];
   dashWish = 0;
-  $('stick').hidden = true;
-  padHome();
+  thumb = null;
+  pad.classList.remove('down');
+  $('dashPad').classList.remove('down');
+  showCross();
 }
 
 function press(code, what) {
@@ -506,71 +529,79 @@ function readInput() {
 const canvas = $('view');
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-// On a touch screen one half is for walking and aiming and the other is a button, wherever the thumbs come down. As in the app: a tap on the
-// shooting side shoots at the yellow box, and holding it down keeps firing. Two taps on the walking side are a dash.
+// On a touch screen there is a cross on the left to walk and aim, and on the right two round buttons, as in the app. The whole left half walks,
+// and the whole right half shoots: a tap once, holding it down again and again. Two taps on the walking side are a dash.
 const pad = $('aimPad');
+const cross = $('cross');
 const STICK = 44;
+const DRIFT = 22; // so far the middle of the cross may follow the thumb
 const TWICE = 260; // ms; two taps within this are a dash
-let thumb = null; // the one that shoots: its id
+let thumb = null; // the one that shoots: { id, over }, `over` while it is on the dash
 let tapped = 0; // when the walking side was last tapped
-const knob = (box, dx, dy) => { box.firstElementChild.style.transform = dx || dy ? `translate(${dx}px, ${dy}px)` : ''; };
-/** Back to its corner. */
-function padHome() {
-  thumb = null;
-  pad.style.translate = '';
-  pad.classList.remove('down');
+const middle = (it) => { const r = it.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, half: r.width / 2 }; };
+/** The cross is where the thumb pulled it, and the way you walk lights up. */
+function showCross(dx = 0, dy = 0, ways = []) {
+  cross.style.translate = dx || dy ? `${dx}px ${dy}px` : '';
+  for (const b of cross.querySelectorAll('b')) b.classList.toggle('on', ways.includes(Number(b.dataset.way)));
 }
 function touchDown(e) {
   wakeSound();
   if (e.pointerType === 'mouse' || $('touch').hidden) return;
   e.preventDefault();
-  if (e.target === pad || (e.clientX > innerWidth / 2) !== options.lefty) {
-    if (thumb !== null) return;
-    const box = pad.getBoundingClientRect();
-    thumb = e.pointerId;
+  if ((e.clientX > innerWidth / 2) !== options.lefty) {
+    if (thumb) return;
+    thumb = { id: e.pointerId, over: false };
     pad.classList.add('down');
-    pad.style.translate = `${e.clientX - box.x - box.width / 2}px ${e.clientY - box.y - box.height / 2}px`;
     startAim('pad');
   } else if (!stick) {
     if (performance.now() - tapped < TWICE) { tapped = 0; askDash(); }
-    stick = { id: e.pointerId, x: e.clientX, y: e.clientY, ways: [], at: performance.now(), moved: false };
-    $('stick').hidden = false;
-    Object.assign($('stick').style, { left: `${stick.x}px`, top: `${stick.y}px` });
-    knob($('stick'), 0, 0);
+    // On the cross the way counts from its middle. Anywhere else the middle is where the thumb comes down.
+    const home = middle(cross);
+    const free = Math.hypot(e.clientX - home.x, e.clientY - home.y) > home.half * 1.5;
+    stick = { id: e.pointerId, x: free ? e.clientX : home.x, y: free ? e.clientY : home.y, home, free, ways: [], at: performance.now(), moved: false };
+    walkTo(e.clientX, e.clientY);
   } else return;
   e.target.setPointerCapture(e.pointerId);
 }
-function touchMove(e) {
-  if (stick?.id === e.pointerId) {
-    let [dx, dy] = [e.clientX - stick.x, e.clientY - stick.y];
-    let far = Math.hypot(dx, dy);
-    if (far > STICK) { // the stick comes along behind the thumb, so turning back is instant
-      stick.x += (dx * (far - STICK)) / far;
-      stick.y += (dy * (far - STICK)) / far;
-      [dx, dy, far] = [e.clientX - stick.x, e.clientY - stick.y, STICK];
-      Object.assign($('stick').style, { left: `${stick.x}px`, top: `${stick.y}px` });
-    }
-    const ways = [dx > 0 ? 2 : 4, dy > 0 ? 3 : 1];
-    if (Math.abs(dy) > Math.abs(dx)) ways.reverse();
-    const slant = Math.min(Math.abs(dx), Math.abs(dy)) / (far || 1) > 0.62; // 38 degrees or more off a straight line
-    stick.ways = far < 10 ? [] : slant ? ways : ways.slice(0, 1);
-    if (stick.ways.length) { flick = stick.ways; stick.moved = true; }
-    knob($('stick'), dx, dy);
+function walkTo(x, y) {
+  let [dx, dy] = [x - stick.x, y - stick.y];
+  let far = Math.hypot(dx, dy);
+  if (far > STICK) { // the middle comes along behind the thumb, so turning back is instant
+    stick.x += (dx * (far - STICK)) / far;
+    stick.y += (dy * (far - STICK)) / far;
+    if (!stick.free) for (const a of ['x', 'y']) stick[a] = Math.max(stick.home[a] - DRIFT, Math.min(stick.home[a] + DRIFT, stick[a]));
+    [dx, dy] = [x - stick.x, y - stick.y];
+    far = Math.hypot(dx, dy);
   }
+  const ways = [dx > 0 ? 2 : 4, dy > 0 ? 3 : 1];
+  if (Math.abs(dy) > Math.abs(dx)) ways.reverse();
+  const slant = Math.min(Math.abs(dx), Math.abs(dy)) / (far || 1) > 0.62; // 38 degrees or more off a straight line
+  stick.ways = far < 10 ? [] : slant ? ways : ways.slice(0, 1);
+  if (stick.ways.length) { flick = stick.ways; stick.moved = true; }
+  showCross(stick.free ? 0 : stick.x - stick.home.x, stick.free ? 0 : stick.y - stick.home.y, stick.ways);
+}
+function touchMove(e) {
+  if (stick?.id === e.pointerId) walkTo(e.clientX, e.clientY);
+  if (thumb?.id !== e.pointerId) return;
+  // The thumb may slide from the one button to the other and back.
+  const near = (it) => { const m = middle(it); return Math.hypot(e.clientX - m.x, e.clientY - m.y) < m.half + (it === pad ? 0 : 5); };
+  if (!thumb.over && near($('dashPad'))) { thumb.over = true; pad.classList.remove('down'); endAim(); $('dashPad').classList.add('down'); askDash(); }
+  else if (thumb.over && near(pad)) { thumb.over = false; $('dashPad').classList.remove('down'); pad.classList.add('down'); startAim('pad'); }
 }
 function touchUp(e) {
-  if (stick?.id === e.pointerId) { tapped = !stick.moved && performance.now() - stick.at < TWICE ? performance.now() : 0; stick = null; $('stick').hidden = true; }
-  if (thumb !== e.pointerId) return;
-  padHome();
+  if (stick?.id === e.pointerId) { tapped = !stick.moved && performance.now() - stick.at < TWICE ? performance.now() : 0; stick = null; showCross(); }
+  if (thumb?.id !== e.pointerId) return;
+  thumb = null;
+  pad.classList.remove('down');
+  $('dashPad').classList.remove('down');
   if (aim?.from === 'pad') endAim();
 }
-for (const place of [canvas, pad]) {
-  place.addEventListener('pointerdown', touchDown);
-  place.addEventListener('pointermove', touchMove);
-  for (const type of ['pointerup', 'pointercancel']) place.addEventListener(type, touchUp);
-}
-for (const place of [pad, $('dashPad')]) place.addEventListener('contextmenu', (e) => e.preventDefault());
-$('dashPad').addEventListener('pointerdown', (e) => { e.preventDefault(); wakeSound(); askDash(); });
+canvas.addEventListener('pointerdown', touchDown);
+canvas.addEventListener('pointermove', touchMove);
+for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, touchUp);
+$('dashPad').addEventListener('contextmenu', (e) => e.preventDefault());
+$('dashPad').addEventListener('pointerdown', (e) => { e.preventDefault(); wakeSound(); $('dashPad').classList.add('down'); askDash(); });
+for (const type of ['pointerup', 'pointercancel', 'pointerleave']) $('dashPad').addEventListener(type, () => { if (!thumb?.over) $('dashPad').classList.remove('down'); });
 
 // ---------- text on top ----------
 
@@ -622,6 +653,7 @@ function updateText() {
     const left = loadLeft();
     $('loadBar').classList.toggle('busy', left > 0);
     pad.classList.toggle('busy', left > 0);
+    pad.style.setProperty('--ready', (1 - left).toFixed(2));
     $('loadBar').firstChild.style.transform = `scaleX(${1 - left})`;
     const rounds = roundsNow();
     for (const box of document.querySelectorAll('.rounds')) [...box.children].forEach((o, i) => o.classList.toggle('full', i < rounds));
@@ -653,6 +685,9 @@ function updateText() {
 const view = { x: 0, y: 0, px: 0, dpr: 1 }; // where the board is drawn
 const ctx = canvas.getContext('2d');
 const PANEL = 188; // the width of each side of the frame
+const THUMB = 147; // for the cross on one side, and for shooting and dashing on the other
+/** The buttons are smaller on a small phone, or the board would not fit. As in the app. */
+const smallOf = () => Math.max(0.8, Math.min(1, innerWidth / 780));
 let framed = '';
 /** Puts the frame and what is on it around the board. */
 function frameAround(hole, dpr, layout) {
@@ -663,6 +698,7 @@ function frameAround(hole, dpr, layout) {
   for (const name of ['tight', 'flat']) document.body.classList.toggle(name, name === layout);
   document.body.classList.toggle('short', !layout && box[3] < 440); // less than what stands beside the board needs
   document.body.style.setProperty('--side', layout === 'flat' ? `${box[0]}px` : '');
+  document.body.style.setProperty('--small', smallOf());
   ['--x', '--y', '--w', '--h'].forEach((name, i) => document.body.style.setProperty(name, `${box[i]}px`));
 }
 const eye = { x: 0, y: 0 };
@@ -689,7 +725,7 @@ function frame(now) {
   // The whole board when it fits, or else a window that follows you. `area` is where it may be.
   const flat = touch && innerWidth > innerHeight && innerHeight < 560; // a phone on its side: thumbs on both sides of the board
   const roomy = flat || innerWidth - 2 * (PANEL + 16) >= wide * 22;
-  const thumbs = Math.max(122, Math.min(150, innerWidth * 0.145));
+  const thumbs = THUMB * smallOf();
   const area = flat ? { x: thumbs, y: 8, w: innerWidth - 2 * thumbs, h: innerHeight - 16 } : roomy
     ? { x: PANEL + 16, y: 14, w: innerWidth - 2 * (PANEL + 16), h: innerHeight - 28 }
     : { x: 10, y: 92, w: innerWidth - 20, h: innerHeight - 92 - (touch ? 172 : 72) }; // thumbs need room below the board
@@ -736,6 +772,8 @@ function frame(now) {
   const { rings, warn } = tideOf(seconds(game), wide);
   drawBoard(ctx, {
     calm,
+    prepare: true,
+    ...(follow && { middle: (hole.x + hole.w / 2 - view.x) / px, half: hole.w / 2 / px }),
     wide, tall, grid: board.grid, t: now / 1000, shots, blasts: game.blasts, players, seat, rings, warn,
     effects,
     aim: aimed,

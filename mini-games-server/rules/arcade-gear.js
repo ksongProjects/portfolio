@@ -2,7 +2,9 @@
 // The server decides about gold and levels; the browser uses the same rules to show them.
 
 export const HEARTS = 4;
-export const AMMO_SLOTS = 2;
+export const AMMO_SLOTS = 2; // from the start, and in every match against others
+export const MOST_SLOTS = 4; // for each weapon, with the traits that open more
+export const GUN_SLOTS = 2; // the second one is still to come: the app shows its place, locked
 
 /**
  * range: cells, mag: shots before it reloads all of them at once, gap: seconds between two of those, reload: seconds from the last shot, flight: seconds in the air [at least, more per cell], splash: how far the water goes,
@@ -41,26 +43,51 @@ export const STARTER = 'pistol';
 export const isGun = (id) => typeof id === 'string' && Object.hasOwn(GUNS, id);
 export const isAmmo = (id) => typeof id === 'string' && Object.hasOwn(AMMO, id);
 
-/** What a weapon does together with its ammo. */
-export function statsOf({ gun, ammo }) {
+/**
+ * The passive traits of a hero: three paths, and each trait opens the next one on its path. Every level after the first gives one point.
+ * They count in the story only. Against others and in the weekly challenge everybody is the same.
+ */
+export const PATHS = { runner: 'Runner', splasher: 'Splasher', collector: 'Collector' };
+export const TRAITS = {
+  feet: { path: 'runner', name: 'Light Feet', about: 'You walk a little faster', cost: 1 },
+  breath: { path: 'runner', name: 'Deep Breath', about: 'You can dash again sooner', cost: 1, after: 'feet' },
+  socks: { path: 'runner', name: 'Warm Socks', about: 'Ice slows you only half as long', cost: 2, after: 'breath' },
+  slip: { path: 'runner', name: 'Slippery', about: 'After a hit nothing hurts you for longer', cost: 2, after: 'socks' },
+  arm: { path: 'splasher', name: 'Strong Arm', about: 'Your weapon reaches one block further', cost: 1 },
+  hands: { path: 'splasher', name: 'Quick Hands', about: 'You reload a little faster', cost: 1, after: 'arm' },
+  breaker: { path: 'splasher', name: 'Box Kicker', about: 'Tough boxes break sooner', cost: 2, after: 'hands' },
+  brave: { path: 'splasher', name: 'Big Heart', about: 'You have one heart more', cost: 2, after: 'breaker' },
+  eye: { path: 'collector', name: 'Keen Eye', about: 'Boxes leave something behind more often', cost: 1 },
+  pocket: { path: 'collector', name: 'Third Pocket', about: 'Your weapon takes a third ammo', cost: 1, after: 'eye' },
+  stretch: { path: 'collector', name: 'Long Surprise', about: 'What you find lasts half as long again', cost: 2, after: 'pocket' },
+  pockets: { path: 'collector', name: 'Fourth Pocket', about: 'Your weapon takes a fourth ammo', cost: 2, after: 'stretch' },
+};
+export const isTrait = (id) => typeof id === 'string' && Object.hasOwn(TRAITS, id);
+/** How many kinds of ammo this player can load.
+ * @param {{ traits?: string[] }} profile */
+export const slotsOf = ({ traits = [] }) => AMMO_SLOTS + ['pocket', 'pockets'].filter((id) => traits.includes(id)).length;
+
+/** What a weapon does together with its ammo, and with the traits of who holds it. */
+export function statsOf({ gun, ammo, traits = [] }) {
   const g = GUNS[gun];
+  const knows = (id) => traits.includes(id);
   const n = (id) => ammo.filter((a) => a === id).length;
   const has = (id) => ammo.includes(id);
   return {
     ...g,
-    range: g.range + 2 * n('long'),
+    range: g.range + 2 * n('long') + (knows('arm') ? 1 : 0),
     flight: g.flight.map((t) => t * 0.88 ** n('long')),
     mag: g.mag + n('twin'),
-    reload: g.reload * 0.67 ** n('quick') * 1.2 ** n('wide'),
+    reload: g.reload * 0.67 ** n('quick') * 1.2 ** n('wide') * (knows('hands') ? 0.88 : 1),
     splash: g.splash + n('wide'),
     damage: g.damage + n('power'),
     cold: has('ice'),
     hops: has('bounce') ? 1 : 0,
-    crush: has('crush') ? 1 : 0,
+    crush: (has('crush') ? 1 : 0) + (knows('breaker') ? 1 : 0),
     heals: has('heart'),
     homing: has('homing'),
     wake: has('wake'),
-    rest: 0.67 ** n('boots'), // the part of the time between two dashes that is left
+    rest: 0.67 ** n('boots') * (knows('breath') ? 0.85 : 1), // the part of the time between two dashes that is left
   };
 }
 
@@ -70,7 +97,34 @@ export function statsOf({ gun, ammo }) {
 export const xpFor = (level) => 50 * level * (level - 1);
 export const levelOf = (xp) => Math.floor((1 + Math.sqrt(1 + (4 * Math.max(0, xp)) / 50)) / 2);
 
-export const newProfile = () => ({ xp: 0, gold: 0, owned: [STARTER], gun: STARTER, ammo: [], story: {}, found: {} });
+export const newProfile = () => ({ xp: 0, gold: 0, owned: [STARTER], gun: STARTER, ammo: [], traits: [], story: {}, found: {} });
+/** What a player brings into a game. Only the story takes the traits and what the extra places hold. */
+export const kitOf = ({ gun, ammo, traits = [] }, story = false) => (story ? { gun, ammo, traits } : { gun, ammo: ammo.slice(0, AMMO_SLOTS) });
+
+// ---------- traits ----------
+
+/** The points that are not spent yet.
+ * @param {{ xp: number, traits?: string[] }} profile */
+export const pointsLeft = ({ xp, traits = [] }) => levelOf(xp) - 1 - traits.reduce((sum, id) => sum + TRAITS[id].cost, 0);
+/** Why this cannot be learned: 'owned', 'before' (another one comes first), 'points', 'unknown', or '' when it can. */
+export function whyNotLearn(profile, id) {
+  if (!isTrait(id)) return 'unknown';
+  if (profile.traits.includes(id)) return 'owned';
+  if (TRAITS[id].after && !profile.traits.includes(TRAITS[id].after)) return 'before';
+  return pointsLeft(profile) < TRAITS[id].cost ? 'points' : '';
+}
+export function learn(profile, id) {
+  const no = whyNotLearn(profile, id);
+  if (!no) profile.traits.push(id);
+  return no;
+}
+/** All points back, for free. Ammo in a place that closes is unloaded. */
+export function forget(profile) {
+  profile.traits = [];
+  profile.ammo = profile.ammo.slice(0, slotsOf(profile));
+}
+
+// ---------- the shop ----------
 
 /** Why this cannot be bought: 'owned', 'level', 'gold', 'unknown', or '' when it can. */
 export function whyNot(profile, id) {
@@ -88,16 +142,16 @@ export function buy(profile, id) {
   profile.gold -= (GUNS[id] ?? AMMO[id]).price;
   profile.owned.push(id);
   if (isGun(id)) profile.gun = id;
-  else if (profile.ammo.length < AMMO_SLOTS) profile.ammo.push(id);
+  else if (profile.ammo.length < slotsOf(profile)) profile.ammo.push(id);
   return '';
 }
 
-/** Takes a weapon, or loads or unloads ammo. With both places full, the ammo that was loaded first makes room. */
+/** Takes a weapon, or loads or unloads ammo. With all places full, the ammo that was loaded first makes room. */
 export function equip(profile, id) {
   if (!profile.owned.includes(id)) return false;
   if (isGun(id)) profile.gun = id;
   else if (profile.ammo.includes(id)) profile.ammo = profile.ammo.filter((a) => a !== id);
-  else profile.ammo = [...profile.ammo, id].slice(-AMMO_SLOTS);
+  else profile.ammo = [...profile.ammo, id].slice(-slotsOf(profile));
   return true;
 }
 

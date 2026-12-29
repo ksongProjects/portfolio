@@ -58,8 +58,13 @@ try { saved = JSON.parse(store(localStorage, 'arcade:options')); } catch { /* st
 export const options = clean(saved);
 /** How loud 'music' or 'effects' is now, from 0 to 1. Muted, the slider keeps its place. */
 export const volume = (key) => (options[`${key}On`] ? options[key] / 100 : 0);
-export const save = () => store(localStorage, 'arcade:options', JSON.stringify(options));
-export const reset = () => { Object.assign(options, defaults()); save(); };
+let kept = JSON.stringify(options);
+/** Changes work at once, so you can hear and see them, but only `save` keeps them. */
+export const save = () => { kept = JSON.stringify(options); store(localStorage, 'arcade:options', kept); };
+export const isChanged = () => JSON.stringify(options) !== kept;
+/** Back to what was saved. */
+export const drop = () => { Object.assign(options, JSON.parse(kept)); };
+export const reset = () => { Object.assign(options, defaults()); };
 
 export const actionOf = (code) => Object.keys(options.keys).find((a) => options.keys[a].includes(code));
 
@@ -70,7 +75,6 @@ export function bind(action, slot, code) {
   const before = actionOf(code) ?? '';
   if (before) options.keys[before] = options.keys[before].map((c) => (c === code ? '' : c));
   options.keys[action][slot] = code;
-  save();
   return before === action ? '' : before;
 }
 
