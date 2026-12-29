@@ -440,7 +440,7 @@ export class ArcadeRoom {
     this.toAll({
       t: 'arcadeLobby', phase: this.phase, host: this.host, map: this.map, result: this.result,
       mode: this.mode, queue: this.queue, open: this.open, story: this.level?.id, wave: this.wave || undefined, tale: this.stage ? undefined : this.stop?.id, stage: this.stage ?? undefined, left: this.startsAt === null ? null : Math.max(0, this.startsAt - Date.now()),
-      players: this.seats.map((s, i) => (s.ws || playing[i] ? { name: this.nameOf(i), bot: !s.ws, level: s.ws ? '' : this.bots[i] ?? '', gun: s.ws ? s.profile?.gun ?? 'pistol' : '', rank: s.ws ? levelOf(s.profile?.xp ?? 0) : 0, ready: s.ready, wins: s.ws ? s.wins : 0 } : null)),
+      players: this.seats.map((s, i) => (s.ws || playing[i] ? { name: this.nameOf(i), bot: !s.ws, level: s.ws ? '' : this.bots[i] ?? '', gun: s.ws ? s.profile?.gun ?? 'pistol' : '', rank: s.ws ? levelOf(s.profile?.xp ?? 0) : 0, ready: s.ready, wins: s.ws ? s.wins : 0, hat: s.ws ? s.profile?.hat ?? '' : '' } : null)),
     });
   }
 
