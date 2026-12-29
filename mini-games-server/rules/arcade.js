@@ -247,7 +247,7 @@ export const MAPS = {
 /**
  * Long maps, only for the story: several screens from left to right, always eleven cells tall, and all of it written down.
  * Besides the signs above:   S you   a b c where the gang waits (seats 3 to 5)   G gate   V valve   E the way out
- * `gates` tells what opens each of them, from left to right: the last of the gang in front of it, or the valve.
+ * `gates` tells what opens each of them, from left to right: the last of the gang in front of it, or the valve in front of it.
  * With the last gate the water comes, from the column `water` on, and follows you to the end.
  */
 export const TRIPS = {
@@ -281,6 +281,22 @@ export const TRIPS = {
       '..##...%%....##..%%...#..%%%%......##..%%%%%.......#....%%............###.%%%%......x.......##',
       '......%%%%......%%%%..#..%%%%%%%..%%%%%%%%%%%%%....###.....%%%........###.%%%%%....###.....###',
       '....?..%%%%...?..%%...#...%%%%%%%%%%%%%%%%%%%%.....####.....%%%.......###..%%......####...####',
+    ],
+  },
+  night: {
+    name: 'The Night Shift', about: 'The factory after dark', fill: 0.46, gates: ['foes', 'valve', 'valve'], water: 52,
+    rows: [
+      '....?.?......?..?......#.?........?...?....?..###..?....?...?.######......?####..?..#################',
+      '.......>>>>>>......x...#..^^....vv.......x..V.###..>>>>>>......####.........##.......##.......#######',
+      '..##...>>>>>>...##...?.#..^^.##.vv...##....##.###.##..x.##..?.####..>>>>>>>..#..x.?....<<<<<<<....###',
+      '..##..##.##.##..##..x..#.#^^.##.vv#..##..?.##..##.##....##....###...>>>>>>>....##......<<<<<<<.....##',
+      '.......<<<<<<....x.....G..^^....vv........x.....G...?......x....G...#######....##..x...#######.....EE',
+      'S......<<<<<<.......a..G..^^.x..vv.....?....b...G.......x...c...G..<<<<<<<<.......x....>>>>>>>.....EE',
+      '.......<<<<<<...x......G..^^....vv........x.....G...?......x....G...#######....##..x...#######.....EE',
+      '..##..##.##.##..##..x..#.#^^.##.vv#..##..?.##..##.##....##....###...>>>>>>>....##......<<<<<<<.....##',
+      '..##...>>>>>>...##...?.#..^^.##.vv...##....##.###.##..x.##..?.####..>>>>>>>..#..?.x....<<<<<<<....###',
+      '.......>>>>>>......x...#..^^....vv.......x....###.....<<<<<<.V.####.........##.......##.......#######',
+      '....?.?......?..?......#.?........?...?....?..###..?....?.....######?......####..?..#################',
     ],
   },
 };
@@ -992,21 +1008,24 @@ function fallIn(w, p) {
 
 /** Where to go now on a trip: a list of cells, or none while the gang has to be knocked out first. */
 export function wayOf(w) {
-  const by = TRIPS[w.map].gates[w.trip.open];
-  return by === 'foes' ? [] : cellsOf(w.map, by === 'valve' ? 'V' : 'E');
+  const { open } = w.trip;
+  const by = TRIPS[w.map].gates[open];
+  if (by === 'foes') return [];
+  return by === 'valve' ? signs[`${w.map}V${open}`] ??= cellsOf(w.map, 'V').filter((i) => partOf(w.map, i % w.wide) === open) : cellsOf(w.map, 'E');
 }
-/** A trip: gates open one after the other, a valve is turned by standing on it, and then the water comes. */
+/** A trip: gates open one after the other, a valve is turned by standing on it, and with the last gate the water comes. */
 function travel(w) {
   const t = w.trip;
   const { gates, water } = TRIPS[w.map];
   const [me] = w.players;
   const on = (i, far) => me.alive && Math.hypot(me.x - (i % w.wide), me.y - Math.floor(i / w.wide)) < far;
   const by = gates[t.open];
-  if (by === 'valve' && on(cellsOf(w.map, 'V')[0], 0.8)) t.valve += 1;
+  if (by === 'valve' && on(wayOf(w)[0], 0.8)) t.valve += 1;
   if (by === 'foes' ? !w.players.some((p, seat) => p?.alive && seat && partOf(w.map, p.home[0]) === t.open) : by && t.valve >= TRIP.valve) {
     const column = gateColumns(w.map)[t.open];
     for (const i of cellsOf(w.map, 'G')) if (i % w.wide === column) change(w, i, '.');
     t.open += 1;
+    t.valve = 0; // for the next one
     if (me.alive) me.hearts = Math.min(me.most, me.hearts + TRIP.rest);
     if (t.open === gates.length) t.water = water;
   }

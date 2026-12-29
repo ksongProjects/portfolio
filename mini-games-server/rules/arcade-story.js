@@ -133,6 +133,17 @@ export const STORY = [
     ],
     after: ['granny', 'The whole field watered in one go! There will be popcorn for everybody.'],
   },
+  {
+    id: 'dry-night', chapter: 'dry', name: 'Night shift', map: 'night', goal: 'Get out at the other end', trip: 'dry-6', gang: true,
+    foes: { crumb: { level: 'easy', hearts: 2 }, baron: { level: 'normal', hearts: 3, name: 'Dusty', hat: '' }, twig: { level: 'hard', hearts: 3, gun: 'blaster' } },
+    stars: [{ kind: 'fast', n: 90 }, { kind: 'safe', n: 3 }],
+    scene: [
+      ['pebble', 'The lights are out, but the belts still run. They fill barrels at night, when nobody looks!'],
+      ['crumb', 'I hate the night shift. The belts always carry me away from my sandwich.'],
+      ['pebble', 'There are two valves, one behind the other. The first opens the way. The second lets ALL the water out, so run!'],
+    ],
+    after: ['twig', 'The whole store room is empty. I will tell the boss it evaporated.'],
+  },
 ];
 
 /** Who plays in which seat: { name, hat, level, gun … }. */
