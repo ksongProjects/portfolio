@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { test } from 'node:test';
-import { DT, MAPS, SEATS, TRIP, TRIPS, at, beltAt, cellsOf, createWorld, isGate, isSiege, isTrip, mapOf, mapsFor, mates, pack, packBoard, partOf, seconds, sizeOf, step, tideNow, unpack, unpackBoard, wayOf } from '../rules/arcade.js';
+import { DT, MAPS, SEATS, TRIP, TRIPS, at, beltAt, canSee, cellsOf, createWorld, groundOf, isGate, isSiege, isTrip, mapOf, mapsFor, mates, pack, packBoard, partOf, seconds, sizeOf, step, tideNow, unpack, unpackBoard, wayOf } from '../rules/arcade.js';
 import { AMMO, GUNS, HEARTS } from '../rules/arcade-gear.js';
 import { CAST, CHAPTERS, PER_STAR, STORY, goalText, isOpen, nextOf, rolesOf, starsIn, starsOf, wonLevel } from '../rules/arcade-story.js';
 import { createArcadeBot } from '../rules/arcade-bot.js';
@@ -46,9 +46,10 @@ test('levels open one after the other', () => {
   assert.deepEqual([isOpen({}, one.id), isOpen({}, two.id), isOpen({ [one.id]: 1 }, two.id), isOpen({ [one.id]: 3 }, three.id), isOpen({}, 'nothing')], [true, false, true, false, false]);
   assert.equal(nextOf(one.id), two);
   assert.equal(nextOf('dry-8'), null);
-  const trip = STORY.find((l) => l.trip);
-  assert.deepEqual([isOpen({}, trip.id), isOpen({ [trip.trip]: 1 }, trip.id), nextOf(trip.id)], [false, true, null], 'a trip lies beside the road');
-  assert.ok(STORY.every((l) => nextOf(l.id) !== trip));
+  const trips = STORY.filter((l) => l.trip);
+  for (const trip of trips) assert.deepEqual([isOpen({}, trip.id), isOpen({ [trip.trip]: 1 }, trip.id), nextOf(trip.id)], [false, true, null], 'a trip lies beside the road');
+  assert.ok(trips.length && STORY.every((l) => !nextOf(l.id)?.trip));
+  assert.deepEqual(trips.map((l) => l.map).sort(), Object.keys(TRIPS).sort(), 'each long map has its level');
   assert.equal(starsIn({ [one.id]: 2, [two.id]: 3 }), 5);
 });
 
@@ -234,13 +235,31 @@ test('the water follows, takes a heart, washes you on, and waits a moment', () =
   assert.equal(at(w, 84, 0), '#');
 });
 
-test('a bot of some skill gets through the long level more often than not', () => {
-  const level = STORY.find((l) => l.map === 'pipe');
+test('in the long field the guards stand behind the first gate, corn hides them, and you may sneak past', () => {
+  const w = trip('field');
+  const [me, crumb, dusty, twig] = w.players.filter(Boolean);
+  assert.deepEqual([crumb, dusty, twig].map((p) => partOf('field', p.x)), [0, 1, 1], 'one alone, then two');
+  const corn = groundOf('field').findIndex((c, i) => c === '%' && partOf('field', i % w.wide) === 1);
+  put(w, me, cellsOf('field', 'V')[0]);
+  put(w, dusty, corn);
+  assert.deepEqual([canSee(w, me, dusty), canSee(w, dusty, me)], [false, true]);
+  put(w, me, corn + 1);
+  assert.equal(canSee(w, me, dusty), true, 'right beside each other');
+  crumb.alive = false;
+  Object.assign(me, { safe: 1000 });
+  put(w, me, cellsOf('field', 'V')[0]);
+  run(w, TRIP.valve - 1);
+  assert.deepEqual([w.trip.open, dusty.alive, twig.alive], [1, true, true]);
+  run(w, 2);
+  assert.equal(w.trip.open, 2, 'nobody has to be knocked out for the valve');
+});
+
+for (const level of STORY.filter((l) => l.trip)) test(`a bot of some skill gets through "${level.name}" more often than not`, () => {
   let won = 0;
   for (let n = 0; n < 16; n += 1) {
     const random = seeded(60 + n * 31);
-    const w = createWorld({ map: 'pipe', gang: true, random, kits: [pistol(), null, null, ...rolesOf(level).slice(3).map((role) => pistol(role.hearts))] });
-    const bots = w.players.map((p, i) => p && createArcadeBot(i ? 0.1 : 0.75, random));
+    const w = createWorld({ map: level.map, gang: true, random, kits: [pistol(), null, null, ...rolesOf(level).slice(3).map((role) => pistol(role.hearts))] });
+    const bots = w.players.map((p, i) => p && createArcadeBot(i ? { easy: 0.1, normal: 0.5 }[rolesOf(level)[i].level] : 0.75, random));
     while (w.over === null && w.players[0].alive) step(w, bots.map((b, i) => b?.(w, i)));
     if (wonLevel(w, 0, level)) { won += 1; assert.ok(seconds(w) > 25 && isTrip(w.map)); }
   }

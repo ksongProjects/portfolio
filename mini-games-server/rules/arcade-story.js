@@ -122,6 +122,17 @@ export const STORY = [
     ],
     after: ['pebble', 'You outran a whole river! Now the pipe is full again, and the fountain works.'],
   },
+  {
+    id: 'dry-field', chapter: 'dry', name: 'Through the corn', map: 'field', goal: 'Get out at the other end', trip: 'dry-3', gang: true,
+    foes: { crumb: { level: 'easy', hearts: 2 }, baron: { level: 'normal', hearts: 3, name: 'Dusty', hat: '' }, twig: { level: 'normal', hearts: 3 } },
+    stars: [{ kind: 'fast', n: 90 }, { kind: 'safe', n: 3 }],
+    scene: [
+      ['granny', 'My old water tank stands in the middle of this field. It was empty for years, and now it is full. Guess with whose water!'],
+      ['crumb', 'You will never find us in this corn. Twig, stop rustling!'],
+      ['granny', 'Behind the gate, fight them or sneak past them, as you like. Then turn the tap and run. That tank is older than me.'],
+    ],
+    after: ['granny', 'The whole field watered in one go! There will be popcorn for everybody.'],
+  },
 ];
 
 /** Who plays in which seat: { name, hat, level, gun … }. */
