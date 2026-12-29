@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { MODES } from './rules/arcade.js';
+import { UNITS, jobOf } from './rules/arcade-army.js';
 import { AMMO, GUNS, PERKS, TRAITS } from './rules/arcade-gear.js';
 import { LOOKS } from './rules/arcade-looks.js';
 import { STORY } from './rules/arcade-story.js';
@@ -76,6 +77,8 @@ function named(what) {
   if (mode === 'tale') { const s = STOPS.find((o) => o.id === id); return s ? `Story ${s.chapter + 1}-${s.no}: ${s.name}` : id ? what : 'Story'; }
   if (mode === 'story') { const at = STORY.findIndex((o) => o.id === id); return at >= 0 ? `Dust Gang ${at + 1}: ${STORY[at].name}` : 'Dust Gang levels'; }
   if (mode === 'weekly') { const [week, stage] = id.split('-'); return id ? `Weekly challenge ${week}, stage ${stage}` : 'Weekly challenge'; }
+  if (mode === 'army') return jobOf(id)?.name ?? 'Army';
+  if (mode === 'unit') return `Unit: ${UNITS[id]?.name ?? id}`;
   if (mode === 'waves') return VARIANTS[id]?.name ?? 'Wave mode';
   if (mode === 'queue') return `Quick match: ${MODES[id]?.name ?? id}`;
   if (mode === 'room') return `Custom game: ${MODES[id]?.name ?? id}`;
@@ -128,6 +131,8 @@ ${table('Who knocks players out', '', f.foes, [['By', (r) => foe(r.name)], ['Tim
 ${gears('Weapons', 'weapon')}${gears('Upgrades', 'upgrade')}${gears('Traits', 'trait')}${gears('Hats', 'hat')}${gears('Rewards picked between waves', 'reward picked')}
 ${table('Shop and gear', 'The columns after “Done” count taps on things that players could not have yet: what they wish for.', f.shop, [['What', (r) => named(r.name)], ['Done', (r) => count(r.done), share(f.shop, 'done')], ['Too expensive', (r) => count(r.poor)], ['Level too low', (r) => count(r.young)], ['Not on sale yet', (r) => count(r.soon)], players])}
 ${table('Wave mode', '', f.waves, [['Variant', (r) => named(r.name)], ['Runs', (r) => count(r.runs)], ['Waves, on average', (r) => decimal(r.wave)], ['Most waves', (r) => count(r.best)], ['Left early', (r) => part(r.quit)]])}
+${table('Jobs of the army', '', f.jobs, [['Job', (r) => named(`army/${r.name}`)], ['Tries', (r) => count(r.tries), share(f.jobs, 'tries')], players, ['Won', (r) => part(r.won)], ['Rounds, on average', (r) => decimal(r.rounds)], ['Fighting', (r) => time(r.secs)]])}
+${table('Units on the field at the end of a job', '', f.units, [['Unit', (r) => UNITS[r.name]?.name ?? r.name], ['Jobs', (r) => count(r.tries), share(f.units, 'tries')], players, ['Won', (r) => part(r.won)]])}
 ${table('Waiting for a quick match', '', f.waits, [['Mode', (r) => named(r.name)], ['Times', (r) => count(r.count)], ['Waited', (r) => time(r.secs)], ['Got a match', (r) => part(r.got)]])}
 ${table('Screens', '', f.pages, [['Screen', (r) => r.name], ['Opened', (r) => count(r.count), share(f.pages, 'count')], players, ['Stayed', (r) => time(r.secs)]])}
 ${table('Clips', '', f.clips, [['Clip', (r) => r.name], ['Skipped', (r) => part(r.skipped), (r) => r.skipped], ['Shown', (r) => count(r.count)], ['Watched', (r) => time(r.secs)]])}

@@ -48,6 +48,10 @@ export const KINDS = {
   granny: { name: 'Granny Gush', gun: 'bowler', ammo: [], hearts: 6, skill: 0.7, rest: 1.8, pace: 0.75, points: 0 },
   baron: { name: 'Baron Parch', gun: 'blaster', ammo: [], hearts: 9, skill: 0.6, rest: 2, pace: 0.7, points: 0 },
   fountain: { name: 'The Fountain', gun: 'pistol', ammo: [], hearts: 10, skill: 0, pace: 0, points: 0 },
+  // The giants from the void, see arcade-giants.js. New ones always go at the end, because apps know them by their number.
+  marshal: { name: 'The Rust Marshal', gun: 'pistol', ammo: [], hearts: 12, skill: 0.3, rest: 3, pace: 0.8, points: 300 },
+  undertow: { name: 'Old Undertow', gun: 'pistol', ammo: [], hearts: 12, skill: 0.3, rest: 3, pace: 0.65, points: 300 },
+  maw: { name: 'The Maw', gun: 'pistol', ammo: [], hearts: 12, skill: 0.3, rest: 3, pace: 0.65, points: 300 },
 };
 /** Everyone who can come in the endless modes. */
 export const GANG_IDS = Object.keys(KINDS).filter((id) => KINDS[id].from);

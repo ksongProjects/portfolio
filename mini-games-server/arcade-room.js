@@ -80,7 +80,7 @@ export class ArcadeRoom {
     return this.seats.reduce((best, s, i) => (i < this.size && ok(s, i) && (best < 0 || crowd(i) < crowd(best)) ? i : best), -1);
   }
 
-  /** `v` is what the app of this player can do: from 2 on it knows the duels with a boss. `share`: they have agreed that we keep play data. */
+  /** `v` is what the app of this player can do: from 2 on it knows the duels with a boss, and from 3 on the giants in the story. `share`: they have agreed that we keep play data. */
   join(ws, { token, name, key, v, share }) {
     let seat = token ? this.seats.findIndex((s) => s.token === token) : -1;
     const back = seat >= 0;
@@ -95,7 +95,7 @@ export class ArcadeRoom {
     const s = this.seats[seat];
     const old = s.ws;
     this.joins += 1;
-    Object.assign(s, { ws, joined: this.joins, name: cleanName(name) || `Player ${seat + 1}`, queue: [], ack: 0, silent: 0, duels: v >= 2, share: share === true });
+    Object.assign(s, { ws, joined: this.joins, name: cleanName(name) || `Player ${seat + 1}`, queue: [], ack: 0, silent: 0, duels: v >= 2, grand: v >= 3, share: share === true });
     if (!s.share) s.notes = null; // they have changed their mind
     s.notes?.back();
     if (!back) s.cameAt = Date.now();
@@ -339,8 +339,8 @@ export class ArcadeRoom {
       const [low, high] = LEVELS[s.ws ? 'normal' : this.bots[i]]?.skill ?? [0, 1]; // a person's bot only plays if they leave
       s.skill = low + Math.random() * (high - low);
     });
-    const { profile: own, duels } = this.seats[0];
-    this.world = this.stage ? createStage(this.stage, Math.random, duels) : this.stop ? createTale(this.stop.id, { ...kitOf(own ?? newProfile(), true), found: foundBefore(own?.found ?? {}, this.stop.id), duels }) : this.wave ? createWaves(this.wave) : createWorld({
+    const { profile: own, duels, grand } = this.seats[0];
+    this.world = this.stage ? createStage(this.stage, Math.random, duels) : this.stop ? createTale(this.stop.id, { ...kitOf(own ?? newProfile(), true), found: foundBefore(own?.found ?? {}, this.stop.id), duels, grand }) : this.wave ? createWaves(this.wave) : createWorld({
       teams: this.teams,
       gang: level?.gang,
       until: level?.until,

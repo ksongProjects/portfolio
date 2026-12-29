@@ -17,6 +17,8 @@ import { createStats } from './stats.js';
 import { createStatsPage } from './stats-page.js';
 import { createSupport } from './support.js';
 import { Weekly } from './weekly.js';
+import { Armies } from './army.js';
+import { jobOf } from './rules/arcade-army.js';
 import { stopOf } from './rules/arcade-tale.js';
 import { VARIANTS } from './rules/arcade-waves.js';
 
@@ -29,6 +31,7 @@ const MAX_MESSAGES_PER_SECOND = 300; // a fast mouse sends about 60, plus one pe
 const MAX_TOKEN = 6000; // letters in a question with a token of Google or Apple
 const MAX_LETTER = 7000; // letters in a message to us: 1000, and each may take six in JSON
 const MAX_EVENTS = 32_000; // letters of play data at once
+const MAX_JOB = 40_000; // letters of all that somebody did in a job of the army
 const MAX_ASKS_PER_SECOND = 10; // for the shop and the records, from one address
 /** How the phone app calls itself. A browser always tells the address of its page, so no website can pass as the app. */
 const APP_ORIGIN = 'puddlekings://app';
@@ -39,6 +42,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
   const rooms = new Map();
   const browser = createBrowserSignIn({ signIn, publicUrl, clients, clock });
   const weekly = new Weekly({ accounts, profiles, records, signIn, stats, browser, clock });
+  const armies = new Armies({ accounts, profiles, stats, signs: () => weekly.signs });
   const statsPage = createStatsPage({ stats, password: statsPassword, clock });
   const perIp = new Map();
   const asks = new Map(); // address: questions for the shop in this second
@@ -50,6 +54,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
     else if (req.url === '/arcade/news') answerPost(req, res, news);
     else if (req.url === '/arcade/waves') answerPost(req, res, waveRecords);
     else if (req.url === '/arcade/weekly') answerPost(req, res, challenge);
+    else if (req.url === '/arcade/army') answerPost(req, res, army);
     else if (req.url === '/arcade/account') answerPost(req, res, account);
     else if (req.url === '/arcade/support') answerPost(req, res, (wish) => support.write(wish, ipOf(req)));
     else if (req.url === '/arcade/sign-in/google' || req.url === '/arcade/sign-in/apple') signedIn(req, res, req.url.split('/').at(-1));
@@ -103,12 +108,29 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
     return { kept: 0 };
   }
 
-  /** What is new for this player. POST { key, language }. */
-  async function news({ key, language }) {
+  /**
+   * The army after the story, see army.js. POST { key } with one wish: `grow` or `rest` somebody, `start` a job, `end` it with { id, log }, or `lists` of a job.
+   * Answers with the army, and `no` with why something did not work.
+   */
+  async function army({ key, name, share, grow, rest, start, end, lists }) {
+    const profile = await profiles.get(key);
+    if (!profile) return null;
+    if (jobOf(lists)) return armies.boards(profile, lists);
+    if ([grow, rest, start, end].every((wish) => wish === undefined)) return { ...armies.page(profile), no: '' };
+    if (!armies.isOpen(profile)) return { ...armies.page(profile), no: 'story' };
+    if (start !== undefined) { const run = armies.start(profile, start); return { ...armies.page(profile), no: run ? '' : 'locked', ...(run && { begins: run }) }; }
+    if (end !== undefined) { const result = await armies.end(profile, end ?? {}, cleanName(name) || 'Player', share === true); return { ...armies.page(profile), no: result.no ?? '', ...(!result.no && { result }) }; }
+    const no = grow !== undefined ? armies.grow(profile, grow) : armies.rest(profile, rest);
+    if (share === true && grow !== undefined && no !== 'unknown') stats.add(profile.id, 'shop', `unit/${grow}`, { no, by: 'gold', gold: profile.gold, gems: profile.gems, level: profile.army.kinds[grow] ?? 0 });
+    return { ...armies.page(profile), no };
+  }
+
+  /** What is new for this player. POST { key, language, version }, with the version of the app. */
+  async function news({ key, language, version }) {
     const profile = await profiles.get(key);
     if (!profile) return null;
     profiles.give(profile, gifts, clock());
-    return { news: newsFor(profile, language, clock()) };
+    return { news: newsFor(profile, language, clock(), version) };
   }
 
   /** The best runs of wave mode. POST { key, wave }. */
@@ -136,7 +158,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
   async function account({ key, begin, ticket, provider, token, remove }) {
     if (!isKey(key)) return null;
     const player = await weekly.playerOf(key);
-    if ([...rooms.values()].some((r) => r.seats.some((s) => s.profile?.id === player))) return { ...await weekly.page(player), no: 'busy' }; // a game that ends now would bring them back
+    if ([...rooms.values()].some((r) => r.seats.some((s) => s.profile?.id === player)) || armies.ending.has(player)) return { ...await weekly.page(player), no: 'busy' }; // a game that ends now would bring them back
     if (begin) {
       const url = browser.begin(key, begin);
       return { ...await weekly.page(player), ...(url ? { no: '', url } : { no: 'token' }) };
@@ -195,7 +217,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
       req.setEncoding('utf8'); // a letter may be split between two parts
       for await (const part of req) {
         text += part;
-        if (text.length > ({ '/arcade/account': MAX_TOKEN, '/arcade/support': MAX_LETTER, '/arcade/events': MAX_EVENTS }[req.url] ?? 1024)) { answer(413, {}); return; }
+        if (text.length > ({ '/arcade/account': MAX_TOKEN, '/arcade/support': MAX_LETTER, '/arcade/events': MAX_EVENTS, '/arcade/army': MAX_JOB }[req.url] ?? 1024)) { answer(413, {}); return; }
       }
       let wish = null;
       try { wish = JSON.parse(text); } catch { /* no wish */ }

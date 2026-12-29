@@ -32,7 +32,8 @@ export default function PrivacyRoute() {
             <strong>Player identifier.</strong> Your phone creates a random key the first time you play. Our server stores only a fingerprint (hash) of this key, which links your progress to you.
           </li>
           <li>
-            <strong>Game progress.</strong> Experience, gold, crystals, gear, hats, traits, stars, gifts received, and your results in the weekly challenge and other modes, including dates.
+            <strong>Game progress.</strong> Experience, gold, crystals, gear, hats, traits, stars, your units and the job they are on, gifts received, and your results in the weekly challenge, the jobs
+            of the army and other modes, including dates.
           </li>
           <li>
             <strong>Display name.</strong> The name you choose is visible to other players in rooms, in matches and on leaderboards. Please do not use your real name.
