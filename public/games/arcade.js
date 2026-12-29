@@ -772,6 +772,8 @@ function frame(now) {
   const { rings, warn } = tideOf(seconds(game), wide);
   drawBoard(ctx, {
     calm,
+    prepare: true,
+    ...(follow && { middle: (hole.x + hole.w / 2 - view.x) / px, half: hole.w / 2 / px }),
     wide, tall, grid: board.grid, t: now / 1000, shots, blasts: game.blasts, players, seat, rings, warn,
     effects,
     aim: aimed,
