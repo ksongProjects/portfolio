@@ -38,17 +38,49 @@ const ICONS = {
     c.save(); c.translate(0.1, 0.04); c.scale(1.1, 1.1); c.beginPath(); c.moveTo(-0.16, -0.36); c.lineTo(0.06, -0.36); c.lineTo(0.06, -0.1); c.quadraticCurveTo(0.34, -0.08, 0.32, 0.14); c.lineTo(-0.16, 0.14); c.closePath(); line(c, INK, 0.1); fill(c, '#ffd23f'); c.beginPath(); c.moveTo(-0.17, 0.2); c.lineTo(0.33, 0.2); line(c, INK, 0.12); line(c, '#ffffff', 0.06); c.restore();
   },
   pistol: (c) => { c.rotate(-0.32); c.scale(1.18, 1.18); c.translate(-0.06, 0); pistol(c); },
+  crown: (c) => crown(c),
 };
+/** A crown, 0.7 wide, with the middle at 0, 0. */
+function crown(c) {
+  c.lineJoin = 'round';
+  c.beginPath(); c.moveTo(-0.35, 0.2); c.lineTo(-0.4, -0.18); c.lineTo(-0.18, 0); c.lineTo(0, -0.3); c.lineTo(0.18, 0); c.lineTo(0.4, -0.18); c.lineTo(0.35, 0.2); c.quadraticCurveTo(0, 0.3, -0.35, 0.2); c.closePath();
+  line(c, INK, 0.08);
+  const gold = c.createLinearGradient(0, -0.3, 0, 0.26);
+  gold.addColorStop(0, '#ffe88a'); gold.addColorStop(1, '#e09a1f');
+  fill(c, gold);
+  for (const [x, y] of [[-0.4, -0.19], [0, -0.31], [0.4, -0.19]]) { c.beginPath(); c.arc(x, y, 0.05, 0, 7); line(c, INK, 0.04); fill(c, '#fff3c0'); }
+  for (const [x, y, color] of [[-0.19, 0.14, '#ff5a6e'], [0, 0.17, '#5aa8ff'], [0.19, 0.14, '#4ccf6b']]) { c.beginPath(); c.arc(x, y, 0.05, 0, 7); fill(c, color); }
+}
 
-/** Fills a small canvas with one icon. */
-export function drawIcon(canvas, icon) {
+const boxes = new Map(); // where each picture is within what it draws: { x, y, size }
+/** Draws a picture in the middle of its canvas, so that its longer side fills `part` of it. `draw` draws around 0, 0, about 1 large. */
+function centred(canvas, id, part, draw) {
+  if (!boxes.has(id)) {
+    const [size, k] = [256, 128]; // 2 large, so nothing is cut off
+    const c = Object.assign(document.createElement('canvas'), { width: size, height: size }).getContext('2d', { willReadFrequently: true });
+    c.setTransform(k, 0, 0, k, size / 2, size / 2);
+    draw(c);
+    const { data } = c.getImageData(0, 0, size, size);
+    let [left, right, top, bottom] = [size, 0, size, 0];
+    for (let i = 0; i < size * size; i += 1) {
+      if (data[i * 4 + 3] < 90) continue; // a soft shadow does not count
+      const [x, y] = [i % size, Math.floor(i / size)];
+      left = Math.min(left, x); right = Math.max(right, x + 1); top = Math.min(top, y); bottom = Math.max(bottom, y + 1);
+    }
+    boxes.set(id, { x: (left + right) / 2 / k - 1, y: (top + bottom) / 2 / k - 1, size: Math.max(right - left, bottom - top) / k });
+  }
+  const { x, y, size } = boxes.get(id);
   const c = canvas.getContext('2d');
+  const k = (Math.min(canvas.width, canvas.height) * part) / size;
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.clearRect(0, 0, canvas.width, canvas.height);
-  if (!icon) return;
-  c.setTransform(canvas.width, 0, 0, canvas.height, canvas.width / 2, canvas.height / 2);
-  ICONS[icon](c);
+  c.setTransform(k, 0, 0, k, canvas.width / 2 - x * k, canvas.height / 2 - y * k);
+  draw(c);
 }
+
+/** Fills a small canvas with one icon. */
+export function drawIcon(canvas, icon) { centred(canvas, icon, 0.94, ICONS[icon]); }
+
 
 function heartShape(c, x, y) { c.beginPath(); c.moveTo(x, y + 0.1); c.bezierCurveTo(x - 0.2, y - 0.04, x - 0.1, y - 0.17, x, y - 0.06); c.bezierCurveTo(x + 0.1, y - 0.17, x + 0.2, y - 0.04, x, y + 0.1); c.closePath(); }
 function cracks(c, y, count) {
@@ -336,13 +368,13 @@ export function lockOn(c, { x, y }, picked, t, strong = 1) {
 }
 
 /** One player for lists and results, on a canvas of its own. */
-export function drawAvatar(canvas, seat) {
-  const c = canvas.getContext('2d');
-  const k = canvas.width / 1.12;
-  c.setTransform(k, 0, 0, k, 0, 0);
-  c.clearRect(0, 0, 2, 2);
-  person(c, { x: 0.06, y: 0.14, dir: 3, moving: false }, seat, { t: 0, mine: false });
+export function drawAvatar(canvas, seat, hat = '') {
+  centred(canvas, `${seat}${hat}`, 0.9, (c) => {
+    c.save(); c.translate(-0.5, -0.5); person(c, { x: 0, y: 0, dir: 3, moving: false }, seat, { t: 0, mine: false }); c.restore();
+    if (hat) { c.save(); c.translate(0, -0.5); c.scale(0.62, 0.62); crown(c); c.restore(); }
+  });
 }
+
 
 let cached = { key: '' };
 function look(wide, tall, px) {

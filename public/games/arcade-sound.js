@@ -39,9 +39,9 @@ export function setVolumes() {
   audio.music.gain.setTargetAtTime(muted || document.hidden ? 0 : volume('music') * QUIET.music, audio.c.currentTime, 0.08);
   start();
 }
-export function setMuted(value) {
+export function setMuted(value, keep = true) {
   muted = value;
-  store(localStorage, 'arcade:mute', muted ? '1' : '0');
+  if (keep) store(localStorage, 'arcade:mute', muted ? '1' : '0');
   setVolumes();
 }
 document.addEventListener('visibilitychange', setVolumes);

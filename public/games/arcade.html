@@ -37,8 +37,8 @@
 </div>
 
 <div id="touch" hidden>
-  <span id="stick" hidden><i></i></span>
-  <div id="aimPad" role="button" aria-label="Shoot at the yellow box"><i><canvas width="96" height="96"></canvas></i><span class="rounds" aria-hidden="true"><i></i><i></i></span></div>
+  <div id="cross" role="img" aria-label="Walk and aim"><i></i><i></i><b data-way="1"></b><b data-way="2"></b><b data-way="3"></b><b data-way="4"></b></div>
+  <div id="aimPad" role="button" aria-label="Shoot at the yellow box"><i></i><canvas width="128" height="128"></canvas><span class="rounds" aria-hidden="true"><i></i><i></i></span></div>
   <div id="dashPad" class="dash" role="button" aria-label="Dash"><i></i><canvas width="96" height="96"></canvas></div>
 </div>
 
@@ -49,23 +49,28 @@
   <button id="turnIt" class="main" hidden>Turn it for me</button>
 </section>
 
-<section id="front" class="panel menu" hidden>
-  <header>
-    <div class="crew" aria-hidden="true"></div>
-    <h1>Puddle Kings</h1>
-    <nav><button class="openHowto">How to play</button><button class="openSettings">Settings</button><button class="full icon" aria-label="Full screen" title="Full screen">⛶</button></nav>
-  </header>
-  <div id="demo">
-    <div>
-      <h2>Try the demo</h2>
-      <p>One map, one weapon and three easy bots, with the controls of the app. No account, no download.</p>
-      <button id="playDemo" class="main">Play the demo</button>
-    </div>
-    <div>
-      <h2>The full game is an app for Android and iPhone</h2>
-      <p>More to discover, and matches online with your friends.</p>
-      <div class="stores"></div>
-    </div>
+<section id="front" class="panel" hidden>
+  <header><h1><img src="./logo.png" alt="Puddle Kings" width="1401" height="342"></h1><p><i aria-hidden="true"></i>Free demo, no download</p><button class="full icon" aria-label="Full screen" title="Full screen">⛶</button></header>
+  <div class="strip">
+    <button type="button" id="banner" class="gold"><span class="badge" aria-hidden="true"><canvas class="avatar" data-face="1"></canvas></span><span><b>Your page</b><small>Settings and how to play</small></span><i aria-hidden="true">›</i></button>
+    <p>The full game is an app for Android and iPhone</p>
+    <div class="stores"></div>
+  </div>
+  <div class="groups">
+    <section class="group"><h2>Single player</h2>
+      <div>
+        <button type="button" class="way main" data-app="story"><span class="picture" aria-hidden="true"><canvas class="avatar" data-face="1"></canvas><canvas class="avatar" data-face="0"></canvas></span><span><b>Story</b><span>Level by level</span><small>In the app</small></span></button>
+        <button type="button" class="way green" data-app="challenge"><span class="picture" aria-hidden="true"><canvas class="avatar" data-icon="crown"></canvas></span><span><b>Challenge</b><span>New every week</span><small>In the app</small></span></button>
+      </div>
+    </section>
+    <section class="group wide"><h2>Multiplayer</h2>
+      <div>
+        <button type="button" class="way " id="playDemo"><span class="picture" aria-hidden="true"><canvas class="avatar" data-face="2"></canvas></span><span><b>Solo</b><span>Last one standing</span><small>Play the demo</small></span></button>
+        <button type="button" class="way gold" data-app="crown"><span class="picture" aria-hidden="true"><canvas class="avatar" data-face="3" data-hat="crown"></canvas></span><span><b>Crown Hill</b><span>Hold the crown</span><small>In the app</small></span></button>
+        <button type="button" class="way purple" data-app="teams"><span class="picture" aria-hidden="true"><canvas class="avatar" data-face="0"></canvas><canvas class="avatar" data-face="1"></canvas></span><span><b>Teams</b><span>Break their tower</span><small>In the app</small></span></button>
+        <button type="button" class="way coral" data-app="custom"><span class="picture" aria-hidden="true"><canvas class="avatar" data-face="3"></canvas><canvas class="avatar" data-face="1"></canvas><canvas class="avatar" data-face="2"></canvas></span><span><b>Custom</b><span>Host your own room</span><small>In the app</small></span></button>
+      </div>
+    </section>
   </div>
 </section>
 
@@ -85,7 +90,7 @@
 </section>
 
 <dialog id="howto" class="sheet" aria-labelledby="howtoTitle">
-  <header><h2 id="howtoTitle">How to play</h2><button class="closeSheet main">Got it</button></header>
+  <header><button type="button" class="closeSheet">‹ Back</button><h2 id="howtoTitle">How to play</h2></header>
   <ul id="lessons">
     <li><canvas data-scene="tap"></canvas><p class="keys"><b class="fireKey"></b>: splash the yellow box</p><p class="thumb">Tap: splash the yellow box</p></li>
     <li><canvas data-scene="pick"></canvas><p class="keys"><b class="walkKeys"></b>: walk at a rival to aim</p><p class="thumb">Walk at a rival to aim</p></li>
@@ -96,8 +101,17 @@
 </dialog>
 
 <dialog id="settings" class="sheet" aria-labelledby="settingsTitle">
-  <header><h2 id="settingsTitle">Settings</h2><button class="closeSheet main">Done</button></header>
+  <header><button type="button" class="closeSheet">‹ Back</button><h2 id="settingsTitle">Settings</h2><button type="button" class="openHowto mine">How to play</button><button type="button" id="dropSettings">Discard changes</button><button type="button" id="saveSettings" class="main">Save</button></header>
   <div id="settingGroups">
+    <div class="mine">
+      <fieldset class="who"><legend>You</legend>
+        <span class="badge" aria-hidden="true"><canvas class="avatar" data-face="1"></canvas></span><p>You play the demo as a guest. Only your settings are kept, in this browser.</p>
+      </fieldset>
+      <fieldset><legend>Account</legend>
+        <p>The demo needs none. In the app you connect Google or Apple, and your progress is safe on a new phone too.</p>
+        <div class="stores"></div>
+      </fieldset>
+    </div>
     <div>
       <fieldset><legend>Sound</legend>
         <label class="line"><span>All sound</span><input type="checkbox" id="allSound" role="switch"></label>
@@ -106,24 +120,37 @@
         <label class="line"><span>Music in the menus</span><input type="checkbox" role="switch" data-option="lobbyMusic"></label>
         <p id="musicNote" hidden>This browser could not play the music.</p>
       </fieldset>
-    </div>
-    <div>
       <fieldset><legend>Picture</legend>
         <div class="line"><label for="viewOption">View</label><select id="viewOption" data-option="view"><option value="whole">Whole map</option><option value="close">Close to me</option></select></div>
         <label class="line"><span>Screen shake</span><input type="checkbox" role="switch" data-option="shake"></label>
         <label class="line"><span>Flying bits and splashes</span><input type="checkbox" role="switch" data-option="bits"></label>
         <label class="line"><span>Names above players</span><input type="checkbox" role="switch" data-option="names"></label>
       </fieldset>
+    </div>
+    <div>
       <fieldset id="touchSettings"><legend>Buttons</legend>
         <label class="line"><span>Buttons on the left</span><input type="checkbox" role="switch" data-option="lefty"></label>
       </fieldset>
+      <fieldset id="keySettings"><legend>Keys</legend>
+        <p id="keyNote" aria-live="polite"></p>
+        <ul id="keyList"></ul>
+      </fieldset>
       <button id="resetAll" type="button">Reset all settings</button>
     </div>
-    <fieldset id="keySettings"><legend>Keys</legend>
-      <p id="keyNote" aria-live="polite"></p>
-      <ul id="keyList"></ul>
-    </fieldset>
   </div>
+</dialog>
+
+<dialog id="unsaved" class="sheet small" aria-labelledby="unsavedTitle">
+  <h2 id="unsavedTitle">Save your changes?</h2>
+  <p>You changed something on this page.</p>
+  <div class="row"><button type="button" id="dropAll">Discard</button><button type="button" class="closeSheet">Keep editing</button><button type="button" id="saveAll" class="main">Save</button></div>
+</dialog>
+
+<dialog id="inApp" class="sheet small" aria-labelledby="inAppTitle">
+  <h2 id="inAppTitle"></h2>
+  <p></p>
+  <div class="stores"></div>
+  <div class="row"><button type="button" class="closeSheet">‹ Back</button><button type="button" class="main playDemo">Play the demo</button></div>
 </dialog>
 
 <script type="module" src="./arcade.js"></script>
