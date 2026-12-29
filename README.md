@@ -46,7 +46,8 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## Look and released projects
 
-- The site wears the ksongProjects logo: greys only, no colours of any one game. The greys are at the top of `src/app/globals.css`. Stars, the moon and the Mini Games demo keep their own colours.
+- There are two themes. Black is the default and has the greys of the ksongProjects logo, with no colours of any one game. Blue is chosen with the switch in the navigation and kept in the visitor's browser (`src/lib/theme.ts`).
+- The colours of both are variables at the top of `src/app/globals.css`, and for the sky of Night Sky in `src/lib/sky/palette.ts`. Stars, the moon and the Mini Games demo look the same in both.
 - The logo is `public/brand/ksongprojects.svg`, the mark alone `ksongprojects-mark.svg`. Its light letters need a dark background. The tab icons in `src/app` (`icon.svg`, `favicon.ico`, `apple-icon.png`) show the mark.
 - `releasedProjects` in `src/lib/portfolio-content.ts` is the list of released projects with their links. `isComingSoon` marks one that only has a demo so far. Their repositories, named in `repos`, are left out of the list that comes from GitHub.
 

@@ -1,5 +1,6 @@
 import type { SkyFocus, ZodiacSign } from '@/lib/types'
 import { anonymousProFontFamily } from '@/lib/fonts'
+import type { SkyPalette } from './palette'
 import { DEFAULT_SIGN_KEY } from './constants'
 import type { SkySnapshot } from './types'
 import { formatAltitudeLabel, formatCompassLabel, shortestAngleDelta } from './utils'
@@ -42,6 +43,7 @@ export function getSkyDetailsContent(
   focus: SkyFocus,
   snapshot: SkySnapshot,
   selectedSignKey: string,
+  palette: SkyPalette,
 ): SkyDetailsContent {
   if (focus.kind === 'star') {
     const star = snapshot.referenceStarPositions.find((entry) => entry.name === focus.starName)
@@ -70,6 +72,7 @@ export function getSkyDetailsContent(
             name: star.name,
             subtitle: star.constellation,
             color: star.color,
+            palette,
           }),
         imageFit: star.imageUrl ? 'contain' : 'cover',
         imageAttribution: star.imageAttribution,
@@ -122,7 +125,7 @@ export function getSkyDetailsContent(
     fact: sign.note,
     visibilityBadge: getVisibilityBadge(signPosition.altitude),
     imageAlt: `${sign.name} constellation portrait.`,
-    imageSrc: createConstellationPortrait(sign),
+    imageSrc: createConstellationPortrait(sign, palette),
     imageFit: 'cover',
     items: [
       {
@@ -149,14 +152,14 @@ export function getSkyDetailsContent(
   }
 }
 
-export function createConstellationPortrait(sign: ZodiacSign): string {
+export function createConstellationPortrait(sign: ZodiacSign, palette: SkyPalette): string {
   const portrait = getConstellationPortraitGeometry(sign)
   const svg = `
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" fill="none">
       <defs>
         <linearGradient id="bg" x1="96" x2="864" y1="44" y2="516" gradientUnits="userSpaceOnUse">
-          <stop stop-color="#141414" />
-          <stop offset="1" stop-color="#1a1a1a" />
+          <stop stop-color="${palette.portraitFrom}" />
+          <stop offset="1" stop-color="${palette.portraitTo}" />
         </linearGradient>
         <radialGradient id="nebula" cx="0" cy="0" r="1" gradientTransform="translate(706 164) rotate(90) scale(220 288)" gradientUnits="userSpaceOnUse">
           <stop stop-color="${sign.accent}" stop-opacity="0.34" />
@@ -195,9 +198,9 @@ export function createConstellationPortrait(sign: ZodiacSign): string {
           )
           .join('')}
       </g>
-      <text x="112" y="148" fill="#f2f2f2" fill-opacity="0.76" font-family='${skyPortraitFontFamily}' font-size="24" letter-spacing="2.6">CONSTELLATION</text>
-      <text x="112" y="356" fill="#f2f2f2" font-family='${skyPortraitFontFamily}' font-size="64" letter-spacing="-1.2">${sign.name}</text>
-      <text x="112" y="396" fill="#f2f2f2" fill-opacity="0.7" font-family='${skyPortraitFontFamily}' font-size="24" letter-spacing="1.8">${(sign.metaValue ?? sign.dates).toUpperCase()}</text>
+      <text x="112" y="148" fill="${palette.portraitLabel}" fill-opacity="0.76" font-family='${skyPortraitFontFamily}' font-size="24" letter-spacing="2.6">CONSTELLATION</text>
+      <text x="112" y="356" fill="${palette.portraitTitle}" font-family='${skyPortraitFontFamily}' font-size="64" letter-spacing="-1.2">${sign.name}</text>
+      <text x="112" y="396" fill="${palette.portraitLabel}" fill-opacity="0.7" font-family='${skyPortraitFontFamily}' font-size="24" letter-spacing="1.8">${(sign.metaValue ?? sign.dates).toUpperCase()}</text>
       ${
         sign.symbol
           ? `<text x="112" y="242" fill="${sign.accent}" fill-opacity="0.88" font-family='${skyPortraitFontFamily}' font-size="64" letter-spacing="-1.6">${sign.symbol}</text>`
@@ -365,13 +368,15 @@ export function createStarPortrait(input: {
   name: string
   subtitle: string
   color: string
+  palette: SkyPalette
 }): string {
+  const { palette } = input
   const svg = `
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" fill="none">
       <defs>
         <linearGradient id="bg" x1="140" x2="820" y1="48" y2="512" gradientUnits="userSpaceOnUse">
-          <stop stop-color="#141414" />
-          <stop offset="1" stop-color="#1a1a1a" />
+          <stop stop-color="${palette.portraitFrom}" />
+          <stop offset="1" stop-color="${palette.portraitTo}" />
         </linearGradient>
         <radialGradient id="glow" cx="0" cy="0" r="1" gradientTransform="translate(660 206) rotate(90) scale(190 240)" gradientUnits="userSpaceOnUse">
           <stop stop-color="${input.color}" stop-opacity="0.92" />
@@ -402,9 +407,9 @@ export function createStarPortrait(input: {
       <circle cx="660" cy="206" r="118" stroke="${input.color}" stroke-opacity="0.28" />
       <path d="M112 418h736" stroke="#ffffff" stroke-opacity="0.12" />
       <path d="M112 466h536" stroke="#ffffff" stroke-opacity="0.08" />
-      <text x="112" y="148" fill="#f2f2f2" fill-opacity="0.76" font-family='${skyPortraitFontFamily}' font-size="24" letter-spacing="2.6">STAR PORTRAIT</text>
-      <text x="112" y="356" fill="#f2f2f2" font-family='${skyPortraitFontFamily}' font-size="64" letter-spacing="-1.2">${input.name}</text>
-      <text x="112" y="396" fill="#f2f2f2" fill-opacity="0.7" font-family='${skyPortraitFontFamily}' font-size="24" letter-spacing="1.8">${input.subtitle.toUpperCase()}</text>
+      <text x="112" y="148" fill="${palette.portraitLabel}" fill-opacity="0.76" font-family='${skyPortraitFontFamily}' font-size="24" letter-spacing="2.6">STAR PORTRAIT</text>
+      <text x="112" y="356" fill="${palette.portraitTitle}" font-family='${skyPortraitFontFamily}' font-size="64" letter-spacing="-1.2">${input.name}</text>
+      <text x="112" y="396" fill="${palette.portraitLabel}" fill-opacity="0.7" font-family='${skyPortraitFontFamily}' font-size="24" letter-spacing="1.8">${input.subtitle.toUpperCase()}</text>
     </svg>
   `
 

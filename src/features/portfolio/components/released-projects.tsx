@@ -4,9 +4,9 @@ import { releasedProjects } from '@/lib/portfolio-content'
 
 export function ReleasedProjects() {
   return (
-    <section className="released-list" aria-labelledby="released-title">
-      <h2 className="project-group__eyebrow" id="released-title">
-        Released
+    <section className="released-list" aria-labelledby="releases-title">
+      <h2 className="project-group__eyebrow" id="releases-title">
+        Releases
       </h2>
       {releasedProjects.map((project, index) => (
         <article className="mono-row mono-row--released" key={project.title}>

@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { Menu, X } from 'lucide-react'
+import { ThemeSwitch } from '@/components/theme-switch'
 import { getActiveSiteRoute, siteRoutes } from '@/lib/site-routes'
 
 // next/image has nothing to gain from an SVG.
@@ -47,6 +48,7 @@ export function SiteNav() {
             </Fragment>
           ))}
         </div>
+        <ThemeSwitch />
       </div>
     </nav>
   )
@@ -128,6 +130,7 @@ export function PageMobileNav() {
             </Link>
           ))}
         </div>
+        <ThemeSwitch />
       </div>
     </div>
   )

@@ -20,7 +20,7 @@ import type {
 } from '@/lib/types'
 
 const DEFAULT_PROJECTS_PER_PAGE = 4
-const MIN_PROJECTS_PER_PAGE = 1
+const MIN_PROJECTS_PER_PAGE = 3
 const VIEWPORT_BOTTOM_MARGIN_RATIO = 0.15
 const WEEKLY_BAR_COUNT = 12
 const WEEKLY_BAR_MAX_HEIGHT = 28

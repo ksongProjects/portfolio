@@ -11,6 +11,7 @@ import {
   VIEW_ANGLE_STEP,
 } from '@/lib/sky/constants'
 import { getSkyDetailsContent } from '@/lib/sky/details'
+import { skyPalettes } from '@/lib/sky/palette'
 import { drawSkyScene, resizeSkyCanvas } from '@/lib/sky/render'
 import { buildSkyViewportScene, findSkyHitTarget } from '@/lib/sky/scene'
 import { buildSkySnapshot } from '@/lib/sky/snapshot'
@@ -27,6 +28,7 @@ import {
   shortestAngleDelta,
   writeStorage,
 } from '@/lib/sky/utils'
+import { useTheme } from '@/lib/theme'
 import type { SkyDataset, SkyFocus } from '@/lib/types'
 import { PageMobileNav } from '@/components/site-nav'
 import { Badge } from '@/components/ui/badge'
@@ -166,6 +168,7 @@ export const NightSkySection = forwardRef<HTMLElement, NightSkySectionProps>(
     const initialViewLabel = formatCompassLabel(initialSnapshot.current.position.azimuth)
     const initialTiltLabel = formatHudAltitudeLabel(initialSnapshot.current.position.altitude)
 
+    const palette = skyPalettes[useTheme()]
     const canvasRef = useRef<HTMLCanvasElement | null>(null)
     const tiltValueRef = useRef<HTMLSpanElement | null>(null)
     const viewValueRef = useRef<HTMLSpanElement | null>(null)
@@ -256,6 +259,7 @@ export const NightSkySection = forwardRef<HTMLElement, NightSkySectionProps>(
       drawSkyScene(context, canvas, {
         scene,
         surface,
+        palette,
         selectedSignKey,
         focus: skyFocus,
         showGuide: shouldShowGuides,
@@ -608,7 +612,7 @@ export const NightSkySection = forwardRef<HTMLElement, NightSkySectionProps>(
 
     useEffect(() => {
       scheduleRender()
-    }, [showGuides])
+    }, [showGuides, palette])
 
     useEffect(() => {
       const canvas = canvasRef.current
@@ -774,7 +778,7 @@ export const NightSkySection = forwardRef<HTMLElement, NightSkySectionProps>(
       selectReferenceStar(nextFocus.starName, 'animate')
     })
 
-    const details = getSkyDetailsContent(skyFocus, snapshot, selectedSignKey)
+    const details = getSkyDetailsContent(skyFocus, snapshot, selectedSignKey, palette)
     const selectedSign = findConstellation(dataset, selectedSignKey)
     const brightestVisibleStars = getBrightestVisibleStars(snapshot, skyFocus)
     const popularStars = getPopularStars(snapshot, skyFocus)
