@@ -1,0 +1,18 @@
+@font-face { font-family: 'Sometype Mono'; src: url('/games/fonts/sometype-mono.ttf'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Sometype Mono'; src: url('/games/fonts/sometype-mono-bold.ttf'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Lilita One'; src: url('/games/fonts/lilita-one.ttf'); font-weight: 400; font-display: swap; }
+
+.page { min-height: 100dvh; padding: 20px 16px 48px; color: #dbe5f8; font: 1rem/1.6 'Sometype Mono', system-ui, sans-serif; background: linear-gradient(#1b2f55, #0a1427 420px) #0a1427; }
+.sheet { display: grid; gap: 26px; width: min(720px, 100%); margin: 0 auto; }
+.logo { display: block; width: 210px; height: auto; margin-bottom: 12px; }
+.sheet h1 { margin: 0; font: 400 2.1rem/1.15 'Lilita One', sans-serif; color: #fff; }
+.sheet h2 { margin: 0 0 6px; font-size: 1.1rem; font-weight: 700; line-height: 1.35; color: #6ae0ff; scroll-margin-top: 16px; }
+.sheet p, .sheet ul { margin: 0 0 10px; }
+.sheet ul { padding-left: 1.3em; list-style: disc; }
+.sheet li { margin-bottom: 5px; }
+.sheet strong { font-weight: 700; color: #fff; }
+.sheet a { color: #6ae0ff; text-underline-offset: 3px; }
+.sheet a:focus-visible { outline: 2px solid #ffd23f; outline-offset: 3px; border-radius: 3px; }
+.date { font-size: .9rem; color: #a9b8d6; }
+.short { padding: 14px 18px 6px; background: #0a1427; border-radius: 14px; box-shadow: inset 0 3px 8px #00000080, 0 1px 0 #ffffff24; }
+.other { padding-top: 18px; border-top: 1px solid #ffffff24; }

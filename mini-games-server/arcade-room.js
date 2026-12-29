@@ -17,11 +17,7 @@ const CATCH_UP = 3; // moves in one tick after a delay
 const MAX_CREDIT = 15; // a player gets one move per tick and can save up this many
 const SILENT = 30; // ticks without a message before a player is shown standing still
 const STILL = { dir: 0, also: 0, dash: 0, aim: null, target: -1, fire: 0 };
-const CHAT_LINES = 50; // what a newcomer can read back
-const CHAT_BURST = 5; // lines in CHAT_MS
-const CHAT_MS = 6000;
 const EMOTE_MS = 700; // between two emotes of one player
-const TYPING_MS = 1000;
 const AFTER_END = Math.round(2 / DT);
 const HURRY_AFTER = Math.round(1.5 / DT); // once every person is out, the bots finish the game at high speed
 const HURRY = 16;
@@ -44,7 +40,7 @@ const BOT_NAMES = ['Biscuit', 'Bubbles', 'Drizzle', 'Fizz', 'Mochi', 'Noodle', '
 export class ArcadeRoom {
   constructor({ code, send, profiles = null, mode = 'solo', queue = false, open = false, demo = false, story = '', wave = '', tale = '', stage = null, weekly = null, records = null, queueMs = QUEUE_MS }) {
     Object.assign(this, {
-      code, send, profiles: demo ? null : profiles, mode: demo ? DEMO.mode : mode, queue, open, demo, queueMs, startsAt: null, done: false, phase: 'lobby', map: demo ? DEMO.map : queue ? 'random' : mapsFor(mode)[0], bots: Array(SEATS).fill(null), crew: newCrew(), world: null, result: null, chat: [], joins: 0, sends: 0, version: 0, peopleOut: 0, emptyAt: Date.now(),
+      code, send, profiles: demo ? null : profiles, mode: demo ? DEMO.mode : mode, queue, open, demo, queueMs, startsAt: null, done: false, phase: 'lobby', map: demo ? DEMO.map : queue ? 'random' : mapsFor(mode)[0], bots: Array(SEATS).fill(null), crew: newCrew(), world: null, result: null, joins: 0, sends: 0, version: 0, peopleOut: 0, emptyAt: Date.now(),
     });
     this.seats = Array.from({ length: SEATS }, newSeat);
     this.level = STORY.find((l) => l.id === story) ?? null;
@@ -107,9 +103,7 @@ export class ArcadeRoom {
     }
     if (old && old !== ws) old.close(4000, 'Opened in another window');
     this.send(ws, { t: 'arcadeRoom', code: this.code, seat, token: s.token });
-    this.send(ws, { t: 'arcadeChat', lines: this.chat, all: true });
     if (this.world) this.send(ws, this.gridMessage());
-    if (!back) this.say({ text: `${s.name} joined` });
     if (this.level && !back) this.openLevel(s, key);
     else if (this.wave && !back) this.openWaves(s, key);
     else if (this.stop && !back) this.openStop(s, key);
@@ -180,7 +174,6 @@ export class ArcadeRoom {
     if (this.wave && this.world?.over === null) this.saveRun(s)?.catch(() => {}); // they may not come back
     s.ws = null;
     s.queue = [];
-    this.say({ text: `${s.name} left` });
     if (this.phase === 'lobby') this.seats[ws.seat] = newSeat();
     if (this.host < 0) Object.assign(this, { emptyAt: Date.now(), startsAt: null });
     this.tellAll();
@@ -198,8 +191,6 @@ export class ArcadeRoom {
     if (msg.t === 'act') {
       const input = readAct(msg);
       if (input && s.queue.length < 60) s.queue.push(input);
-    } else if (msg.t === 'chat') {
-      this.onChat(ws, s, msg.text);
     } else if (msg.t === 'name') {
       s.name = cleanName(msg.name) || `Player ${ws.seat + 1}`;
       this.tellAll();
@@ -219,11 +210,6 @@ export class ArcadeRoom {
       s.ready = msg.on === true;
       if (this.queue && this.seats.every((o) => !o.ws || o.ready)) this.startQueue();
       else this.tellAll();
-    } else if (msg.t === 'typing') {
-      const now = Date.now();
-      if (now - s.typed < TYPING_MS) return;
-      s.typed = now;
-      for (const o of this.seats) if (o.ws && o !== s) this.send(o.ws, { t: 'arcadeTyping', seat: ws.seat }, true);
     } else if (msg.t === 'emote' && this.world?.players[ws.seat] && Number.isInteger(msg.i) && EMOTES[msg.i]) {
       const now = Date.now();
       if (now - s.emoted < EMOTE_MS) return;
@@ -243,7 +229,7 @@ export class ArcadeRoom {
   changeMode(ws, mode) {
     const size = seatsOf(mode);
     if (this.people > size) {
-      this.send(ws, { t: 'arcadeChat', lines: [{ text: `${MODES[mode].name} is for up to ${size} players` }] });
+      this.send(ws, { t: 'arcadeNote', text: `${MODES[mode].name} is for up to ${size} players` });
       return;
     }
     this.mode = mode;
@@ -283,27 +269,6 @@ export class ArcadeRoom {
     const { ws, token } = this.seats[to];
     ws.seat = to;
     this.send(ws, { t: 'arcadeRoom', code: this.code, seat: to, token });
-  }
-
-  onChat(ws, s, raw) {
-    const text = cleanChat(raw);
-    if (!text) return;
-    const now = Date.now();
-    s.chatted = s.chatted.filter((at) => now - at < CHAT_MS);
-    if (s.chatted.length >= CHAT_BURST) {
-      this.send(ws, { t: 'arcadeChat', lines: [{ text: 'You are writing too fast. Wait a moment.' }] });
-      return;
-    }
-    s.chatted.push(now);
-    this.say({ seat: ws.seat, name: s.name, text });
-  }
-
-  /** A line without a name is news from the room itself. */
-  say(news) {
-    const line = { ...news, at: Date.now() };
-    this.chat.push(line);
-    if (this.chat.length > CHAT_LINES) this.chat.shift();
-    this.toAll({ t: 'arcadeChat', lines: [line] });
   }
 
   /** Who plays: 'person', 'bot' or null for each seat. */
@@ -396,7 +361,6 @@ export class ArcadeRoom {
     // Names go along, because a seat may be empty or taken by someone else a moment later.
     this.result = { winner, team, teams: this.teams, order: order.map((o) => ({ ...o, name: this.nameOf(o.seat) })) };
     Object.assign(this, { phase: 'lobby', world: null, done: this.queue }); // the next game from the queue is another room
-    this.say({ text: winner < 0 && team < 0 ? 'The game ended in a draw' : `${team < 0 ? this.nameOf(winner) : TEAMS[team].name} won the game` });
     this.seats.forEach((s, i) => { if (!s.ws) this.seats[i] = newSeat(); });
     this.crew = newCrew(); // other bots for the next game
     this.tellAll();
@@ -528,7 +492,7 @@ export class ArcadeRoom {
   }
 }
 
-const newSeat = () => ({ token: null, name: '', ws: null, joined: 0, profile: null, from: 0, paid: false, skill: 0, wins: 0, queue: [], credit: 0, ack: 0, silent: 0, bot: null, chatted: [], emoted: 0, typed: 0, ready: false });
+const newSeat = () => ({ token: null, name: '', ws: null, joined: 0, profile: null, from: 0, paid: false, skill: 0, wins: 0, queue: [], credit: 0, ack: 0, silent: 0, bot: null, emoted: 0, ready: false });
 /** A name for a bot in every seat, drawn by lot. */
 function newCrew() {
   const names = [...BOT_NAMES];
@@ -537,9 +501,6 @@ function newCrew() {
 
 /** Letters, digits and simple marks only, at most 14. */
 export const cleanName = (name) => (typeof name === 'string' ? name.replace(/[^\p{L}\p{N} _.!-]/gu, '').trim().slice(0, 14).trim() : '');
-
-/** One line of plain text, at most 140 characters. The page shows it as text, never as HTML. */
-export const cleanChat = (text) => (typeof text === 'string' ? [...text.replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, ' ').trim()].slice(0, 140).join('') : '');
 
 /** Never trust the browser: only a message number, two of five directions, a dash (a: 1), and a place on the board to point at, shoot at (b: 1), with the seat of the rival they picked (g). */
 export function readAct({ n, d, e = 0, a, b, g, x, y }) {

@@ -325,6 +325,7 @@ body.flat #tip { font-size: .9rem; }
 #settingGroups { display: grid; grid-template-columns: 1fr 1fr 1.15fr; gap: 14px; align-items: start; padding: 16px 20px 22px; }
 #settingGroups > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; min-width: 0; }
 #settingGroups fieldset { grid-template-columns: minmax(0, 1fr); align-content: start; min-width: 0; padding: 12px 16px 14px; background: var(--well); border-radius: 14px; box-shadow: var(--sunk); }
+#settingGroups .about a { margin-right: 12px; color: var(--you); text-underline-offset: 3px; }
 .sheet legend { float: left; padding: 0; font-weight: 700; color: var(--you); } /* the float keeps it inside the box */
 .sheet legend small { margin-left: 8px; font-weight: 400; color: var(--soft); }
 .sheet p { color: var(--soft); font-size: .9rem; }
