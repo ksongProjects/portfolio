@@ -11,6 +11,7 @@ import { createStage, numberOf, scoreOf, stagePay } from './rules/arcade-weekly-
 import { showProfile } from './arcade-profiles.js';
 
 const EMPTY_MS = 30_000; // how long a room waits for someone to come back
+const PAUSE_MS = 30 * 60_000; // so long the match of somebody who plays alone can stand still
 const INVITE_MS = 10 * 60_000; // a lobby waits longer: whoever sends an invitation leaves the app for a while, and phones cut it off
 const MAX_QUEUE = 4; // moves waiting beyond what a player may use; more means they run ahead, so skip some
 const CATCH_UP = 3; // moves in one tick after a delay
@@ -40,7 +41,7 @@ const BOT_NAMES = ['Biscuit', 'Bubbles', 'Drizzle', 'Fizz', 'Mochi', 'Noodle', '
 export class ArcadeRoom {
   constructor({ code, send, profiles = null, mode = 'solo', queue = false, open = false, demo = false, story = '', wave = '', tale = '', stage = null, weekly = null, records = null, queueMs = QUEUE_MS }) {
     Object.assign(this, {
-      code, send, profiles: demo ? null : profiles, mode: demo ? DEMO.mode : mode, queue, open, demo, queueMs, startsAt: null, done: false, phase: 'lobby', map: demo ? DEMO.map : queue ? 'random' : mapsFor(mode)[0], bots: Array(SEATS).fill(null), crew: newCrew(), world: null, result: null, joins: 0, sends: 0, version: 0, peopleOut: 0, emptyAt: Date.now(),
+      code, send, profiles: demo ? null : profiles, mode: demo ? DEMO.mode : mode, queue, open, demo, queueMs, startsAt: null, pausedAt: null, done: false, phase: 'lobby', map: demo ? DEMO.map : queue ? 'random' : mapsFor(mode)[0], bots: Array(SEATS).fill(null), crew: newCrew(), world: null, result: null, joins: 0, sends: 0, version: 0, peopleOut: 0, emptyAt: Date.now(),
     });
     this.seats = Array.from({ length: SEATS }, newSeat);
     this.level = STORY.find((l) => l.id === story) ?? null;
@@ -175,6 +176,7 @@ export class ArcadeRoom {
     if (this.wave && this.world?.over === null) this.saveRun(s)?.catch(() => {}); // they may not come back
     s.ws = null;
     s.queue = [];
+    this.pausedAt = null; // an empty room stands still anyway
     if (this.phase === 'lobby') this.seats[ws.seat] = newSeat();
     if (this.host < 0) Object.assign(this, { emptyAt: Date.now(), startsAt: null });
     this.tellAll();
@@ -186,6 +188,7 @@ export class ArcadeRoom {
     if (this.alone && msg.t !== 'act') {
       if ((this.wave || this.stop) && msg.t === 'pick' && this.world) pickCard(this.world, msg.i);
       if (this.demo && msg.t === 'start' && this.phase === 'lobby') this.startDemo();
+      if (msg.t === 'pause' && this.world && !this.demo) { this.pausedAt = msg.on === true ? Date.now() : null; s.queue = []; }
       return;
     }
     const leads = !this.queue && ws.seat === this.host && this.phase === 'lobby';
@@ -474,6 +477,10 @@ export class ArcadeRoom {
     if (this.startsAt !== null && now >= this.startsAt) this.startQueue();
     if (!this.world) return true;
     const { world } = this;
+    if (this.pausedAt !== null && world.over === null) {
+      if (now - this.pausedAt < PAUSE_MS) return true;
+      this.pausedAt = null; // nobody holds a room for ever
+    }
     const steps = this.peopleOut > HURRY_AFTER && world.over === null ? HURRY : 1;
     for (let n = 0; n < steps; n += 1) if (this.stop) stepTale(world, this.inputOf(this.seats[0], 0)); else if (this.wave) stepWaves(world, this.inputOf(this.seats[0], 0)); else step(world, this.seats.map((s, i) => this.inputOf(s, i)));
 
