@@ -423,11 +423,11 @@ function pitShade(c, wide, tall) {
 /**
  * Paints the whole board with its top left corner at 0,0. `px` is how many real pixels one cell takes.
  * scene: wide, tall, grid, walls, roofs, t, shots, blasts, players, names, seat, gone, rings, warn, effects,
- * the place `plan` where you would build, your own `aim`, `loaded` from 0 to 1, `kicks` of the weapons that just went off,
+ * your own `aim`, `loaded` from 0 to 1, `kicks` of the weapons that just went off,
  * whether to `point` out your own player, and `calm` for less movement
  */
 export function drawBoard(c, scene, px) {
-  const { wide, tall, grid, t, shots, blasts, players, names, seat, gone, rings, warn, effects, aim, loaded, kicks, point, calm, walls, roofs, plan } = scene;
+  const { wide, tall, grid, t, shots, blasts, players, names, seat, gone, rings, warn, effects, aim, loaded, kicks, point, calm, walls, roofs } = scene;
   const art = look(wide, tall, px);
   pit(c, wide, tall);
   c.drawImage(art.floor, 0, 0, wide, tall);
@@ -485,11 +485,6 @@ export function drawBoard(c, scene, px) {
     c.translate(x, y);
     canopy(c, COLORS[owner]);
     c.restore();
-  }
-  if (plan && !aim) {
-    c.setLineDash([0.16, 0.12]);
-    c.beginPath(); c.roundRect(plan.x + 0.08, plan.y + 0.08, 0.84, 0.84, 0.14); fill(c, '#ffffff26'); line(c, '#ffffffc0', 0.06);
-    c.setLineDash([]);
   }
   if (aim && players[seat]?.alive) aiming(c, scene, players[seat], aim, COLORS[seat], calm ? 0 : t);
   for (const s of shots) mark(c, s, COLORS[s.owner]);

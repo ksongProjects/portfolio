@@ -5,18 +5,21 @@ export const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Each action has up to two keys, written as KeyboardEvent.code, so they stay in place on every keyboard layout. */
 export const ACTIONS = {
-  up: { name: 'Walk up', keys: ['ArrowUp', 'KeyW'] },
-  left: { name: 'Walk left', keys: ['ArrowLeft', 'KeyA'] },
-  down: { name: 'Walk down', keys: ['ArrowDown', 'KeyS'] },
-  right: { name: 'Walk right', keys: ['ArrowRight', 'KeyD'] },
+  up: { name: 'Walk up', keys: ['KeyW', 'ArrowUp'] },
+  left: { name: 'Walk left', keys: ['KeyA', 'ArrowLeft'] },
+  down: { name: 'Walk down', keys: ['KeyS', 'ArrowDown'] },
+  right: { name: 'Walk right', keys: ['KeyD', 'ArrowRight'] },
   fire: { name: 'Shoot at the yellow box', keys: ['Space', ''] },
-  dash: { name: 'Dash', keys: ['KeyC', ''] },
+  dash: { name: 'Dash', keys: ['ShiftLeft', 'ShiftRight'] },
   wall: { name: 'Build a wall', keys: ['KeyE', ''] },
   roof: { name: 'Build a roof', keys: ['KeyQ', ''] },
   turret: { name: 'Build a turret', keys: ['KeyR', ''] },
   full: { name: 'Full screen', keys: ['KeyF', ''] },
   sound: { name: 'Sound on or off', keys: ['KeyM', ''] },
 };
+
+/** What these were at first. Whoever saved them that way did not choose them. */
+const EARLIER = { up: 'ArrowUp,KeyW', left: 'ArrowLeft,KeyA', down: 'ArrowDown,KeyS', right: 'ArrowRight,KeyD', dash: 'KeyC,' };
 
 /** The first plays in the menus, the second in the game. `gain` makes them equally loud. All are CC0, see music/CREDITS.md. */
 export const TRACKS = {
@@ -43,7 +46,7 @@ export function clean(saved) {
   const used = new Set();
   if (saved.keys && typeof saved.keys === 'object') {
     for (const a of Object.keys(ACTIONS)) {
-      if (!Array.isArray(saved.keys[a])) continue;
+      if (!Array.isArray(saved.keys[a]) || saved.keys[a].join() === EARLIER[a]) continue;
       o.keys[a] = [0, 1].map((n) => (typeof saved.keys[a][n] === 'string' ? saved.keys[a][n] : ''));
     }
   }

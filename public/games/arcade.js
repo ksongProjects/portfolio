@@ -22,7 +22,9 @@ const icon = (name, size = 96) => { const c = el('canvas', { width: size, height
 
 const avatar = (i, size = 64) => { const c = el('canvas', { width: size, height: size, className: 'avatar' }); c.setAttribute('aria-hidden', 'true'); drawAvatar(c, i); return c; };
 
-const shortHelp = () => (touch ? 'Left thumb walks, and the yellow box goes to the rival you walk towards\nTap on the right to splash them, hold to keep going. The boot dashes: nothing hurts you while you do' : `The yellow box goes to the rival you walk towards. ${firstKey('fire')} splashes them, hold it to keep going\nOr click on a rival. ${firstKey('dash')} dashes: nothing hurts you while you do`);
+/** Either Shift dashes, so there is no need to say which. */
+const dashKey = () => firstKey('dash').replace('Left Shift', 'Shift');
+const shortHelp = () => (touch ? 'Left thumb walks, and the yellow box goes to the rival you walk towards\nTap on the right to splash them, hold to keep going. The boot dashes: nothing hurts you while you do' : `${['up', 'left', 'down', 'right'].map(firstKey).join(' ')} walk, and the yellow box goes to the rival you walk towards\n${firstKey('fire')} splashes them, hold it to keep going\n${dashKey()} dashes: nothing hurts you while you do`);
 
 let ws = null;
 let seat = -1;
@@ -34,9 +36,8 @@ let sent = 0;
 let waiting = []; // our inputs that the server has not used yet
 let stride = { x: 0, y: 0 }; // our newest step, so drawing can go smoothly between two ticks
 const slip = { x: 0, y: 0 }; // where we are drawn minus where we are, fading out
-let aim = null; // while a button, key or thumb is down: { from: 'mouse', 'key' or 'pad', since }
+let aim = null; // while a button, key or thumb is down: { from: 'key' or 'pad', since }
 let loose = false; // a shot that was asked for and leaves with the next move, or as soon as the weapon is ready
-let pointed = false; // the mouse says where to shoot, and not the yellow box
 let picked = -1; // the seat we aim at, see demo-aim.js
 let pickedAt = 0;
 let targets = []; // everyone we could pick
@@ -44,7 +45,6 @@ let dashWish = 0; // until when a dash that was asked for may still start
 let roundsLeft = 0; // after our last shot, by our own count
 let trail = []; // where everyone was a moment ago, to see which way they are going: { tick, players }
 let pace = { x: 0, y: 0 }; // our own, in cells a second
-let mouse = null; // where the mouse is on the page
 let shotAt = -1e9; // when we last shot, because the server's news about it comes later
 let kicks = []; // per seat: when their weapon last went off
 let outSince = []; // when each player went out, for the little farewell
@@ -171,7 +171,7 @@ for (const b of buildButtons) {
   drawIcon(b.querySelector('canvas'), what);
   b.setAttribute('aria-label', `Build a ${what} for ${cost(what)}`);
   b.title = `${BUILD_HELP[what].name}. ${BUILD_HELP[what].about}`;
-  b.onclick = () => { b.blur(); askBuild(what, false); };
+  b.onclick = () => { b.blur(); askBuild(what); };
 }
 drawIcon($('bricks').firstChild, 'brick');
 for (const c of document.querySelectorAll('#weapon canvas, #aimPad canvas')) drawIcon(c, 'pistol');
@@ -181,8 +181,9 @@ $('weapon').querySelector('b').textContent = PISTOL.name;
 /** Puts the chosen keys and switches everywhere they show. */
 function useOptions() {
   for (const b of buildButtons) b.querySelector('kbd').textContent = firstKey(b.dataset.build);
-  for (const what of ['fire', 'dash']) for (const b of document.querySelectorAll(`.${what}Key`)) b.textContent = firstKey(what);
-  $('dash').querySelector('kbd').textContent = firstKey('dash');
+  for (const b of document.querySelectorAll('.fireKey')) b.textContent = firstKey('fire');
+  for (const b of document.querySelectorAll('.dashKey, #dash kbd')) b.textContent = dashKey();
+  for (const b of document.querySelectorAll('.walkKeys')) b.textContent = ['up', 'left', 'down', 'right'].map(firstKey).join('');
   for (const li of document.querySelectorAll('[data-price]')) li.querySelector('kbd').textContent = firstKey(li.dataset.price);
   document.body.classList.toggle('lefty', options.lefty);
   keys.length = 0;
@@ -387,14 +388,11 @@ let stick = null;
 let flick = []; // a push of the stick so short that no move has used it yet
 let buildWish = null; // what to build with the next move: { what, to }
 
-/** The place under the mouse, in cells. */
-const mousePoint = () => (mouse && view.px ? { x: (mouse.x * view.dpr - view.x) / view.px - 0.5, y: (mouse.y * view.dpr - view.y) / view.px - 0.5 } : null);
-/** Builds where the mouse points, or without it a wall in front of us and a roof above. */
-function askBuild(what, pointed = true) {
+/** Builds a wall in front of us, or a roof above. */
+function askBuild(what) {
   const me = game?.players[seat];
   if (!me?.alive || game.tick < 0 || game.over !== null) return;
-  const to = pointed ? mousePoint() : null;
-  if (canBuild(game, seat, what, ...buildCell(me, what, to))) { buildWish = { what, to }; return; }
+  if (canBuild(game, seat, what, ...buildCell(me, what, null))) { buildWish = { what, to: null }; return; }
   const why = me.bricks < BUILDS[what].cost ? `Needs ${cost(what)}` : what === 'turret' && [...game.walls.values()].some((b) => b.turret && b.owner === seat) ? 'One turret at a time' : 'No room here';
   refuse(me, why);
 }
@@ -419,7 +417,6 @@ function paces() {
 function shotNow() {
   const me = game?.players[seat];
   if (!me?.alive) return null;
-  if (pointed) return mousePoint();
   return targets.length ? shotOn(game, seat, picked, paces()) : shotAhead(game, seat, paces());
 }
 const roundsNow = () => (performance.now() - shotAt < FRESH ? roundsLeft : game?.players[seat]?.rounds ?? 0);
@@ -439,7 +436,6 @@ function askShot() {
 function startAim(from) {
   if (aim || !game?.players[seat]?.alive || game.over !== null) return;
   aim = { from, since: performance.now() };
-  pointed = from === 'mouse' && !pointAt();
   askShot();
 }
 function endAim() { aim = null; }
@@ -464,21 +460,12 @@ function steer(me, dir, also) {
     const again = !!way && !heading.way && way === heading.before && t - heading.until < AGAIN;
     heading = { way, since: t, again, before: way ? heading.before : heading.way, until: way ? heading.until : t };
   }
-  if (!way || aim?.from === 'mouse' || (!heading.again && t - heading.since < STEADY)) return;
+  if (!way || (!heading.again && t - heading.since < STEADY)) return;
   choose(way, heading.again);
   heading.again = false;
 }
-/** The mouse is on somebody in range: pick them. */
-function pointAt() {
-  const at = mousePoint();
-  if (!at || !game?.players[seat]?.alive) return false;
-  const near = targetsOf(game, seat, picked).map((o) => ({ id: o.id, far: Math.hypot(o.x - at.x, o.y - at.y) })).filter((o) => o.far < 1.3).sort((a, b) => a.far - b.far)[0];
-  if (near) pick(near.id);
-  return !!near;
-}
-/** While it stays down: is there something worth a shot? Nobody the water cannot hurt yet, and a box only when the mouse points at it. */
+/** While it stays down: is there something worth a shot? Nobody the water cannot hurt yet, and no box. */
 function worth(me) {
-  if (pointed) return true;
   const foe = game.players[picked];
   return targets.length > 0 && !!foe && foe.safe * DT < PISTOL.flight[0] + PISTOL.flight[1] * Math.hypot(foe.x - me.x, foe.y - me.y) + 0.3;
 }
@@ -503,7 +490,7 @@ function letGo() {
   trail = [];
   flick = [];
   stick = aim = shootTo = buildWish = null;
-  loose = pointed = false;
+  loose = false;
   picked = -1;
   targets = [];
   dashWish = 0;
@@ -562,17 +549,6 @@ function readInput() {
 
 const canvas = $('view');
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse') return; mouse = { x: e.clientX, y: e.clientY }; if (playing()) pointed = !pointAt() && aim?.from === 'mouse'; });
-canvas.addEventListener('pointerdown', (e) => {
-  if (e.pointerType !== 'mouse' || $('game').hidden) return;
-  mouse = { x: e.clientX, y: e.clientY };
-  if (e.button === 2) { askBuild('wall'); return; }
-  if (e.button !== 0) return;
-  canvas.setPointerCapture(e.pointerId); // so letting go beside the board counts too
-  startAim('mouse');
-});
-canvas.addEventListener('pointerup', (e) => { if (e.button === 0 && aim?.from === 'mouse') endAim(); });
-canvas.addEventListener('pointercancel', () => { if (aim?.from === 'mouse') endAim(); });
 
 // On a touch screen one half is for walking and aiming and the other is a button, wherever the thumbs come down. As in the app: a tap on the
 // shooting side shoots at the yellow box, and holding it down keeps firing. Two taps on the walking side are a dash.
@@ -723,7 +699,7 @@ function updateText() {
 
 // ---------- drawing ----------
 
-const view = { x: 0, y: 0, px: 0, dpr: 1 }; // where the board is drawn, to find the cell under the mouse
+const view = { x: 0, y: 0, px: 0, dpr: 1 }; // where the board is drawn
 const ctx = canvas.getContext('2d');
 const PANEL = 188; // the width of each side of the frame
 let framed = '';
@@ -807,15 +783,9 @@ function frame(now) {
   ctx.translate(view.x + Math.round(jolt()), view.y + Math.round(jolt()));
   ctx.scale(px, px);
   const { rings, warn } = tideOf(seconds(game), wide);
-  let plan = null; // where a wall would go, shown only while the mouse points close by
-  if (!touch && me?.alive && me.bricks && !to && game.tick >= 0 && mousePoint()) {
-    const [x, y] = buildCell(me, 'wall', mousePoint());
-    const at = mousePoint();
-    if (Math.hypot(at.x - me.x, at.y - me.y) < 3 && canBuild(game, seat, 'wall', x, y)) plan = { x, y };
-  }
   drawBoard(ctx, {
     calm,
-    wide, tall, grid: board.grid, walls: board.walls, roofs: board.roofs, plan, t: now / 1000, shots, blasts: game.blasts, players, seat, rings, warn,
+    wide, tall, grid: board.grid, walls: board.walls, roofs: board.roofs, t: now / 1000, shots, blasts: game.blasts, players, seat, rings, warn,
     effects,
     aim: aimed,
     loaded: 1 - left,

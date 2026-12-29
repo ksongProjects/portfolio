@@ -10,8 +10,14 @@ const { ACTIONS, TRACKS, actionOf, bind, clean, keyName, keysOf, options, reset,
 test('settings start with sensible keys, and every key does one thing', () => {
   const codes = Object.values(options.keys).flat().filter(Boolean);
   assert.equal(new Set(codes).size, codes.length);
-  assert.deepEqual(['ArrowUp', 'KeyW', 'Space', 'KeyE', 'KeyQ', 'KeyZ'].map(actionOf), ['up', 'up', 'fire', 'wall', 'roof', undefined]);
-  assert.equal(keysOf('up'), '↑ or W');
+  assert.deepEqual(['ArrowUp', 'KeyW', 'Space', 'KeyE', 'KeyQ', 'ShiftLeft', 'KeyZ'].map(actionOf), ['up', 'up', 'fire', 'wall', 'roof', 'dash', undefined]);
+  assert.equal(keysOf('up'), 'W or ↑');
+});
+
+test('whoever saved the earlier keys gets the new ones, and keeps those they chose', () => {
+  const { keys } = clean({ keys: { up: ['ArrowUp', 'KeyW'], dash: ['KeyC', ''], fire: ['KeyJ', ''] } });
+  assert.deepEqual([keys.up, keys.dash, keys.fire], [['KeyW', 'ArrowUp'], ['ShiftLeft', 'ShiftRight'], ['KeyJ', '']]);
+  assert.deepEqual(clean({ keys: { dash: ['KeyV', ''] } }).keys.dash, ['KeyV', '']);
 });
 
 test('a key can be changed, is taken from what it did before, and is kept', () => {

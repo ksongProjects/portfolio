@@ -115,7 +115,7 @@ export function paintScene(c, scene, time, width, { drawBoard, lockOn, splashOf,
   c.save();
   c.scale(px, px);
   c.translate(-0.5, -top);
-  drawBoard(c, { effects: [], kicks: [], gone: [], rings: 0, warn: false, aim: null, plan: null, point: false, calm: false, loaded: 1, names: [], ...more, ...world, ...rest, t: time, seat: 0, players, shots, blasts }, px);
+  drawBoard(c, { effects: [], kicks: [], gone: [], rings: 0, warn: false, aim: null, point: false, calm: false, loaded: 1, names: [], ...more, ...world, ...rest, t: time, seat: 0, players, shots, blasts }, px);
   for (const [who, picked] of boxes) lockOn(c, players[who], picked, time);
   if (held) hand(c, held, touch);
   c.restore();

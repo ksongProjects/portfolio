@@ -1,7 +1,7 @@
 @font-face { font-family: 'Sometype Mono'; src: url('./fonts/sometype-mono.ttf'); font-weight: 400; font-display: swap; }
 @font-face { font-family: 'Sometype Mono'; src: url('./fonts/sometype-mono-bold.ttf'); font-weight: 700; font-display: swap; }
 html { font-size: 14px; }
-#view { cursor: crosshair; touch-action: none; }
+#view { touch-action: none; }
 body { font: 1rem/1.4 'Sometype Mono', system-ui, sans-serif; } /* smaller, and phones zoom in on it */
 
 /* One look for everything, taken from the blocks on the board.
@@ -325,7 +325,7 @@ body.flat #tip { font-size: .9rem; }
 #lessons .price canvas { width: 24px; height: 24px; aspect-ratio: 1; }
 #lessons kbd { position: absolute; top: 9px; right: 9px; }
 .thumb { display: none; }
-@media (pointer: coarse) { .thumb { display: block; } .mouse, #lessons kbd { display: none; } }
+@media (pointer: coarse) { .thumb { display: block; } .keys, #lessons kbd { display: none; } }
 /* On a big screen the menus grow with it, instead of floating as a small card. */
 @media (min-width: 1500px) and (min-height: 1000px) { .menu, #results, .sheet { zoom: 1.3; } }
 @media (pointer: coarse) { #settingGroups { grid-template-columns: 1fr 1fr; } } /* no keys to set */
