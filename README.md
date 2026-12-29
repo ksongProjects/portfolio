@@ -50,6 +50,7 @@ Open [http://localhost:3000](http://localhost:3000).
 - The colours of both are variables at the top of `src/app/globals.css`, and for the sky of Night Sky in `src/lib/sky/palette.ts`. Stars, the moon and the Mini Games demo look the same in both.
 - The logo is `public/brand/ksongprojects.svg`, the mark alone `ksongprojects-mark.svg`. Its light letters need a dark background. The tab icons in `src/app` (`icon.svg`, `favicon.ico`, `apple-icon.png`) show the mark.
 - `releasedProjects` in `src/lib/portfolio-content.ts` is the list of released projects with their links. `isComingSoon` marks one that only has a demo so far. Their repositories, named in `repos`, are left out of the list that comes from GitHub.
+- In the list from GitHub, the link to a project's website only shows when that website answers with 200. This is checked again every hour, and with the refresh button.
 
 ## Mini games
 
