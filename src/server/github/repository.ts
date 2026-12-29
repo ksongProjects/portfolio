@@ -12,6 +12,7 @@ const GITHUB_API_VERSION = '2022-11-28'
 const GITHUB_PROJECTS_CACHE_TAG = 'github-organization-projects'
 const REPO_ACTIVITY_REVALIDATE_SECONDS = 60 * 60
 const FAILED_LOAD_RETRY_SECONDS = 60
+const WEBSITE_TIMEOUT_MS = 5000
 const GITHUB_PER_PAGE = 100
 const WEEKLY_WINDOW_WEEKS = 12
 const WEEKLY_WINDOW_DAYS = WEEKLY_WINDOW_WEEKS * 7
@@ -204,6 +205,33 @@ function sanitizeUrl(url?: string | null) {
     }
 
     return parsed.toString()
+  } catch {
+    return undefined
+  }
+}
+
+/** The website of a project, or nothing when it does not answer with 200. */
+async function getWorkingWebsite(url: string | null | undefined, fetchMode: GitHubFetchMode) {
+  const href = sanitizeUrl(url)
+
+  if (!href) {
+    return undefined
+  }
+
+  try {
+    const response = await fetch(href, {
+      signal: AbortSignal.timeout(WEBSITE_TIMEOUT_MS),
+      ...(fetchMode === 'fresh'
+        ? { cache: 'no-store' as const }
+        : {
+            next: {
+              revalidate: REPO_ACTIVITY_REVALIDATE_SECONDS,
+              tags: [GITHUB_PROJECTS_CACHE_TAG],
+            },
+          }),
+    })
+
+    return response.status === 200 ? href : undefined
   } catch {
     return undefined
   }
@@ -554,8 +582,10 @@ async function loadPortfolioGitHubData(fetchMode: GitHubFetchMode): Promise<GitH
 
   const enriched = await Promise.all(
     sortedRepos.map(async (repo) => {
-      const liveHref = sanitizeUrl(repo.homepage)
-      const latestRelease = await fetchLatestRelease(repo, fetchMode)
+      const [liveHref, latestRelease] = await Promise.all([
+        getWorkingWebsite(repo.homepage, fetchMode),
+        fetchLatestRelease(repo, fetchMode),
+      ])
 
       // Only showcase private repos that have a public website or published release.
       if (repo.private && !liveHref && !latestRelease) {
@@ -612,7 +642,7 @@ async function loadPortfolioGitHubData(fetchMode: GitHubFetchMode): Promise<GitH
 // When loading throws, Next.js keeps the data it saved before.
 const getCachedPortfolioGitHubData = unstable_cache(
   () => loadPortfolioGitHubData('cached'),
-  ['github-organization-projects-v5', GITHUB_ORGANIZATION],
+  ['github-organization-projects-v6', GITHUB_ORGANIZATION],
   {
     revalidate: REPO_ACTIVITY_REVALIDATE_SECONDS,
     tags: [GITHUB_PROJECTS_CACHE_TAG],
