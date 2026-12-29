@@ -6,6 +6,21 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { Menu, X } from 'lucide-react'
 import { getActiveSiteRoute, siteRoutes } from '@/lib/site-routes'
 
+// next/image has nothing to gain from an SVG.
+/* eslint-disable @next/next/no-img-element */
+function SiteLogo({ isMark = false }: { isMark?: boolean }) {
+  return (
+    <Link href="/" className="site-logo" aria-label="ksongProjects, home">
+      {isMark ? (
+        <img src="/brand/ksongprojects-mark.svg" alt="" width={100} height={100} />
+      ) : (
+        <img src="/brand/ksongprojects.svg" alt="" width={793} height={113} />
+      )}
+    </Link>
+  )
+}
+/* eslint-enable @next/next/no-img-element */
+
 export function SiteNav() {
   const pathname = usePathname()
   const activeRoute = getActiveSiteRoute(pathname)
@@ -13,6 +28,7 @@ export function SiteNav() {
   return (
     <nav className="site-index" aria-label="Page navigation">
       <div className="site-index__desktop">
+        <SiteLogo />
         <div className="site-index__breadcrumbs">
           {siteRoutes.map((item, index) => (
             <Fragment key={item.key}>
@@ -72,6 +88,7 @@ export function PageMobileNav() {
 
   return (
     <div ref={navRef} className={`section-mobile-nav${isOpen ? ' is-open' : ''}`}>
+      <SiteLogo isMark />
       <p className="section-mobile-title" aria-live="polite">
         <span>{activeItem.index}</span>
         <strong>{activeItem.label}</strong>

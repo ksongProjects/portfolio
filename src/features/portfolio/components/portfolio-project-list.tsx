@@ -10,6 +10,7 @@ import {
   type Ref,
 } from 'react'
 import { PortfolioSection } from '@/features/portfolio/components/portfolio-section'
+import { releasedProjects } from '@/lib/portfolio-content'
 import type {
   GitHubPortfolioData,
   Profile,
@@ -67,6 +68,15 @@ type ProjectRefreshResponse = {
 type ActivityMonthMarker = {
   weekIndex: number
   label: string
+}
+
+const RELEASED_REPOS = new Set(releasedProjects.flatMap((project) => project.repos))
+
+/** The released projects have their own list above this one. */
+function toOtherProjects(projects: Project[] = []) {
+  return projects
+    .filter((project) => !RELEASED_REPOS.has(project.slug))
+    .map((project, index) => ({ ...project, index: String(index + 1).padStart(2, '0') }))
 }
 
 function buildActivityTimeline(endIso?: string | null): {
@@ -280,7 +290,7 @@ export function PortfolioInteractiveSection({
   socialLinks,
   initialData,
 }: PortfolioInteractiveSectionProps) {
-  const [currentProjects, setCurrentProjects] = useState(initialData?.projects ?? [])
+  const [currentProjects, setCurrentProjects] = useState(toOtherProjects(initialData?.projects))
   const [overallContributions, setOverallContributions] = useState<number[] | null>(
     initialData?.overallDailyContributions ?? null,
   )
@@ -297,7 +307,7 @@ export function PortfolioInteractiveSection({
   const measureRowRefs = useRef(new Map<string, HTMLElement>())
 
   useEffect(() => {
-    setCurrentProjects(initialData?.projects ?? [])
+    setCurrentProjects(toOtherProjects(initialData?.projects))
     setOverallContributions(initialData?.overallDailyContributions ?? null)
     setOverallActivityEndIso(initialData?.overallActivityEndIso ?? null)
     setIsLoaded(initialData !== null)
@@ -340,7 +350,7 @@ export function PortfolioInteractiveSection({
         throw new Error('Refresh response did not include projects')
       }
 
-      setCurrentProjects(data.projects)
+      setCurrentProjects(toOtherProjects(data.projects))
       if (Array.isArray(data.overallDailyContributions)) {
         setOverallContributions(data.overallDailyContributions)
       }
@@ -575,7 +585,7 @@ function ProjectsHeader({
 
   return (
     <div className="project-group__header" ref={headerRef}>
-      <p className="project-group__eyebrow">Projects</p>
+      <p className="project-group__eyebrow">Other projects</p>
       <button
         type="button"
         className="project-group__refresh-button"

@@ -10,6 +10,15 @@ export type Profile = {
   intro: string
 }
 
+export type ReleasedProject = {
+  title: string
+  strapline: string
+  links: Array<{ label: string; href: string }>
+  repoHref?: string
+  /** Its GitHub repositories, so the list from GitHub does not show it again. */
+  repos: string[]
+}
+
 export type ProjectStatus = 'in-development' | 'live-production' | 'inactive'
 
 export type RepoActivity = {

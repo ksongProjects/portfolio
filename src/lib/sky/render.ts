@@ -80,9 +80,9 @@ function drawSkyBackground(
   height: number,
 ): void {
   const gradient = ctx.createLinearGradient(0, 0, 0, height)
-  gradient.addColorStop(0, '#081121')
-  gradient.addColorStop(0.52, '#101d38')
-  gradient.addColorStop(1, '#1a2c48')
+  gradient.addColorStop(0, '#0d0d0d')
+  gradient.addColorStop(0.52, '#161616')
+  gradient.addColorStop(1, '#262626')
   ctx.fillStyle = gradient
   ctx.fillRect(0, 0, width, height)
 
@@ -94,7 +94,7 @@ function drawSkyBackground(
     height * 0.18,
     width * 0.72,
   )
-  haze.addColorStop(0, 'rgba(149, 171, 255, 0.16)')
+  haze.addColorStop(0, 'rgba(190, 190, 190, 0.1)')
   haze.addColorStop(1, 'rgba(255,255,255,0)')
   ctx.fillStyle = haze
   ctx.fillRect(0, 0, width, height)
@@ -119,8 +119,8 @@ function drawSkyGuideOverlay(
     ctx.save()
     ctx.setLineDash([])
     ctx.textAlign = 'center'
-    ctx.fillStyle = 'rgba(238, 244, 255, 0.78)'
-    ctx.shadowColor = 'rgba(8, 17, 34, 0.55)'
+    ctx.fillStyle = 'rgba(242, 242, 242, 0.78)'
+    ctx.shadowColor = 'rgba(20, 20, 20, 0.55)'
     ctx.shadowBlur = 6
     ctx.shadowOffsetY = 1
     const x = Math.max(18, Math.min(width - 18, point.x))
@@ -133,8 +133,8 @@ function drawSkyGuideOverlay(
     ctx.strokeStyle =
       altitude < 0
         ? major
-          ? 'rgba(133, 163, 228, 0.2)'
-          : 'rgba(118, 150, 220, 0.12)'
+          ? 'rgba(190, 190, 190, 0.2)'
+          : 'rgba(190, 190, 190, 0.12)'
         : major
           ? 'rgba(255,255,255,0.18)'
           : 'rgba(255,255,255,0.1)'
@@ -240,7 +240,7 @@ function drawMoon(
   ctx.translate(moon.x, moon.y)
   ctx.rotate(-moon.brightLimbAngle)
 
-  ctx.fillStyle = '#2c374e'
+  ctx.fillStyle = '#3a3a3a'
   ctx.beginPath()
   ctx.arc(0, 0, radius, 0, Math.PI * 2)
   ctx.fill()
@@ -536,7 +536,7 @@ function drawHorizon(
 
   if (scene.horizon.labelPoint) {
     ctx.fillStyle = 'rgba(255,255,255,0.72)'
-    ctx.shadowColor = 'rgba(8, 17, 34, 0.55)'
+    ctx.shadowColor = 'rgba(20, 20, 20, 0.55)'
     ctx.shadowBlur = 6
     ctx.shadowOffsetY = 1
     ctx.font = `12px ${anonymousProFontFamily}`
