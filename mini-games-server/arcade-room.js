@@ -9,6 +9,7 @@ import { VARIANTS } from './rules/arcade-waves.js';
 import { createWaves, pickCard, recordOf, stepWaves, wavePay } from './rules/arcade-wave-run.js';
 import { createStage, numberOf, scoreOf, stagePay } from './rules/arcade-weekly-run.js';
 import { showProfile } from './arcade-profiles.js';
+import { createNotes } from './match-notes.js';
 
 const EMPTY_MS = 30_000; // how long a room waits for someone to come back
 const PAUSE_MS = 30 * 60_000; // so long the match of somebody who plays alone can stand still
@@ -37,11 +38,12 @@ const BOT_NAMES = ['Biscuit', 'Bubbles', 'Drizzle', 'Fizz', 'Mochi', 'Noodle', '
  * A `demo` is for one person, starts at once and can only be played again.
  * A `story` room is for one person and one level, and ends with it. So is a `wave` room, for one run of a variant of wave mode, and a `tale` room, for one stop of Pebble's tale.
  * A `stage` of the weekly challenge is played like a stop, and `weekly` keeps what it was worth, see weekly.js.
+ * `stats` hears how a match went for those who `share` that, see stats.js.
  */
 export class ArcadeRoom {
-  constructor({ code, send, profiles = null, mode = 'solo', queue = false, open = false, demo = false, story = '', wave = '', tale = '', stage = null, weekly = null, records = null, queueMs = QUEUE_MS }) {
+  constructor({ code, send, profiles = null, mode = 'solo', queue = false, open = false, demo = false, story = '', wave = '', tale = '', stage = null, weekly = null, records = null, stats = null, queueMs = QUEUE_MS }) {
     Object.assign(this, {
-      code, send, profiles: demo ? null : profiles, mode: demo ? DEMO.mode : mode, queue, open, demo, queueMs, startsAt: null, pausedAt: null, done: false, phase: 'lobby', map: demo ? DEMO.map : queue ? 'random' : mapsFor(mode)[0], bots: Array(SEATS).fill(null), crew: newCrew(), world: null, result: null, joins: 0, sends: 0, version: 0, peopleOut: 0, emptyAt: Date.now(),
+      code, send, stats: demo ? null : stats, profiles: demo ? null : profiles, mode: demo ? DEMO.mode : mode, queue, open, demo, queueMs, startsAt: null, pausedAt: null, done: false, phase: 'lobby', map: demo ? DEMO.map : queue ? 'random' : mapsFor(mode)[0], bots: Array(SEATS).fill(null), crew: newCrew(), world: null, result: null, joins: 0, sends: 0, version: 0, peopleOut: 0, emptyAt: Date.now(),
     });
     this.seats = Array.from({ length: SEATS }, newSeat);
     this.level = STORY.find((l) => l.id === story) ?? null;
@@ -78,8 +80,8 @@ export class ArcadeRoom {
     return this.seats.reduce((best, s, i) => (i < this.size && ok(s, i) && (best < 0 || crowd(i) < crowd(best)) ? i : best), -1);
   }
 
-  /** `v` is what the app of this player can do: from 2 on it knows the duels with a boss. */
-  join(ws, { token, name, key, v }) {
+  /** `v` is what the app of this player can do: from 2 on it knows the duels with a boss. `share`: they have agreed that we keep play data. */
+  join(ws, { token, name, key, v, share }) {
     let seat = token ? this.seats.findIndex((s) => s.token === token) : -1;
     const back = seat >= 0;
     if ((this.done || (this.alone && this.joins)) && !back) return false;
@@ -88,11 +90,15 @@ export class ArcadeRoom {
     if (seat < 0) seat = this.findSeat((s) => !s.token);
     if (seat < 0) seat = this.findSeat((s) => !s.ws); // take the place of someone who left
     if (seat < 0) return false;
+    if (!back) this.recordLeft(seat);
     if (!back) this.seats[seat] = { ...newSeat(), bot: this.seats[seat].bot, token: randomBytes(16).toString('hex') };
     const s = this.seats[seat];
     const old = s.ws;
     this.joins += 1;
-    Object.assign(s, { ws, joined: this.joins, name: cleanName(name) || `Player ${seat + 1}`, queue: [], ack: 0, silent: 0, duels: v >= 2 });
+    Object.assign(s, { ws, joined: this.joins, name: cleanName(name) || `Player ${seat + 1}`, queue: [], ack: 0, silent: 0, duels: v >= 2, share: share === true });
+    if (!s.share) s.notes = null; // they have changed their mind
+    s.notes?.back();
+    if (!back) s.cameAt = Date.now();
     if (!back) s.from = this.world ? Math.max(0, this.world.tick) : 0;
     if (!this.level && !this.wave && !this.stop) this.recognise(s, key);
     this.bots[seat] = null;
@@ -169,6 +175,8 @@ export class ArcadeRoom {
   leave(ws) {
     const s = this.seats[ws.seat];
     if (s.ws !== ws) return;
+    if (this.world) s.notes?.leave(this.world, this.standing(ws.seat));
+    else if (this.queue && !this.done) this.recordWait(s, false);
     // Whoever is out may go on to another game and keeps what they have earned.
     if (this.stage) { if (this.world) this.endStage(); } // what they had counts
     else if (this.stop) { if (this.world?.wave.tale.won) this.endStop(); } // done is done, even without a reward
@@ -182,13 +190,57 @@ export class ArcadeRoom {
     this.tellAll();
   }
 
+  /** How the match stands for somebody who leaves it now. It is only at its end for them if it is over, or if they are out. */
+  standing(seat) {
+    const { world, level } = this;
+    const end = world.over !== null && { end: 'end' };
+    if (this.stop) { const { won, why } = world.wave.tale; return { won, why, ...end, ...(won && { end: 'end' }) }; }
+    if (this.wave) { const { wave, points } = recordOf(world); return { wave, points, ...end }; }
+    if (level) return { won: !!end && starsOf(world, 0, level)[0], ...end };
+    if (end) { const { place } = ranking(world).find((o) => o.seat === seat); return { won: place === 1, place, ...end }; }
+    return !world.players[seat].alive && !comesBack(world.map) ? { won: false, place: this.placeNow(), end: 'end' } : { won: false };
+  }
+
+  /** Which kind of match, and which one: 'tale/a3', 'weekly/12-2', 'waves/storm', 'queue/solo'. */
+  get title() {
+    const { stage, stop, level, wave } = this;
+    if (stage) return `weekly/${numberOf(stage.week)}-${stage.no}`;
+    return stop ? `tale/${stop.id}` : level ? `story/${level.id}` : wave ? `waves/${wave}` : `${this.queue ? 'queue' : 'room'}/${this.mode}`;
+  }
+
+  /** What the play data should know about the match of the player in this seat. It can be asked for once. */
+  sumUp(seat, result) {
+    const { notes } = this.seats[seat];
+    if (!notes || !this.world) return null;
+    this.seats[seat].notes = null;
+    return notes.left ? { ...result, place: undefined, ...notes.left } : notes.sum(this.world, 'end', result);
+  }
+
+  record(seat, result) {
+    const data = this.sumUp(seat, result);
+    if (data) this.stats?.add(this.seats[seat].profile?.id, 'match', this.title, data);
+  }
+
+  /** Whoever left in the middle of a match and did not come back. */
+  recordLeft(seat) {
+    const s = this.seats[seat];
+    if (!s.notes?.left) return;
+    this.stats?.add(s.profile?.id, 'match', this.title, s.notes.left);
+    s.notes = null;
+  }
+
+  recordWait(s, got) { if (s.share) this.stats?.add(s.profile?.id, 'wait', `queue/${this.mode}`, { secs: Math.round((Date.now() - s.cameAt) / 1000), got, people: this.people }); }
+
   onMessage(ws, msg) {
     const s = this.seats[ws.seat];
     if (s.ws !== ws) return;
     if (this.alone && msg.t !== 'act') {
-      if ((this.wave || this.stop) && msg.t === 'pick' && this.world) pickCard(this.world, msg.i);
+      if ((this.wave || this.stop) && msg.t === 'pick' && this.world) {
+        const card = this.world.wave.cards[msg.i];
+        if (pickCard(this.world, msg.i)) s.notes?.pick(card);
+      }
       if (this.demo && msg.t === 'start' && this.phase === 'lobby') this.startDemo();
-      if (msg.t === 'pause' && this.world && !this.demo) { this.pausedAt = msg.on === true ? Date.now() : null; s.queue = []; }
+      if (msg.t === 'pause' && this.world && !this.demo) { this.pausedAt = msg.on === true ? Date.now() : null; s.queue = []; if (msg.on === true) s.notes?.count('pauses'); }
       return;
     }
     const leads = !this.queue && ws.seat === this.host && this.phase === 'lobby';
@@ -218,6 +270,7 @@ export class ArcadeRoom {
       const now = Date.now();
       if (now - s.emoted < EMOTE_MS) return;
       s.emoted = now;
+      s.notes?.count('emotes');
       this.toAll({ t: 'arcadeEmote', seat: ws.seat, i: msg.i }, true);
     } else if (msg.t === 'slot' && leads && Number.isInteger(msg.seat) && msg.seat < this.size && this.seats[msg.seat] && !this.seats[msg.seat].ws) {
       this.bots[msg.seat] = SLOT[SLOT.indexOf(this.bots[msg.seat]) + 1] ?? null;
@@ -298,6 +351,10 @@ export class ArcadeRoom {
     Object.assign(this, { phase: 'play', lastMap: this.world.map, startsAt: null, result: null, version: 0, peopleOut: 0 });
     this.levels = this.bots.map((level, i) => (this.seats[i].ws ? 'person' : level)); // who began this game
     for (const s of this.seats) Object.assign(s, { bot: createArcadeBot(s.skill, Math.random, !this.demo), queue: [], silent: 0, ready: false, from: 0, paid: false });
+    this.seats.forEach((s, i) => {
+      if (s.ws && this.queue) this.recordWait(s, true);
+      s.notes = this.stats && s.ws && s.share && s.profile && this.world.players[i] ? createNotes(this.world, i, s.profile) : null;
+    });
     this.tellAll();
   }
 
@@ -319,6 +376,7 @@ export class ArcadeRoom {
       place, draw, teams, rivals, kos: world.players[seat].kos, most: teams ? SEATS / 2 : this.size - 1, chests: teams ? world.chests[teamOf(seat)] : 0, seconds: seconds(world), share: end > 0 ? 1 - s.from / end : 0,
     });
     for (const key of ['gold', 'xp']) reward[key] += extra[key];
+    s.notes?.paid(reward.gold);
     const before = levelOf(s.profile.xp);
     this.profiles.pay(s.profile, reward);
     if (s.ws) this.send(s.ws, { t: 'arcadePay', ...reward, level: levelOf(s.profile.xp), before, profile: showProfile(s.profile) });
@@ -330,20 +388,23 @@ export class ArcadeRoom {
     const [s] = this.seats;
     const score = scoreOf(world);
     const { profile, name } = s;
+    const data = this.sumUp(0, { won: score.won, points: score.points, why: world.wave.tale.why });
+    const record = () => { if (data) this.stats?.add(profile?.id, 'match', this.title, data); };
     this.result = { stage: stage.no, week: numberOf(stage.week), why: world.wave.tale.why, seconds: Math.round(world.wave.time * DT), lost: world.players[0].lost, ...score };
     Object.assign(this, { phase: 'lobby', world: null, done: true });
     this.tellAll();
-    if (!profile || s.paid) { this.tellPage(s, ''); return; }
+    if (!profile || s.paid) { record(); this.tellPage(s, ''); return; }
     s.paid = true;
     const save = async () => {
       const first = score.won && !(await weekly.accounts.runsOf(profile.id, stage.week)).some((r) => r.stage === stage.no && r.won);
       if (score.points > 0) await weekly.accounts.saveRun(profile.id, stage.week, stage.no, { name, ...score });
       const reward = stagePay(score, first);
+      if (data) data.gold = reward.gold;
       const before = levelOf(profile.xp);
       this.profiles.pay(profile, reward);
       if (s.ws) this.send(s.ws, { t: 'arcadePay', ...reward, level: levelOf(profile.xp), before, profile: showProfile(profile) });
     };
-    save().catch((error) => console.error('Weekly challenge:', error.message)).then(() => this.tellPage(s, profile.id));
+    save().catch((error) => console.error('Weekly challenge:', error.message)).then(() => { record(); this.tellPage(s, profile.id); });
   }
 
   tellPage(s, player) {
@@ -358,6 +419,8 @@ export class ArcadeRoom {
     if (this.level) { this.endLevel(order); return; }
     const draw = this.teams && order.every((o) => o.place === 1);
     for (const o of order) if (this.seats[o.seat].ws) this.pay(o.seat, o.place, draw);
+    const [people, bots] = ['person', 'bot'].map((who) => this.entries().filter((e) => e === who).length);
+    for (const o of order) this.record(o.seat, { won: o.place === 1 && !draw, place: o.place, people, bots });
     const best = order.filter((o) => o.place === 1);
     const team = this.teams && best.length < order.length ? teamOf(best[0].seat) : -1;
     const winner = !this.teams && best.length === 1 ? best[0].seat : -1;
@@ -380,6 +443,7 @@ export class ArcadeRoom {
     const fresh = Math.max(0, stars - old);
     if (fresh && s.profile) s.profile.story[level.id] = stars;
     this.pay(0, order.find((o) => o.seat === 0).place, false, { gold: fresh * PER_STAR.gold, xp: fresh * PER_STAR.xp });
+    this.record(0, { won: done[0], stars });
     this.result = { story: level.id, done, fresh };
     Object.assign(this, { phase: 'lobby', world: null, done: true });
     this.tellAll();
@@ -400,10 +464,12 @@ export class ArcadeRoom {
       if (found) profile.found[stop.id] = found;
       const first = fresh > 0 && fresh === stars; // and the end of a chapter pays once more
       const reward = { gold: fresh * PER_STAR.gold + Math.min(20, kos) + (first && stop.last ? 200 : 0), xp: fresh * PER_STAR.xp + Math.min(30, kos) };
+      s.notes?.paid(reward.gold);
       const before = levelOf(profile.xp);
       this.profiles.pay(profile, reward);
       if (s.ws) this.send(s.ws, { t: 'arcadePay', ...reward, level: levelOf(profile.xp), before, profile: showProfile(profile) });
     }
+    this.record(0, { won: done[0], stars, why: tale.why });
     this.result = { tale: stop.id, done, fresh, found, why: tale.why };
     Object.assign(this, { phase: 'lobby', world: null, done: true });
     this.tellAll();
@@ -423,10 +489,12 @@ export class ArcadeRoom {
       s.paid = true;
       const before = levelOf(s.profile.xp);
       const reward = wavePay(run);
+      s.notes?.paid(reward.gold);
       this.profiles.pay(s.profile, reward);
       if (s.ws) this.send(s.ws, { t: 'arcadePay', ...reward, level: levelOf(s.profile.xp), before, profile: showProfile(s.profile) });
     }
     const saved = Promise.resolve(this.saveRun(s));
+    this.record(0, { wave: run.wave, points: run.points });
     this.result = { wave, ...run };
     Object.assign(this, { phase: 'lobby', world: null, done: true });
     this.tellAll();
@@ -463,6 +531,7 @@ export class ArcadeRoom {
     }
     const next = s.queue.splice(0, Math.min(CATCH_UP, s.credit));
     if (next.length) {
+      if (s.notes) for (const { input } of next) { if (input.fire) s.notes.count('shots'); if (input.dash) s.notes.count('dashes'); }
       s.credit -= next.length;
       Object.assign(s, { ack: next.at(-1).n, silent: 0 });
       return next.map((m) => m.input);
@@ -473,6 +542,15 @@ export class ArcadeRoom {
 
   /** Returns false when the room can be thrown away. */
   tick(now) {
+    const stays = this.goOn(now);
+    if (!stays) this.close();
+    return stays;
+  }
+
+  /** The room is thrown away. */
+  close() { this.seats.forEach((_, i) => this.recordLeft(i)); }
+
+  goOn(now) {
     if (this.emptyAt !== null) return !((this.level || this.wave || this.stop) && this.done) && now - this.emptyAt < (this.invites ? INVITE_MS : EMPTY_MS);
     if (this.startsAt !== null && now >= this.startsAt) this.startQueue();
     if (!this.world) return true;
@@ -483,6 +561,7 @@ export class ArcadeRoom {
     }
     const steps = this.peopleOut > HURRY_AFTER && world.over === null ? HURRY : 1;
     for (let n = 0; n < steps; n += 1) if (this.stop) stepTale(world, this.inputOf(this.seats[0], 0)); else if (this.wave) stepWaves(world, this.inputOf(this.seats[0], 0)); else step(world, this.seats.map((s, i) => this.inputOf(s, i)));
+    for (const s of this.seats) if (s.ws) s.notes?.watch(world);
 
     // Grid changes always go out; the rest may be skipped, because newer news follows.
     if (world.version !== this.version) {
@@ -500,7 +579,7 @@ export class ArcadeRoom {
   }
 }
 
-const newSeat = () => ({ token: null, name: '', ws: null, joined: 0, profile: null, from: 0, paid: false, skill: 0, wins: 0, queue: [], credit: 0, ack: 0, silent: 0, bot: null, emoted: 0, ready: false });
+const newSeat = () => ({ token: null, name: '', ws: null, joined: 0, profile: null, from: 0, paid: false, skill: 0, wins: 0, queue: [], credit: 0, ack: 0, silent: 0, bot: null, emoted: 0, ready: false, share: false, notes: null, cameAt: 0 });
 /** A name for a bot in every seat, drawn by lot. */
 function newCrew() {
   const names = [...BOT_NAMES];

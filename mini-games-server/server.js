@@ -3,6 +3,7 @@ import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { DT, MODES } from './rules/arcade.js';
+import { levelOf } from './rules/arcade-gear.js';
 import { levelNo } from './rules/arcade-story.js';
 import { createProfiles, isKey, showProfile } from './arcade-profiles.js';
 import { ArcadeRoom, cleanName } from './arcade-room.js';
@@ -12,6 +13,8 @@ import { createAccounts } from './accounts.js';
 import { createBrowserSignIn, pageBack } from './browser-sign-in.js';
 import { GIFTS, newsFor } from './news.js';
 import { createSignIn } from './sign-in.js';
+import { createStats } from './stats.js';
+import { createStatsPage } from './stats-page.js';
 import { createSupport } from './support.js';
 import { Weekly } from './weekly.js';
 import { stopOf } from './rules/arcade-tale.js';
@@ -25,16 +28,18 @@ const MAX_CONNECTIONS_PER_IP = 12;
 const MAX_MESSAGES_PER_SECOND = 300; // a fast mouse sends about 60, plus one per key change
 const MAX_TOKEN = 6000; // letters in a question with a token of Google or Apple
 const MAX_LETTER = 7000; // letters in a message to us: 1000, and each may take six in JSON
+const MAX_EVENTS = 32_000; // letters of play data at once
 const MAX_ASKS_PER_SECOND = 10; // for the shop and the records, from one address
 /** How the phone app calls itself. A browser always tells the address of its page, so no website can pass as the app. */
 const APP_ORIGIN = 'puddlekings://app';
 const isApp = (origin) => origin === undefined || origin === APP_ORIGIN;
 const MAX_WAITING_BYTES = 64 * 1024; // a slow connection skips snapshots instead of piling them up
 
-export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = [], pingMs = 10_000, accounts = createAccounts(), profiles = createProfiles(undefined, accounts), signIn = createSignIn(), publicUrl = '', clients = {}, clock = Date.now, towers = createTowers(), records = createWaveRecords(), support = createSupport(), gifts = [], queueMs } = {}) {
+export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = [], pingMs = 10_000, accounts = createAccounts(), profiles = createProfiles(undefined, accounts), signIn = createSignIn(), publicUrl = '', clients = {}, clock = Date.now, towers = createTowers(), records = createWaveRecords(), support = createSupport(), stats = createStats(), statsPassword = '', gifts = [], queueMs } = {}) {
   const rooms = new Map();
   const browser = createBrowserSignIn({ signIn, publicUrl, clients, clock });
-  const weekly = new Weekly({ accounts, profiles, records, signIn, browser, clock });
+  const weekly = new Weekly({ accounts, profiles, records, signIn, stats, browser, clock });
+  const statsPage = createStatsPage({ stats, password: statsPassword, clock });
   const perIp = new Map();
   const asks = new Map(); // address: questions for the shop in this second
 
@@ -48,6 +53,8 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
     else if (req.url === '/arcade/account') answerPost(req, res, account);
     else if (req.url === '/arcade/support') answerPost(req, res, (wish) => support.write(wish, ipOf(req)));
     else if (req.url === '/arcade/sign-in/google' || req.url === '/arcade/sign-in/apple') signedIn(req, res, req.url.split('/').at(-1));
+    else if (req.url === '/arcade/events') answerPost(req, res, events);
+    else if (/^\/stats(\?|$)/.test(req.url)) statsPage(req, res, ipOf(req));
     else if (req.url === '/gladiator') answerPost(req, res, gladiator);
     else res.writeHead(404).end('Not found');
   });
@@ -71,7 +78,29 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
     if (!profile) return null;
     profiles.give(profile, gifts, clock());
     const no = profiles.change(profile, wish);
+    if (wish.share === true) noteShop(profile, wish, no);
     return { ...showProfile(profile), no };
+  }
+
+  /** What somebody bought, took or learned, and what they wanted but could not have. */
+  function noteShop(profile, wish, no) {
+    const what = ['buy', 'equip', 'learn', 'look', 'wear', 'level', 'forget'].find((key) => wish[key] !== undefined); // the same order as in `change`
+    if (!what || no === 'unknown' || (what === 'forget' && wish.forget !== true)) return;
+    stats.add(profile.id, 'shop', what === 'forget' ? what : `${what}/${wish[what] || 'none'}`, { no, by: wish.gems === true || what === 'level' ? 'gems' : 'gold', gold: profile.gold, gems: profile.gems, level: levelOf(profile.xp) });
+  }
+
+  /**
+   * Play data of the app, only from players who have agreed to it: POST { key, share: true, events: [{ kind, what, data, ago }] }, see stats.js.
+   * With `share: false` everything about them there is deleted. The app says it with every question and every match, so nothing is kept of an app that does not ask its players.
+   */
+  async function events({ key, share, events: list }) {
+    if (typeof share !== 'boolean') return null;
+    const profile = await profiles.get(key);
+    if (!profile) return null;
+    if (share) return { kept: stats.read(profile.id, list) };
+    for (const room of rooms.values()) for (const s of room.seats) if (s.profile?.id === profile.id) Object.assign(s, { share: false, notes: null });
+    await stats.forget(profile.id);
+    return { kept: 0 };
   }
 
   /** What is new for this player. POST { key, language }. */
@@ -166,7 +195,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
       req.setEncoding('utf8'); // a letter may be split between two parts
       for await (const part of req) {
         text += part;
-        if (text.length > ({ '/arcade/account': MAX_TOKEN, '/arcade/support': MAX_LETTER }[req.url] ?? 1024)) { answer(413, {}); return; }
+        if (text.length > ({ '/arcade/account': MAX_TOKEN, '/arcade/support': MAX_LETTER, '/arcade/events': MAX_EVENTS }[req.url] ?? 1024)) { answer(413, {}); return; }
       }
       let wish = null;
       try { wish = JSON.parse(text); } catch { /* no wish */ }
@@ -252,10 +281,11 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
   function newRoom(ws, options) {
     if (rooms.size >= MAX_ROOMS) { // whoever is here goes before a room that only waits
       const [oldest] = [...rooms.values()].filter((r) => r.emptyAt !== null).sort((a, b) => a.emptyAt - b.emptyAt);
+      oldest?.close();
       if (oldest) rooms.delete(oldest.code);
     }
     if (rooms.size >= MAX_ROOMS) { send(ws, { t: 'error', message: 'The server is full. Try again in a minute.' }); return null; }
-    const room = new ArcadeRoom({ code: newCode(), send, profiles, ...options });
+    const room = new ArcadeRoom({ code: newCode(), send, profiles, stats, ...options });
     rooms.set(room.code, room);
     return room;
   }
@@ -273,6 +303,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
   }, 5);
   const sweep = setInterval(() => {
     profiles.sweep(new Set([...rooms.values()].flatMap((r) => r.seats.flatMap((s) => s.profile?.id ?? []))));
+    stats.sweep();
   }, 5000);
 
   function newCode() {
@@ -288,6 +319,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
       port: server.address().port,
       rooms,
       profiles,
+      stats,
       close: () => new Promise((done) => {
         for (const timer of [loop, sweep, resetCounts, pings]) clearInterval(timer);
         for (const ws of wss.clients) ws.terminate();
@@ -319,6 +351,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     towers: createTowers(process.env.DATABASE_URL),
     records: createWaveRecords(process.env.DATABASE_URL),
     support: createSupport({ key: process.env.RESEND_API_KEY?.trim(), to: process.env.SUPPORT_EMAIL?.trim(), from: process.env.SUPPORT_FROM?.trim() || undefined }),
+    stats: createStats(process.env.DATABASE_URL),
+    statsPassword: process.env.STATS_PASSWORD?.trim(),
     gifts: GIFTS,
     allowedOrigins: (process.env.ALLOWED_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean),
   });

@@ -6,15 +6,15 @@ export const metadata: Metadata = {
   description: 'What Puddle Kings keeps about its players, why, for how long, and how to delete it.',
 }
 
-// It has to say what the game really does. Compare it with mini-games-server (accounts.js, arcade-profiles.js, wave-records.js, support.js) when that changes.
+// It has to say what the game really does. Compare it with mini-games-server (accounts.js, arcade-profiles.js, wave-records.js, support.js, stats.js) when that changes.
 export default function PrivacyRoute() {
   return (
     <LegalPage
       page="privacy"
       short={
         <p>
-          <strong>In short:</strong> we keep your progress and the name you choose in the game. We do not ask for your real name, and you only give us an email address if you want an answer from support. There are no ads, no tracking in
-          the app, and we never sell data. You can delete your progress and your account in the app.
+          <strong>In short:</strong> we keep your progress and the name you choose in the game. We do not ask for your real name, and you only give us an email address if you want an answer from support. If you agree, we also keep play
+          data, such as which levels are too hard, to make the game better. There are no ads, we do not follow you in other apps or on websites, and we never sell data. You can delete everything in the app.
         </p>
       }
     >
@@ -46,6 +46,34 @@ export default function PrivacyRoute() {
           </li>
         </ul>
         <p>We need this to run the game you asked for. Without it there would be no progress, no lists and no second phone.</p>
+      </Part>
+
+      <Part id="play-data" title="Play data, only if you agree">
+        <p>
+          When you start the app for the first time, it asks if we may keep play data. We use it to see what players like, what is too hard and where the game is slow or breaks, and for nothing else. If
+          you say no, we keep none of it, and you can play everything all the same. Apps older than this question send no play data. It is:
+        </p>
+        <ul>
+          <li>
+            <strong>Your matches.</strong> The mode and the level, if you won or left, how long it took, your weapon, upgrades, traits and hat, your shots, dashes, emojis and breaks as numbers, what you
+            earned and picked, how long you waited for others, and where on the map and by whom you were knocked out.
+          </li>
+          <li>
+            <strong>The shop and your gear.</strong> What you buy, take or learn, and what you wanted but could not afford.
+          </li>
+          <li>
+            <strong>How you use the app.</strong> When you open it, which screens you see and for how long, clips you watch or skip, some of the buttons you tap, and changes of settings. Not what you
+            type, and not the name you choose.
+          </li>
+          <li>
+            <strong>How it runs.</strong> Pictures per second, how fast the server answers, lost connections and errors, with the version of the game, the model and system of your phone, the size of its
+            screen, your language and your time zone.
+          </li>
+        </ul>
+        <p>
+          It is kept under your player number, without your name, email address, IP address, location or an advertising id. We do not combine it with data from others. You can change your mind at any
+          time: turn off &ldquo;Share play data&rdquo; in the settings, and we stop and delete what we have of it.
+        </p>
       </Part>
 
       <Part title="What we use for a moment only">
@@ -84,7 +112,7 @@ export default function PrivacyRoute() {
       </Part>
 
       <Part title="For how long">
-        <p>We keep your progress until you delete it, so that it is still there after a long break. We keep messages to support for as long as we need them to help you and to improve the game.</p>
+        <p>We keep your progress until you delete it, so that it is still there after a long break. We keep messages to support for as long as we need them to help you and to improve the game. Play data is deleted after 90 days. After that only sums stay, such as how many matches there were on a day, which say nothing about single players.</p>
       </Part>
 
       <Part id="delete" title="How to delete your data">
@@ -93,7 +121,7 @@ export default function PrivacyRoute() {
           <li>Under &ldquo;Account&rdquo;, tap &ldquo;Delete my data&rdquo; and confirm.</li>
         </ol>
         <p>
-          That deletes your progress, your results, your place on the lists and the link to Google or Apple, at once and on every phone. It cannot be undone. Backups of the database may hold a copy
+          That deletes your progress, your results, your place on the lists, your play data and the link to Google or Apple, at once and on every phone. It cannot be undone. Backups of the database may hold a copy
           until they are replaced. Messages you sent to support are not part of it: write to us, and we delete those too. If you no longer have the app, write to us at <Contact />. As a guest you are only known by the key on your phone, so without it we may not be able to tell which
           progress is yours.
         </p>
@@ -101,7 +129,7 @@ export default function PrivacyRoute() {
 
       <Part title="Your rights">
         <p>
-          Depending on where you live, you may ask what we have about you, get a copy of it, have it corrected or deleted, or object to how we use it. Write to us and we will answer. You may also
+          Depending on where you live, you may ask what we have about you, get a copy of it, have it corrected or deleted, object to how we use it, or take back what you agreed to. Write to us and we will answer. You may also
           complain to the data protection authority where you live.
         </p>
       </Part>
