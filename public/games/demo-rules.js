@@ -7,8 +7,10 @@ const ticks = (seconds) => Math.round(seconds / DT);
 export const BLAST = ticks(0.45);
 const WALK = 4.8; // cells a second
 export const HEARTS = 4;
-/** range: cells, reload: seconds, flight: seconds in the air [at least, more per cell], splash: how far the water goes. */
-export const PISTOL = { name: 'Splash Pistol', about: 'Lobs one water bomb. Quick to reload', range: 6, reload: 0.95, flight: [0.32, 0.05], splash: 1 };
+/** range: cells, mag: shots before it reloads all of them, gap: seconds between those, reload: seconds, flight: seconds in the air [at least, more per cell], splash: how far the water goes. */
+export const PISTOL = { name: 'Splash Pistol', about: 'Two water bombs, one right after the other', range: 6, mag: 2, gap: 0.3, reload: 1.5, flight: [0.24, 0.04], splash: 1 };
+/** A short run that no water hurts. time: ticks it takes, speed: cells a second, cool: ticks until the next. */
+export const DASH = { time: ticks(0.18), speed: 14, cool: ticks(3), safe: ticks(0.25) };
 /** Bricks lie where boxes broke. */
 export const BRICKS = { most: 6 };
 export const BUILDS = {
@@ -105,15 +107,23 @@ function roundCorner(w, p, axis, sign, dist) {
 }
 
 /**
- * Walk one tick. `also` is a second direction held at the same time, for walking diagonally.
+ * Walk one tick, or dash. `also` is a second direction held at the same time, for walking diagonally.
  * Whoever walks is led to the middle of the row or column, or to the diagonal through the
  * middle of the cells, without getting faster.
  */
-export function move(w, p, dir, also = 0) {
+export function move(w, p, dir, also = 0, dash = 0) {
+  if (p.wind) p.wind -= 1;
+  if (dash && !p.wind) Object.assign(p, { rush: DASH.time, way: (dir || p.dir) * 5 + (dir ? also : 0), wind: DASH.cool });
+  const rushes = p.rush > 0;
+  if (rushes) {
+    p.rush -= 1;
+    dir = Math.floor(p.way / 5);
+    also = p.way % 5;
+  }
   p.moving = dir > 0;
   if (!dir) return;
   p.dir = dir;
-  const dist = WALK * DT;
+  const dist = (rushes ? DASH.speed : WALK) * DT;
   const axisOf = (d) => (d % 2 ? 'y' : 'x');
   const signOf = (d) => DIRS[d][0] + DIRS[d][1];
   const go = (d, far) => slide(w, p, axisOf(d), signOf(d), far);
@@ -220,7 +230,7 @@ export function unpack(s) {
   return {
     tick: s.tick,
     over: s.over,
-    players: s.players.map((p, seat) => p && { seat, alive: !!p[0], x: p[1], y: p[2], dir: p[3], moving: !!p[4], hearts: p[7], aim: p[8], load: p[9], safe: p[10], by: p[12], kos: p[13], bricks: p[14], most: p[16] ?? HEARTS }),
+    players: s.players.map((p, seat) => p && { seat, alive: !!p[0], x: p[1], y: p[2], dir: p[3], moving: !!p[4], hearts: p[7], aim: p[8], load: p[9], safe: p[10], by: p[12], kos: p[13], bricks: p[14], most: p[16] ?? HEARTS, rounds: p[17] ?? 0, wind: p[19] ?? 0, rush: p[20] ?? 0, way: p[21] ?? 0 }),
     shots: s.shots.map(([id, owner, , fx, fy, x, y, left, time, splash, , , , turret]) => ({ id, owner, fx, fy, x, y, left, time, splash, turret: !!turret })),
     blasts: s.blasts.map(([i, sides, left]) => ({ i, sides, left })),
   };

@@ -36,7 +36,7 @@ test('the shop asks for the level first, then for the gold, and sells everything
   assert.equal(equip(p, 'wide'), false, 'not bought');
   assert.equal(equip(p, STARTER) && p.gun, STARTER);
   assert.equal(AMMO_SLOTS, 2);
-  assert.deepEqual([Object.keys(GUNS).length, Object.keys(AMMO).length], [6, 8]);
+  assert.deepEqual([Object.keys(GUNS).length, Object.keys(AMMO).length], [6, 11]);
 });
 
 test('winning pays most; short, lonely and half games pay less', () => {

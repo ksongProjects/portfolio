@@ -1,14 +1,12 @@
-// Where a shot goes, as in the app but only for the one weapon of the demo. You aim towards a rival, by facing them or with a drag,
-// and the game does the rest.
+// Whom you aim at and where a shot goes, as in the app but only for the one weapon of the demo. Every rival in range is a target,
+// you pick one of them, and the game does the rest. With nobody in range a shot goes at what you face.
 // It works on what the page knows. The server still decides what a shot does.
 import { BLAST, DIRS, DT, PISTOL, isBox, isFree, landingOf, splashOf } from './demo-rules.js';
 
 const LEAD = 0.4; // the part of their way we aim ahead: all of it only hits who never turns, none of it only who stands still
-const FAVOR = 0.85; // the rival we aimed at before counts as this much nearer
 const AHEAD = 0.7; // the cosine of 45 degrees: this far to the side still counts as in front of us
-const HOLD = 0.57; // and of 55 degrees: this far for the rival we aimed at before, so the box around them does not flicker
-const ALONG = 0.94; // the cosine of 20 degrees: a drag that points this close to a rival means that rival, however far it goes
-const PULL = 1.4; // cells; a drag that ends this close to a rival means that rival
+const WAY = 0.5; // and of 60 degrees: this far beside where you walk someone may still be meant
+const KEEP = 1.2; // cells; the one you picked may get this much further away before the pick is lost
 const STILL = { x: 0, y: 0 };
 const NEAR = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]]; // the splash goes one cell far
 
@@ -17,9 +15,6 @@ const cellAt = (w, p) => Math.round(p.y) * w.wide + Math.round(p.x);
 const timeTo = (p, to) => PISTOL.flight[0] + PISTOL.flight[1] * Math.min(PISTOL.range, far(p, to));
 /** How much somewhere lies in the direction we face: 1 straight ahead, -1 behind us. */
 const front = (p, to) => ((to.x - p.x) * DIRS[p.dir][0] + (to.y - p.y) * DIRS[p.dir][1]) / (far(p, to) || 1);
-
-/** How much two places lie in the same direction from us: 1 for the very same. */
-const along = (p, a, b) => ((a.x - p.x) * (b.x - p.x) + (a.y - p.y) * (b.y - p.y)) / (far(p, a) * far(p, b) || 1);
 
 /** Where someone is after so many seconds if they walk on like that, `v` in cells a second. Walls stop them. */
 function later(w, p, v, seconds) {
@@ -54,30 +49,38 @@ function shotAt(w, p, foe, v, own) {
   let goal = foe;
   for (let n = 0; n < 2; n += 1) goal = later(w, foe, v, timeTo(p, goal) * LEAD);
   const time = timeTo(p, goal);
-  if (foe.safe * DT > time + BLAST * DT) return null; // the water is gone before it can hurt them
-  const to = reachOf(w, p, goal, ownWay(w, p, own, time));
-  return to && { to, goal };
+  return reachOf(w, p, goal, ownWay(w, p, own, time));
 }
-/** The rivals in reach, the nearest first, but rather the one it was before. */
-function rivals(w, seat, last) {
+/** Everyone you could pick now, the nearest first: { id, x, y }. `last` is who was picked before. */
+export function targetsOf(w, seat, last = -1) {
   const p = w.players[seat];
-  const cost = (o) => far(p, o.foe) * (o.seat === last ? FAVOR : 1);
-  return w.players.map((foe, i) => ({ foe, seat: i })).filter(({ foe, seat: i }) => foe?.alive && i !== seat && far(p, foe) < PISTOL.range + PISTOL.splash + 2).sort((a, b) => cost(a) - cost(b));
+  const most = PISTOL.range + PISTOL.splash + 0.3;
+  return w.players.flatMap((foe, i) => (foe?.alive && i !== seat && far(p, foe) <= most + (i === last ? KEEP : 0) ? [{ id: i, x: foe.x, y: foe.y }] : [])).sort((a, b) => far(p, a) - far(p, b));
 }
+/** The pick stays as long as it can. Otherwise it is the nearest one. */
+export const pickOf = (list, last) => (list.find((o) => o.id === last) ?? list[0])?.id ?? -1;
 
 /**
- * What a tap shoots at: { to, foe }. Only what we face counts: a rival first, then a box or wall, or just there.
- * Null: every shot would come back to us.
- * `paces` has the speed of every seat in cells a second, `last` is the seat it was before.
+ * You walk towards `x`, `y`, and that is how you aim: the pick goes to the best one that way. It stays when it is that way too,
+ * or when nobody is, so you can walk away from whom you shoot at. With `again` it goes to the next one that way.
  */
-export function tapAt(w, seat, paces = [], last = -1) {
+export function walkPick(list, p, last, x, y, again = false) {
+  const long = Math.hypot(x, y) || 1;
+  const meant = (o) => ((o.x - p.x) * x + (o.y - p.y) * y) / ((far(p, o) || 1) * long);
+  const worth = (o) => meant(o) - far(p, o) * 0.04;
+  const there = list.filter((o) => meant(o) > WAY).sort((a, b) => worth(b) - worth(a));
+  const now = there.findIndex((o) => o.id === last);
+  if (!there.length || (now >= 0 && !again)) return last;
+  return there[(now + 1) % there.length].id;
+}
+
+/** Where to shoot to hit the pick, or null when that would come back to us. `paces` has the speed of every seat in cells a second. */
+export const shotOn = (w, seat, id, paces = []) => (w.players[id]?.alive ? shotAt(w, w.players[seat], w.players[id], paces[id] ?? STILL, paces[seat] ?? STILL) : null);
+
+/** With nobody to pick: a box or wall we face, or just ahead, or to another side when we face the edge. Null: every shot would come back to us. */
+export function shotAhead(w, seat, paces = []) {
   const p = w.players[seat];
   const own = paces[seat] ?? STILL;
-  for (const { foe, seat: i } of rivals(w, seat, last)) {
-    if (front(p, foe) < (i === last ? HOLD : AHEAD)) continue;
-    const shot = shotAt(w, p, foe, paces[i] ?? STILL, own);
-    if (shot) return { to: shot.to, foe: i };
-  }
   const things = [];
   for (let i = 0; i < w.grid.length; i += 1) {
     const spot = { x: i % w.wide, y: Math.floor(i / w.wide) };
@@ -86,25 +89,18 @@ export function tapAt(w, seat, paces = [], last = -1) {
   }
   for (const { spot } of things.sort((a, b) => a.cost - b.cost)) {
     const to = reachOf(w, p, spot, ownWay(w, p, own, timeTo(p, spot)));
-    if (to) return { to, foe: -1 };
+    if (to) return to;
   }
-  let close = null;
-  for (let n = PISTOL.splash + 1; n <= PISTOL.range; n += 0.5) {
-    const to = { x: p.x + DIRS[p.dir][0] * n, y: p.y + DIRS[p.dir][1] * n };
-    const wet = wetBy(w, p, to);
-    const way = ownWay(w, p, own, timeTo(p, to));
-    if (!way.some((i) => wet.has(i))) return { to, foe: -1 };
-    if (!wet.has(way[0]) && !wet.has(way[1])) close ??= { to, foe: -1 };
+  for (const dir of [p.dir, 1, 2, 3, 4]) {
+    let close = null;
+    for (let n = PISTOL.splash + 1; n <= PISTOL.range; n += 0.5) {
+      const to = { x: p.x + DIRS[dir][0] * n, y: p.y + DIRS[dir][1] * n };
+      const wet = wetBy(w, p, to);
+      const way = ownWay(w, p, own, timeTo(p, to));
+      if (!way.some((i) => wet.has(i))) return to;
+      if (!wet.has(way[0]) && !wet.has(way[1])) close ??= to;
+    }
+    if (close) return close;
   }
-  return close;
-}
-
-/** Where a drag shoots at that points at `to`: at the rival in that direction or close to it, or else just there. */
-export function dragAt(w, seat, to, paces = []) {
-  const p = w.players[seat];
-  for (const { foe, seat: i } of rivals(w, seat, -1).sort((a, b) => far(a.foe, to) - far(b.foe, to))) {
-    const shot = shotAt(w, p, foe, paces[i] ?? STILL, paces[seat] ?? STILL);
-    if (shot && (along(p, to, foe) > ALONG || Math.min(far(to, foe), far(to, shot.goal)) < PULL)) return { to: shot.to, foe: i };
-  }
-  return { to, foe: -1 };
+  return null;
 }

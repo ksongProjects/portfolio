@@ -149,11 +149,28 @@ a.store:hover { filter: brightness(1.2); }
 #aimPad { position: fixed; right: 18px; bottom: 26px; display: grid; place-items: center; width: 128px; height: 128px; border: 2px solid #ffffff66; border-radius: 50%; background: #08111f66; touch-action: none; user-select: none; -webkit-user-select: none; }
 #aimPad i { display: grid; place-items: center; width: 74px; height: 74px; background: linear-gradient(#7fe8ff, #33c3f2); border-radius: 50%; box-shadow: inset 0 2px 0 #ffffff80, 0 5px 0 #11759c, 0 9px 12px #00000066; pointer-events: none; }
 #aimPad canvas { position: static; width: 58px; height: 58px; }
+#aimPad.down i { transform: scale(.92); }
 #aimPad.busy i { filter: saturate(.35) brightness(.8); }
-#aimPad.cancel { border-color: #ff5a6ecc; }
-#aimPad.cancel canvas { display: none; }
-#aimPad.cancel i::after { content: '✕'; color: #06222b; font: 700 1.7rem/1 system-ui, sans-serif; }
 body.lefty #aimPad { right: auto; left: 18px; }
+/* One drop for each shot before it reloads. */
+.rounds { display: flex; gap: 5px; pointer-events: none; }
+.rounds i { width: 11px; height: 11px; border: 1px solid #ffffff90; border-radius: 50%; background: #0a1427; }
+.rounds i.full { background: #6ae0ff; }
+#aimPad .rounds { position: absolute; bottom: 7px; }
+#aimPad .rounds i { display: block; width: 11px; height: 11px; background: #0a1427; box-shadow: none; }
+#aimPad .rounds i.full { background: #6ae0ff; }
+/* It fills up again after each dash. */
+.dash { position: relative; overflow: hidden; }
+.dash i { position: absolute; inset: 0; background: #3d568a; transform: scaleY(var(--ready, 1)); transform-origin: bottom; pointer-events: none; }
+.dash.ready i { background: #8f6519; }
+.dash canvas, .dash span, .dash kbd { position: relative; }
+.dash:not(.ready) canvas { opacity: .5; }
+#game #dash { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 2px 8px 4px; font-size: .95rem; }
+#dash canvas { width: 34px; height: 34px; }
+#dashPad { position: fixed; right: 50px; bottom: 164px; display: grid; place-items: center; width: 64px; height: 64px; border: 3px solid #ffffff44; border-radius: 50%; background: #1a2a4c; touch-action: none; user-select: none; -webkit-user-select: none; }
+#dashPad.ready { border-color: #ffd23f; }
+#dashPad canvas { position: relative; width: 42px; height: 42px; pointer-events: none; }
+body.lefty #dashPad { right: auto; left: 50px; }
 #stick { position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; border: 2px solid #ffffff66; border-radius: 50%; background: #08111f55; }
 #stick i { position: absolute; top: 34px; left: 34px; width: 48px; height: 48px; border-radius: 50%; background: #ffffff99; }
 
@@ -186,7 +203,7 @@ body.tight #fighters div { position: absolute; right: 3px; bottom: 0; left: 3px;
 body.tight #fighters li { position: relative; padding-bottom: 6px; }
 body.tight #builds { gap: 7px; }
 @media (pointer: coarse) {
-  #game kbd, body.tight #weapon { display: none; }
+  #game kbd, body.tight #weapon, #game #dash { display: none; }
   body.tight #hearts { bottom: 116px; left: 14px; }
   body.tight #builds { bottom: 26px; left: auto; right: 158px; flex-direction: column; gap: 10px; }
   body.tight.lefty #builds { right: auto; left: 158px; }
@@ -219,12 +236,14 @@ body.flat #game #tools button { flex: 1 1 0; min-width: 0; min-height: 36px; fon
 body.flat #game #tools #quit { flex: 1.5 1 0; font-size: .85rem; }
 body.flat #hearts { font-size: 1.25rem; }
 body.flat #bricks canvas { width: 22px; height: 22px; }
-body.flat #builds { grid-template-columns: 1fr 1fr; gap: 5px 6px; }
-body.flat #builds button:last-child { grid-column: 1 / -1; }
+body.flat #builds { gap: 5px 4px; }
+body.flat #dash { display: none !important; }
 body.flat #game #builds button { padding: 3px 0 4px; min-height: 42px; }
 body.flat #builds button span { display: none; }
-body.flat #aimPad { right: calc((var(--side) - 122px) / 2); bottom: 12px; width: 122px; height: 122px; }
-body.flat.lefty #aimPad { right: auto; left: calc((var(--side) - 122px) / 2); }
+body.flat #aimPad { right: calc((var(--side) - 108px) / 2); bottom: 8px; width: 108px; height: 108px; }
+body.flat #dashPad { right: calc((var(--side) - 58px) / 2); bottom: 122px; width: 58px; height: 58px; }
+body.flat.lefty #dashPad { right: auto; left: calc((var(--side) - 58px) / 2); }
+body.flat.lefty #aimPad { right: auto; left: calc((var(--side) - 108px) / 2); }
 body.flat #tip { font-size: .9rem; }
 /* The game is played in landscape: a phone held upright only gets asked to turn. */
 #turn { display: none; }

@@ -1,0 +1,39 @@
+// Wave mode: one player against more and more of the Dust Gang. After every wave you pick one of three rewards,
+// so you build your own hero as you go. Everyone starts with the same pistol, which keeps the list of records fair.
+// Here is what the app shows of it; how a run goes is in arcade-wave-run.js, on the server only.
+import { AMMO, GUNS, PERKS } from './arcade-gear.js';
+
+/** Goes up when a change makes old records unfair. Each season has a list of its own. */
+export const SEASON = 1;
+
+/**
+ * The ways to play it. map: where, most: seconds of fighting before it ends, or 0 for no end, bosses: a boss comes in every wave with this number,
+ * crowd: how much bigger the waves are, fast: they come in faster.
+ */
+export const VARIANTS = {
+  storm: { name: 'Endless Storm', about: 'Wave after wave. How far do you get?', map: 'town', most: 0, bosses: 5, crowd: 1, fast: 1 },
+  rush: { name: 'Three-Minute Rush', about: 'Big quick waves against the clock', map: 'candy', most: 180, bosses: 0, crowd: 1.3, fast: 2 },
+  boss: { name: 'Boss Parade', about: 'A boss in every wave, two rewards at first', map: 'ice', most: 0, bosses: 1, crowd: 0.45, fast: 1 },
+};
+
+/**
+ * Who comes. rest: seconds between two of its shots, cost: how much of a wave it takes up, from: the first wave with it, skill: how good, pace: how fast it walks, points: what a knockout is worth.
+ * A `popper` has no weapon: it runs at you and bursts. A `boss` also lets it rain.
+ */
+export const KINDS = {
+  drip: { name: 'Drip', gun: 'pistol', ammo: [], hearts: 1, cost: 1, from: 1, skill: 0.05, rest: 2.6, pace: 0.7, points: 10 },
+  popper: { name: 'Popper', gun: 'pistol', ammo: [], hearts: 1, cost: 1, from: 2, skill: 0, pace: 0.92, points: 15 },
+  frosty: { name: 'Frosty', gun: 'pistol', ammo: ['ice'], hearts: 2, cost: 2, from: 4, skill: 0.25, rest: 2.6, pace: 0.75, points: 25 },
+  lobber: { name: 'Lobber', gun: 'mortar', ammo: [], hearts: 1, cost: 2, from: 5, skill: 0.2, rest: 3.6, pace: 0.6, points: 25 },
+  tank: { name: 'Tank', gun: 'bazooka', ammo: [], hearts: 4, cost: 4, from: 7, skill: 0.3, rest: 3.4, pace: 0.55, points: 50 },
+  boss: { name: 'Baron Parch', gun: 'blaster', ammo: [], hearts: 4, cost: 0, from: 1, skill: 0.25, pace: 0.7, points: 150 },
+};
+export const kindOf = (p) => Object.keys(KINDS)[p.kind - 1];
+
+/** Rewards that are neither a weapon nor ammo. */
+export const TREATS = {
+  life: { name: 'Bigger Heart', about: 'One heart more, for the rest of this run' },
+  bath: { name: 'Hot Bath', about: 'All your hearts are full again' },
+};
+/** What a card shows: { name, about }. */
+export const cardOf = (id) => GUNS[id] ?? AMMO[id] ?? PERKS[id] ?? TREATS[id];

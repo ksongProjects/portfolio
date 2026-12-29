@@ -17,38 +17,33 @@ export const fly = (t, at, time, shot) => (t >= at && t < at + time ? [{ id: 1, 
 export const wet = (t, at, x, y) => (t >= at && t < at + SPLASH ? [{ x, y, left: (at + SPLASH - t) * 60 }] : []);
 const pop = (t, at, text, x, y, color) => (t >= at && t < at + 0.9 ? [{ text, x, y, color, age: t - at, life: 0.9 }] : []);
 export const walk = (t, from, to, a, b) => ({ at: a + (b - a) * part(t, from, to), moving: t > from && t < to });
-const pointAt = (x) => ({ range: 6, ready: true, place: { x, y: 3, splash: 1, left: 0 } });
 
 /** Per scene: its length and the moment that says the most, in seconds, and what it shows at a moment `t`. */
 export const SCENES = {
-  aim: {
-    long: 3.4, still: 1.2,
-    at(t) {
-      const aims = t > 0.3 && t < 1.6;
-      const x = Math.round(2.6 + 2.4 * part(t, 0.3, 1.2));
-      return {
-        grid: PILLARS, players: [hero(1, 3, 2, { aim: aims || t < 2 ? 0 : null }), hero(5, 3, 4, { hearts: t < 2.15 ? 4 : 3 })],
-        aim: aims ? pointAt(x) : null, shots: fly(t, 1.6, 0.55, { fx: 1, fy: 3, x: 5, y: 3 }), splashes: wet(t, 2.15, 5, 3), kicks: [1 - part(t, 1.6, 1.76)].map((k) => (t < 1.6 ? 0 : k)),
-        effects: pop(t, 2.15, '-1', 5.5, 2.3, '#ff8b98'), hand: { press: aims, pull: aims ? 0.35 + 0.65 * part(t, 0.3, 1.2) : 0 },
-      };
-    },
-  },
   tap: {
-    long: 3, still: 1.3,
-    at(t) {
-      const step = walk(t, 0.2, 0.9, 0.6, 1.4); // walks towards the rival, which is all the aiming a tap needs
-      const press = t > 0.8 && t < 1.05;
+    long: 3.2, still: 1.3,
+    at(t) { // two in range; one tap for the yellow one
+      const press = t > 0.7 && t < 0.95;
       return {
-        grid: PILLARS, lock: t < 1.05 || t > 2, players: [hero(step.at, 3, 2, { moving: step.moving, aim: t > 0.8 && t < 1.3 ? 0 : null }), hero(5, 3, 4, { hearts: t < 1.6 ? 4 : 3 })], shots: fly(t, 1.05, 0.55, { fx: 1.4, fy: 3, x: 5, y: 3 }), splashes: wet(t, 1.6, 5, 3),
-        effects: pop(t, 1.6, '-1', 5.5, 2.3, '#ff8b98'), hand: { press, key: true },
+        grid: PILLARS, boxes: [[1, true], [2, false]], players: [hero(1, 3, 2, { aim: t > 0.7 && t < 1.3 ? 0 : null }), hero(5, 3, 4, { hearts: t < 1.4 ? 4 : 3 }), hero(4, 4, 4)], shots: fly(t, 0.95, 0.45, { fx: 1, fy: 3, x: 5, y: 3 }), splashes: wet(t, 1.4, 5, 3),
+        effects: pop(t, 1.4, '-1', 5.5, 2.3, '#ff8b98'), hand: { press },
       };
     },
   },
-  rings: {
-    long: 3, still: 0.8,
-    at(t) {
-      const step = walk(t, 0.7, 1.2, 0, 1); // to a corner that stays dry
-      return { grid: PILLARS, players: [hero(2 - step.at, 3 - step.at, step.moving ? 4 : 2, { moving: step.moving }), hero(5, 3, 4, { aim: t < 1 ? Math.PI : null })], shots: fly(t, 0.2, 1.3, { owner: 1, fx: 5, fy: 3, x: 2, y: 3 }), splashes: wet(t, 1.5, 2, 3) };
+  pick: {
+    long: 3.4, still: 1.4,
+    at(t) { // two in range; walking left picks the one on the left
+      const walks = t > 0.8 && t < 1.6;
+      const x = 3.6 - 0.6 * Math.max(0, Math.min(1, (t - 0.8) / 0.8));
+      const left = t > 0.95 && t < 3.2;
+      return { grid: PILLARS, boxes: left ? [[2, false], [1, true]] : [[1, false], [2, true]], players: [hero(x, 3, t > 0.8 ? 4 : 2, { moving: walks, aim: t > 2 && t < 2.5 ? Math.PI : null }), hero(1, 3, 2, { hearts: t < 2.45 ? 4 : 3 }), hero(5, 3, 4)], shots: fly(t, 2, 0.45, { fx: 3, fy: 3, x: 1, y: 3 }), splashes: wet(t, 2.45, 1, 3), hand: { press: t > 1.85 && t < 2.05, pull: walks ? -1 : 0 } };
+    },
+  },
+  dash: {
+    long: 3, still: 1.05,
+    at(t) { // away from a ring at the last moment
+      const step = walk(t, 0.95, 1.13, 2, 4.4);
+      return { grid: PILLARS, players: [hero(step.at, 3, 2, { moving: step.moving, rush: step.moving ? 3 : 0, way: 10 }), hero(5, 4, 4, { aim: t < 0.8 ? -2.8 : null })], shots: fly(t, 0.2, 0.95, { owner: 1, fx: 5, fy: 4, x: 2, y: 3 }), splashes: wet(t, 1.15, 2, 3) };
     },
   },
   boxes: {
@@ -92,31 +87,28 @@ export const SCENES = {
   },
 };
 
-/** The mouse or the long key of a computer, or the round button of a phone, below what it does. */
-function hand(c, { press = false, pull = 0, key = false }, touch) {
+/** The keys of a computer, or the round button of a phone, below what it does. */
+function hand(c, { press = false, pull = 0 }, touch) {
   const ring = (r, fill, line, wide) => { c.beginPath(); c.arc(0, 0, r, 0, 2 * Math.PI); c.fillStyle = fill; c.fill(); c.strokeStyle = line; c.lineWidth = wide; c.stroke(); };
   c.save();
   c.translate(2.3, 4.02);
   if (touch) {
     ring(0.5, '#0a142799', '#6ae0ff', 0.05);
-    c.translate(pull * 0.4, 0);
+    c.translate(pull * 0.25, 0);
     ring(0.25, press ? '#7fe8ff' : '#e4eefc', '#22304d', 0.05);
-  } else if (key) {
+  } else if (pull) { // the arrow key that walks there
+    c.beginPath(); c.roundRect(-0.28, -0.24, 0.56, 0.54, 0.12); c.fillStyle = '#33c3f2'; c.fill(); c.strokeStyle = '#22304d'; c.lineWidth = 0.06; c.stroke();
+    c.beginPath(); c.moveTo(0.14, 0.03); c.lineTo(-0.14, 0.03); c.moveTo(-0.03, -0.08); c.lineTo(-0.14, 0.03); c.lineTo(-0.03, 0.14); c.stroke();
+  } else {
     c.translate(0, press ? 0.06 : 0);
     c.beginPath(); c.roundRect(-0.95, -0.2, 1.9, 0.5, 0.12); c.fillStyle = press ? '#33c3f2' : '#f4f8ff'; c.fill(); c.strokeStyle = '#22304d'; c.lineWidth = 0.06; c.stroke();
-  } else {
-    c.beginPath(); c.roundRect(-0.33, -0.45, 0.66, 0.92, 0.32); c.fillStyle = '#f4f8ff'; c.fill();
-    if (press) { c.beginPath(); c.roundRect(-0.33, -0.45, 0.33, 0.42, [0.32, 0, 0, 0]); c.fillStyle = '#33c3f2'; c.fill(); }
-    c.strokeStyle = '#22304d'; c.lineWidth = 0.06;
-    c.beginPath(); c.roundRect(-0.33, -0.45, 0.66, 0.92, 0.32); c.stroke();
-    c.beginPath(); c.moveTo(-0.33, -0.03); c.lineTo(0.33, -0.03); c.moveTo(0, -0.45); c.lineTo(0, -0.03); c.stroke();
   }
   c.restore();
 }
 
 /** Paints a scene at a moment, `width` pixels wide. `drawBoard` paints it, `splashOf` knows what gets wet. */
 export function paintScene(c, scene, time, width, { drawBoard, lockOn, splashOf, touch, more = {} }) {
-  const { grid, walls = [], roofs = [], players, shots = [], splashes = [], top = 0.95, hand: held, lock, ...rest } = scene.at(time % scene.long);
+  const { grid, walls = [], roofs = [], players, shots = [], splashes = [], top = 0.95, hand: held, boxes = [], ...rest } = scene.at(time % scene.long);
   const world = { wide: SIZE, tall: SIZE, grid, walls: new Map(walls), roofs: new Map(roofs) };
   const blasts = splashes.flatMap(({ x, y, left }) => splashOf(world, { x, y, splash: 1 }).map((cell) => ({ i: cell.y * SIZE + cell.x, sides: cell.sides, left })));
   const px = width / VIEW.w;
@@ -124,7 +116,7 @@ export function paintScene(c, scene, time, width, { drawBoard, lockOn, splashOf,
   c.scale(px, px);
   c.translate(-0.5, -top);
   drawBoard(c, { effects: [], kicks: [], gone: [], rings: 0, warn: false, aim: null, plan: null, point: false, calm: false, loaded: 1, names: [], ...more, ...world, ...rest, t: time, seat: 0, players, shots, blasts }, px);
-  if (lock !== undefined) lockOn(c, players[1], lock, time);
+  for (const [who, picked] of boxes) lockOn(c, players[who], picked, time);
   if (held) hand(c, held, touch);
   c.restore();
 }

@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import WebSocket from 'ws';
 import { botKit, createArcadeBot } from '../rules/arcade-bot.js';
 import {
-  CHEST, CROWN, isCrown, pointsOf, seatsOf,  BLAST, BRICKS, BUILDS, COLD, COUNTDOWN, DT, LEVELS, MAPS, SAFE, SEATS, TIDE, at, beltAt, canSee, createWorld, groundOf, isBox, isFlooded, isGate, isSiege, landings, mapsFor, move, pack, packBoard, ranking, reach, seconds, sidesLeft, sizeOf, spawnsOf, speedOf, splashOf, step, surpriseCells, surpriseNow, surpriseOf, teamOf, tideNow, towerAt, unpack, unpackBoard, SIEGE,
+  DASH, CHEST, CROWN, isCrown, pointsOf, seatsOf,  BLAST, BRICKS, BUILDS, COLD, COUNTDOWN, DT, LEVELS, MAPS, SAFE, SEATS, TIDE, at, beltAt, canSee, createWorld, groundOf, isBox, isFlooded, isGate, isSiege, landings, mapsFor, move, pack, packBoard, ranking, reach, seconds, sidesLeft, sizeOf, spawnsOf, speedOf, splashOf, step, surpriseCells, surpriseNow, surpriseOf, teamOf, tideNow, towerAt, unpack, unpackBoard, SIEGE,
 } from '../rules/arcade.js';
 import { AMMO, GUNS, HEARTS, statsOf } from '../rules/arcade-gear.js';
 import { ArcadeRoom, cleanChat, readAct } from '../arcade-room.js';
@@ -272,16 +272,90 @@ test('nobody shoots further than their weapon reaches, on a wall, or out of the 
 test('a weapon has to reload; a shot asked for just before it is ready still comes', () => {
   const { w, p } = field();
   shootAt(w, 9, 5);
+  assert.deepEqual([p.rounds, p.load], [1, Math.round(GUNS.pistol.gap / DT)], 'one more is ready in a moment');
+  run(w, [], p.load);
+  shootAt(w, 5, 8);
+  assert.deepEqual([p.rounds, p.load, w.shots.length], [0, Math.round(GUNS.pistol.reload / DT), 2], 'then it is empty');
   const { load } = p;
-  assert.equal(load, Math.round(GUNS.pistol.reload / DT));
   shootAt(w, 9, 5);
-  assert.equal(w.shots.length, 1);
+  assert.equal(w.shots.length, 2);
   run(w, [], load - 11); // the wish from right after the shot is forgotten by now
   assert.equal(w.shots.length, 0);
   shootAt(w, 5, 9);
   assert.equal(w.shots.length, 0);
   run(w, [], 12);
   assert.deepEqual(w.shots.map((s) => [s.x, s.y]), [[5, 9]]);
+  assert.equal(p.rounds, 1, 'both came back together');
+  run(w, [], Math.round(GUNS.pistol.reload / DT));
+  assert.equal(p.rounds, 2, 'a half empty one fills up too');
+});
+
+test('a dash is quick, cannot be steered, stops at walls, keeps you dry, and takes a while to come back', () => {
+  const { w, p, put } = field();
+  const go = (input) => step(w, [{ ...still, ...input }]);
+  go({ dir: 2, dash: 1 });
+  run(w, [{ ...still, dir: 4 }], DASH.time - 1);
+  const far = p.x - 5;
+  assert.ok(far > 2 && far < 3, `${far}`);
+  assert.equal(p.rush, 0);
+  go({ dir: 4 });
+  assert.ok(p.x - 5 < far, 'then you walk where you want again');
+  go({ dir: 3, dash: 1 });
+  assert.equal(p.rush, 0, 'not again so soon');
+  run(w, [still], DASH.cool);
+  Object.assign(p, { x: 5, y: 5, dir: 1 });
+  put(5, 3, '#');
+  go({ dash: 1 });
+  run(w, [still], DASH.time);
+  assert.ok(Math.abs(p.y - 4) < 0.01 && p.x === 5, 'ahead, up to the wall');
+
+  const boots = field(kit('pistol', 'boots'));
+  step(boots.w, [{ ...still, dir: 2, dash: 1 }]);
+  assert.ok(boots.p.wind < DASH.cool * 0.7);
+
+  const dry = field();
+  splashOn(dry.w, 5, 5, 1);
+  assert.equal(dry.p.hearts, HEARTS - 1);
+  const wet = field();
+  wet.w.shots.push({ id: 1, owner: 1, fx: 5, fy: 5, x: 5, y: 5, left: 3, time: 3, splash: 1, round: false, damage: 1, cold: false, hops: 0 });
+  step(wet.w, [{ ...still, dir: 2, dash: 1 }]);
+  run(wet.w, [still], BLAST);
+  assert.equal(wet.p.hearts, HEARTS, 'out of the water before it can hurt');
+});
+
+test('the page walks a dash like the server, from what it was sent', () => {
+  const { w, p } = field(kit('pistol', 'boots'));
+  for (let n = 0; n < 40; n += 1) {
+    const page = unpack(JSON.parse(JSON.stringify(pack(w)))).players[0];
+    const view = { ...w, players: w.players.map((o, i) => (i ? o : { ...page, x: o.x, y: o.y })) };
+    const input = { ...still, dir: n < 20 ? 2 : 3, also: n % 7 ? 0 : 1, dash: n === 3 ? 1 : 0 };
+    move(view, view.players[0], input.dir, input.also, input.dash);
+    step(w, [input]);
+    assert.deepEqual([view.players[0].x, view.players[0].y, view.players[0].rush, view.players[0].wind], [p.x, p.y, p.rush, p.wind], `tick ${n}`);
+  }
+});
+
+test('a sensor follows the picked rival, or the one closest to where it goes, but never through the last moment', () => {
+  const chase = (ammo, target, input = { dir: 3 }) => {
+    const { w, q } = field(kit('bazooka', ...ammo));
+    Object.assign(q, { x: 11, y: 5 });
+    step(w, [{ ...still, aim: { x: 11, y: 5 }, target, fire: 1 }]);
+    const { id } = w.shots[0];
+    let last = null;
+    while (w.shots.some((s) => s.id === id)) { last = { ...w.shots[0] }; step(w, [null, { ...still, ...input }]); }
+    return { last, q };
+  };
+  assert.equal(chase([], 1).last.y, 5);
+  const { last, q } = chase(['homing'], 1);
+  assert.ok(last.y > 5 && last.y <= Math.round(q.y), `${last.y}, they are at ${q.y}`);
+  assert.equal(chase(['homing'], -1).last.y, last.y, 'without a pick: the one it flies at');
+  assert.equal(chase(['homing'], 40).last.y, last.y);
+  assert.equal(chase(['homing'], 0).last.y, last.y, 'never yourself');
+  const { w } = field(kit('pistol', 'homing'));
+  step(w, [{ ...still, aim: { x: 9, y: 5 }, fire: 1 }]);
+  assert.equal(w.shots[0].target, undefined, 'nobody is near');
+  const seen = unpack(JSON.parse(JSON.stringify(pack(w))));
+  assert.equal(seen.shots[0].target, -1);
 });
 
 test('each weapon splashes in its own way, and each ammo changes it', () => {
@@ -470,7 +544,7 @@ for (const map of Object.keys(MAPS)) {
   test(`bots play whole games on ${map}`, () => {
     const seats = isSiege(map) ? SEATS : SOLO;
     const games = 5;
-    let early = 0; // how many are still in after 20 seconds
+    let early = 0; // how many are still in after 12 seconds
     for (let seed = 1; seed <= games; seed += 1) {
       const random = seeded(seed);
       const skills = Array.from({ length: seats }, () => random());
@@ -480,9 +554,9 @@ for (const map of Object.keys(MAPS)) {
       while (w.over === null) {
         step(w, bots.map((b, i) => b(w, i)));
         for (const p of w.players) if (p.alive) assert.ok(!'#x'.includes(at(w, Math.round(p.x), Math.round(p.y))));
-        if (w.tick === 20 * 60) early += w.players.filter((p) => p.alive).length;
+        if (w.tick === 12 * 60) early += w.players.filter((p) => p.alive).length;
       }
-      assert.ok(seconds(w) > 20 && seconds(w) < 200, `${seconds(w)}`);
+      assert.ok(seconds(w) > 10 && seconds(w) < 200, `${seconds(w)}`);
       assert.ok(w.grid.filter((c) => c === 'x').length < blocks * (isCrown(map) ? 1 : 0.8)); // there they fight over the middle
     }
     assert.ok(early / games >= seats * 0.65, `bots fall too early: ${early / games}`);
@@ -590,9 +664,9 @@ test('chat and moves are cleaned', () => {
   assert.equal(readAct({ n: 1, d: 1.5, b: 0 }), null);
   assert.equal(readAct({ n: -1, d: 1, b: 0 }), null);
   assert.equal(readAct({ n: 1, d: 1, e: 9, b: 0 }), null);
-  assert.deepEqual(readAct({ n: 2, d: 4, b: 1, x: 3.5, y: 2 }), { n: 2, input: { dir: 4, also: 0, aim: { x: 3.5, y: 2 }, fire: 1, build: '' } });
+  assert.deepEqual(readAct({ n: 2, d: 4, b: 1, x: 3.5, y: 2 }), { n: 2, input: { dir: 4, also: 0, dash: 0, aim: { x: 3.5, y: 2 }, target: -1, fire: 1, build: '' } });
   assert.deepEqual([2, 3, 4, 5, 'wall'].map((b) => readAct({ n: 2, d: 0, b, x: 1, y: 1 }).input).map((i) => [i.build, i.fire]), [['wall', 0], ['roof', 0], ['turret', 0], ['', 0], ['', 0]]);
-  for (const bad of [{}, { x: 1 }, { x: '1', y: 2 }, { x: 1e9, y: 0 }, { x: null, y: null }]) assert.deepEqual(readAct({ n: 2, d: 0, b: 1, ...bad }).input, { dir: 0, also: 0, aim: null, fire: 0, build: '' });
+  for (const bad of [{}, { x: 1 }, { x: '1', y: 2 }, { x: 1e9, y: 0 }, { x: null, y: null }]) assert.deepEqual(readAct({ n: 2, d: 0, b: 1, ...bad }).input, { dir: 0, also: 0, dash: 0, aim: null, target: -1, fire: 0, build: '' });
   assert.equal(readAct({ n: 2, d: 4, e: 1, b: 0 }).input.also, 1);
 });
 

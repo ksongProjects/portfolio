@@ -48,7 +48,7 @@ export const STORY = [
   },
   {
     id: 'dry-3', chapter: 'dry', name: 'Hide and squeak', map: 'corn', goal: 'Stay in for 45 seconds', until: 45, gang: true,
-    foes: { twig: { level: 'easy' }, crumb: { level: 'easy' }, baron: { level: 'easy', name: 'Dusty', hat: '' } },
+    foes: { twig: { level: 'easy', hearts: 2 }, crumb: { level: 'easy', hearts: 2 }, baron: { level: 'easy', name: 'Dusty', hat: '', hearts: 2 } },
     stars: [{ kind: 'safe', n: 2 }, { kind: 'kos', n: 1 }],
     scene: [
       ['granny', 'A Puddle King knows when to splash, and when to be very, very quiet.'],
@@ -91,7 +91,7 @@ export const STORY = [
   {
     id: 'dry-7', chapter: 'dry', name: 'Knock on the gate', map: 'castle', goal: 'Destroy their water tower',
     friends: { pebble: { level: 'easy' }, granny: { level: 'normal', gun: 'bazooka' } },
-    foes: { crumb: { level: 'normal', gun: 'blaster' }, twig: { level: 'normal' }, baron: { level: 'normal', name: 'Dusty', hat: '' } },
+    foes: { crumb: { level: 'normal', gun: 'blaster' }, twig: { level: 'easy' }, baron: { level: 'easy', name: 'Dusty', hat: '' } },
     stars: [{ kind: 'fast', n: 150 }, { kind: 'safe', n: 6 }],
     scene: [
       ['baron', 'Water is messy. Water is loud. In my kingdom everything will be neat, dry and beige.'],

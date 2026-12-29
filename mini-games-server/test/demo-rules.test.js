@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { dragAt, tapAt } from '../../public/games/demo-aim.js';
+import { pickOf, shotAhead, shotOn, targetsOf, walkPick } from '../../public/games/demo-aim.js';
 import * as demo from '../../public/games/demo-rules.js';
 import { botKit, createArcadeBot } from '../rules/arcade-bot.js';
 import { GUNS, HEARTS, STARTER, statsOf } from '../rules/arcade-gear.js';
@@ -14,7 +14,7 @@ const kit = () => ({ gun: STARTER, ammo: [] });
 const onPage = (w) => ({ ...demo.unpack(JSON.parse(JSON.stringify(full.pack(w)))), ...demo.unpackBoard(JSON.parse(JSON.stringify(full.packBoard(w)))) });
 
 test('the numbers are those of the server', () => {
-  for (const key of ['DT', 'BLAST', 'TIDE', 'DIRS', 'BUILDS']) assert.deepEqual(demo[key], full[key], key);
+  for (const key of ['DT', 'BLAST', 'TIDE', 'DIRS', 'BUILDS', 'DASH']) assert.deepEqual(demo[key], full[key], key);
   assert.equal(demo.HEARTS, HEARTS);
   assert.equal(demo.BRICKS.most, full.BRICKS.most);
   assert.deepEqual(demo.COLORS, full.COLORS.slice(0, full.seatsOf('solo')));
@@ -28,12 +28,12 @@ test('in whole games the page walks, aims and builds like the server', () => {
   for (let game = 0; game < 4; game += 1) {
     const random = seeded(game + 1);
     const w = full.createWorld({ map: 'town', kits: [kit(), kit(), kit(), kit()], random });
-    const bots = w.players.map(() => createArcadeBot(0.5, random));
+    const bots = w.players.map(() => createArcadeBot(0.5, random, game % 2 === 1));
     while (w.over === null) {
       full.step(w, w.players.map((p, seat) => (p.alive ? bots[seat](w, seat) : null)));
       if (w.tick < 0 || w.tick % 23) continue;
       const page = onPage(w);
-      assert.deepEqual(page.players.map((p) => [p.alive, p.hearts, p.bricks, p.load, p.kos]), w.players.map((p) => [p.alive, p.hearts, p.bricks, p.load, p.kos]));
+      assert.deepEqual(page.players.map((p) => [p.alive, p.hearts, p.bricks, p.load, p.kos, p.rounds, p.wind, p.rush]), w.players.map((p) => [p.alive, p.hearts, p.bricks, p.load, p.kos, p.rounds, p.wind, p.rush]));
       assert.deepEqual(page.shots.map((s) => [s.owner, s.x, s.y, s.left, s.turret]), w.shots.map((s) => [s.owner, s.x, s.y, s.left, !!s.turret]));
       // Places travel with four decimals, so give both the same ones.
       const real = { ...w, players: w.players.map((p, seat) => ({ ...p, x: page.players[seat].x, y: page.players[seat].y })) };
@@ -53,11 +53,11 @@ test('in whole games the page walks, aims and builds like the server', () => {
             assert.equal(demo.canBuild(page, seat, what, ...cell), full.canBuild(real, seat, what, ...cell), `${what} at ${cell}`);
           }
         }
-        for (let n = 0; n < 6; n += 1) {
-          const [dir, also] = [Math.floor(random() * 5), Math.floor(random() * 5)];
-          demo.move(page, mine, dir, also);
-          full.move(real, theirs, dir, also);
-          assert.deepEqual([mine.x, mine.y, mine.dir, mine.moving], [theirs.x, theirs.y, theirs.dir, theirs.moving]);
+        for (let n = 0; n < 14; n += 1) {
+          const [dir, also, dash] = [Math.floor(random() * 5), Math.floor(random() * 5), random() < 0.2 ? 1 : 0];
+          demo.move(page, mine, dir, also, dash);
+          full.move(real, theirs, dir, also, dash);
+          assert.deepEqual([mine.x, mine.y, mine.dir, mine.moving, mine.rush, mine.wind], [theirs.x, theirs.y, theirs.dir, theirs.moving, theirs.rush, theirs.wind]);
         }
         compared += 1;
       });
@@ -66,39 +66,51 @@ test('in whole games the page walks, aims and builds like the server', () => {
   assert.ok(compared > 500, `${compared}`);
 });
 
-test('a tap in the demo hits the rival you face and never the one who taps', () => {
+test('in the demo a shot hits the rival you picked and never the one who shoots', () => {
   let shots = 0;
   let hits = 0;
-  let trades = 0;
   for (let game = 0; game < 6; game += 1) {
     const random = seeded(game + 20);
     const w = full.createWorld({ map: 'town', kits: [kit(), kit(), kit(), kit()], random });
-    const bots = w.players.map(() => createArcadeBot(0.3, random));
+    const bots = w.players.map(() => createArcadeBot(0.3, random, false));
     while (w.over === null && w.tick < 80 * 60) {
       full.step(w, w.players.map((p, seat) => (p.alive ? bots[seat](w, seat) : null)));
       if (w.tick < 0 || w.tick % 97) continue;
       const page = onPage(w);
       page.players.forEach((p, seat) => {
-        const shot = p.alive && tapAt(page, seat);
-        if (!shot) return;
-        shots += 1;
-        const wet = demo.splashOf(page, { ...demo.landingOf(page, p, shot.to), splash: demo.PISTOL.splash });
-        const isWet = (o) => wet.some((c) => c.x === Math.round(o.x) && c.y === Math.round(o.y));
-        assert.ok(!isWet(p), 'our own water stays away from us');
-        if (shot.foe < 0) return;
-        const foe = page.players[shot.foe];
-        assert.ok(foe.alive && shot.foe !== seat);
-        const [dx, dy] = demo.DIRS[p.dir];
-        assert.ok(((foe.x - p.x) * dx + (foe.y - p.y) * dy) / Math.hypot(foe.x - p.x, foe.y - p.y) >= 0.7, 'the rival is in front of us');
-        assert.ok(isWet(foe), 'the rival gets wet');
-        hits += 1;
-        const drag = dragAt(page, seat, { x: foe.x + 0.5, y: foe.y - 0.5 });
-        if (drag.foe !== shot.foe) trades += 1; // someone else stands even closer to where the drag ends
-        else assert.ok(Math.hypot(drag.to.x - foe.x, drag.to.y - foe.y) <= 1.01);
+        if (!p.alive) return;
+        const isWet = (to, o) => demo.splashOf(page, { ...demo.landingOf(page, p, to), splash: demo.PISTOL.splash }).some((c) => c.x === Math.round(o.x) && c.y === Math.round(o.y));
+        const list = targetsOf(page, seat);
+        for (const { id } of list) {
+          const foe = page.players[id];
+          assert.ok(foe.alive && id !== seat && Math.hypot(foe.x - p.x, foe.y - p.y) < demo.PISTOL.range + 1.5);
+          const to = shotOn(page, seat, id);
+          if (!to) continue;
+          shots += 1;
+          assert.ok(!isWet(to, p), 'our own water stays away from us');
+          hits += isWet(to, foe);
+        }
+        const ahead = shotAhead(page, seat);
+        if (ahead) assert.ok(!isWet(ahead, p), 'nor does it with nobody in range');
+        assert.equal(shotOn(page, seat, -1), null);
       });
     }
   }
-  assert.ok(shots > 100 && hits > 40 && trades < hits / 4, `${shots} shots, ${hits} at rivals, ${trades} at another`);
+  assert.ok(shots > 200 && hits > shots * 0.9, `${shots} shots, ${hits} at the rival`);
+});
+
+test('in the demo you aim at whoever you walk towards', () => {
+  const me = { x: 5, y: 5 };
+  const list = [{ id: 1, x: 6, y: 5 }, { id: 2, x: 5, y: 9 }, { id: 3, x: 1, y: 5 }, { id: 4, x: 9, y: 6 }];
+  assert.equal(pickOf(list, -1), 1, 'the nearest');
+  assert.equal(pickOf(list, 3), 3, 'the pick stays');
+  assert.equal(pickOf([], 3), -1);
+  assert.equal(walkPick(list, me, 1, -1, 0), 3);
+  assert.equal(walkPick(list, me, 1, 0, 1), 2);
+  assert.equal(walkPick(list, me, 2, 0, -1), 2, 'nobody there, so you can walk away from your pick');
+  assert.equal(walkPick(list, me, 4, 1, 0), 4, 'the pick is that way already');
+  assert.equal(walkPick(list, me, 1, 1, 0, true), 4, 'the same way again: the next one there');
+  assert.equal(walkPick(list, me, 4, 1, 0, true), 1);
 });
 
 test('the website has nothing of the full game', async () => {

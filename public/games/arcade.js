@@ -8,8 +8,8 @@ import { findServer } from './server-url.js';
 import { SCENES, VIEW, paintScene } from './help-scenes.js';
 import { storeButtons } from './stores.js';
 import { invitePath, roomCode } from './app-links.js';
-import { dragAt, tapAt } from './demo-aim.js';
-import { BRICKS, BUILDS, COLORS, DIRS, DT, HEARTS, PISTOL, TIDE, angleTo, buildCell, canBuild, isBox, landingOf, move, seconds, splashOf, tideOf, unpack, unpackBoard } from './demo-rules.js';
+import { pickOf, shotAhead, shotOn, targetsOf, walkPick } from './demo-aim.js';
+import { BRICKS, BUILDS, COLORS, DASH, DIRS, DT, HEARTS, PISTOL, TIDE, angleTo, buildCell, canBuild, isBox, landingOf, move, seconds, splashOf, tideOf, unpack, unpackBoard } from './demo-rules.js';
 
 // The site shows this page in a frame at /mini-games. Game links point there, not here.
 const page = window.parent;
@@ -22,7 +22,7 @@ const icon = (name, size = 96) => { const c = el('canvas', { width: size, height
 
 const avatar = (i, size = 64) => { const c = el('canvas', { width: size, height: size, className: 'avatar' }); c.setAttribute('aria-hidden', 'true'); drawAvatar(c, i); return c; };
 
-const shortHelp = () => (touch ? 'Face a rival, and tap when the box is yellow\nOr drag towards a rival, and let go to shoot' : `Face a rival, and press ${firstKey('fire')} when the box is yellow\nOr hold the mouse button to aim, and let go to shoot`);
+const shortHelp = () => (touch ? 'Left thumb walks, and the yellow box goes to the rival you walk towards\nTap on the right to splash them, hold to keep going. The boot dashes: nothing hurts you while you do' : `The yellow box goes to the rival you walk towards. ${firstKey('fire')} splashes them, hold it to keep going\nOr click on a rival. ${firstKey('dash')} dashes: nothing hurts you while you do`);
 
 let ws = null;
 let seat = -1;
@@ -34,10 +34,14 @@ let sent = 0;
 let waiting = []; // our inputs that the server has not used yet
 let stride = { x: 0, y: 0 }; // our newest step, so drawing can go smoothly between two ticks
 const slip = { x: 0, y: 0 }; // where we are drawn minus where we are, fading out
-let aim = null; // while we aim: { from: 'mouse', 'key' or 'pad', how }. `how`: 'tap' leaves it to the game, 'none' gives up the shot, { dx, dy } is a place from us in cells, and 'point' is where the mouse is
-let loose = null; // let go just before the weapon was ready: this shot goes off as soon as it is
-let prey = -1; // the seat a tap would shoot at now
-let preyAt = 0;
+let aim = null; // while a button, key or thumb is down: { from: 'mouse', 'key' or 'pad', since }
+let loose = false; // a shot that was asked for and leaves with the next move, or as soon as the weapon is ready
+let pointed = false; // the mouse says where to shoot, and not the yellow box
+let picked = -1; // the seat we aim at, see demo-aim.js
+let pickedAt = 0;
+let targets = []; // everyone we could pick
+let dashWish = 0; // until when a dash that was asked for may still start
+let roundsLeft = 0; // after our last shot, by our own count
 let trail = []; // where everyone was a moment ago, to see which way they are going: { tick, players }
 let pace = { x: 0, y: 0 }; // our own, in cells a second
 let mouse = null; // where the mouse is on the page
@@ -171,11 +175,14 @@ for (const b of buildButtons) {
 }
 drawIcon($('bricks').firstChild, 'brick');
 for (const c of document.querySelectorAll('#weapon canvas, #aimPad canvas')) drawIcon(c, 'pistol');
+for (const c of document.querySelectorAll('.dash canvas')) drawIcon(c, 'dash');
+$('dash').onclick = () => { $('dash').blur(); askDash(); };
 $('weapon').querySelector('b').textContent = PISTOL.name;
 /** Puts the chosen keys and switches everywhere they show. */
 function useOptions() {
   for (const b of buildButtons) b.querySelector('kbd').textContent = firstKey(b.dataset.build);
-  for (const b of document.querySelectorAll('.fireKey')) b.textContent = firstKey('fire');
+  for (const what of ['fire', 'dash']) for (const b of document.querySelectorAll(`.${what}Key`)) b.textContent = firstKey(what);
+  $('dash').querySelector('kbd').textContent = firstKey('dash');
   for (const li of document.querySelectorAll('[data-price]')) li.querySelector('kbd').textContent = firstKey(li.dataset.price);
   document.body.classList.toggle('lefty', options.lefty);
   keys.length = 0;
@@ -257,7 +264,7 @@ function onState(msg) {
   waiting = waiting.filter((w) => w.n > msg.acks[seat]);
   const me = fresh.players[seat];
   if (me?.alive) {
-    if (fresh.tick >= 0) for (const { input } of waiting) move(fresh, me, input.dir, input.also);
+    if (fresh.tick >= 0) for (const { input } of waiting) move(fresh, me, input.dir, input.also, input.dash);
     if (drawn) Object.assign(slip, { x: drawn.x - me.x, y: drawn.y - me.y });
     if (Math.hypot(slip.x, slip.y) > 1.5) Object.assign(slip, { x: 0, y: 0 });
   }
@@ -335,7 +342,7 @@ function notices(a, b) {
     play('hit');
     if (options.shake) shake = Math.max(shake, 7);
   });
-  if (mine?.alive && !mine.load && a.players[seat]?.load) play('ready');
+  if (mine?.alive && old?.alive && mine.rounds > old.rounds) play('ready');
 }
 /** A weapon goes off: a kick, a puff and a sound. */
 function muzzle(who, x, y, pan) {
@@ -349,7 +356,7 @@ let spare = 0;
 const playing = () => lobby?.phase === 'play' && !!game;
 function advance(dt) {
   const me = game?.players[seat];
-  if (!playing() || !me?.alive) { loose = null; return; }
+  if (!playing() || !me?.alive) { loose = false; return; }
   spare = Math.min(spare + dt, 0.1);
   while (spare >= DT) {
     spare -= DT;
@@ -358,10 +365,10 @@ function advance(dt) {
     const input = readInput();
     sent += 1;
     waiting.push({ n: sent, input });
-    send({ t: 'act', n: sent, d: input.dir, e: input.also, b: input.build ? BUTTON[input.build] : input.fire, ...(input.aim && { x: Math.round(input.aim.x * 100) / 100, y: Math.round(input.aim.y * 100) / 100 }) });
+    send({ t: 'act', n: sent, d: input.dir, e: input.also, ...(input.dash && { a: 1 }), b: input.build ? BUTTON[input.build] : input.fire, ...(input.aim && { x: Math.round(input.aim.x * 100) / 100, y: Math.round(input.aim.y * 100) / 100 }) });
     if (game.tick >= 0 && game.over === null) {
       const { x, y } = me;
-      move(game, me, input.dir, input.also);
+      move(game, me, input.dir, input.also, input.dash);
       stride = { x: me.x - x, y: me.y - y };
     }
     pace = { x: stride.x / DT, y: stride.y / DT };
@@ -372,6 +379,9 @@ function advance(dt) {
 
 const WAYS = { up: 1, right: 2, down: 3, left: 4 }; // as in DIRS
 const keys = []; // held down, newest last: { code, what }
+const HOLD = 220; // ms; a button that stays down this long keeps firing
+const EARLY = 250; // ms; what was asked for this long before it is ready still happens
+const FRESH = 400; // ms; this long after a shot our own count is newer than the server's
 let shootTo = null; // where to shoot with the next move
 let stick = null;
 let flick = []; // a push of the stick so short that no move has used it yet
@@ -405,59 +415,110 @@ function paces() {
     return p?.alive && was?.alive && time >= 0.05 ? { x: (p.x - was.x) / time, y: (p.y - was.y) / time } : { x: 0, y: 0 };
   });
 }
-/** What we would shoot at now: { to, foe }, or null. */
-function shotOf(how) {
+/** Where a shot would go now, or null. */
+function shotNow() {
   const me = game?.players[seat];
-  if (!how || how === 'none' || !me?.alive) return null;
-  if (how === 'tap') return tapAt(game, seat, paces(), prey);
-  if (how === 'point') { const to = mousePoint(); return to && { to, foe: -1 }; }
-  return dragAt(game, seat, { x: me.x + how.dx, y: me.y + how.dy }, paces());
+  if (!me?.alive) return null;
+  if (pointed) return mousePoint();
+  return targets.length ? shotOn(game, seat, picked, paces()) : shotAhead(game, seat, paces());
 }
-const loadLeft = () => {
+const roundsNow = () => (performance.now() - shotAt < FRESH ? roundsLeft : game?.players[seat]?.rounds ?? 0);
+const waitAll = () => (roundsNow() > 0 ? PISTOL.gap : PISTOL.reload);
+/** Seconds until the next shot can leave. */
+function waitLeft() {
   const me = game?.players[seat];
   if (!me) return 0;
-  const all = PISTOL.reload / DT;
-  const ours = all - (performance.now() - shotAt) / 1000 / DT; // by our own clock, until the server's news counts
-  return Math.max(0, performance.now() - shotAt < 400 ? ours : me.load - (performance.now() - game.at) / 1000 / DT) / all;
-};
+  const since = (performance.now() - shotAt) / 1000;
+  return Math.max(0, since * 1000 < FRESH ? waitAll() - since : me.load * DT - (performance.now() - game.at) / 1000);
+}
+const loadLeft = () => Math.min(1, waitLeft() / waitAll()); // the part of it that is still to come
+function askShot() {
+  if (!game?.players[seat]?.alive || game.tick < 0 || game.over !== null) return;
+  if (waitLeft() * 1000 <= EARLY) loose = true; else play('empty');
+}
 function startAim(from) {
   if (aim || !game?.players[seat]?.alive || game.over !== null) return;
-  aim = { from, how: from === 'mouse' ? 'point' : 'tap' };
+  aim = { from, since: performance.now() };
+  pointed = from === 'mouse' && !pointAt();
+  askShot();
 }
-/** Lets go: shoots, or gives up the shot. */
-function endAim(fire) {
-  const how = aim?.how;
-  aim = null;
-  if (!how || how === 'none' || !fire || !game?.players[seat]?.alive || game.tick < 0 || game.over !== null) return;
-  // The mouse may have moved on by the time the weapon is ready, so keep the place it means now.
-  if (loadLeft() * PISTOL.reload <= 0.25) loose = how === 'point' ? { shot: shotOf(how) } : { how }; else play('empty');
+function endAim() { aim = null; }
+function pick(id) {
+  if (id === picked || id < 0) return;
+  picked = id;
+  play('ready');
 }
-function shoot(me, { how, shot = shotOf(how) }) {
-  if (!shot) { refuse(me, 'Too close to a wall'); return; }
-  prey = shot.foe;
-  shootTo = shot.to;
+const STEADY = 80; // ms; a thumb passes other ways on its way to the one it means
+const AGAIN = 400; // ms; the same way twice within this is the next rival there
+let heading = { way: 0, since: 0, again: false, before: 0, until: 0 }; // where we walk, as main way * 5 + second way, and where we did before
+/** Walking is aiming: the yellow box goes to whoever you walk towards. */
+function steer(me, dir, also) {
+  const way = dir * 5 + also;
+  const t = performance.now();
+  const choose = (to, again) => {
+    const [a, b] = [DIRS[Math.floor(to / 5)], DIRS[to % 5]];
+    pick(walkPick(targets, me, picked, a[0] + b[0], a[1] + b[1], again));
+  };
+  if (way !== heading.way) {
+    if (!way && t - heading.since < STEADY && !heading.again) choose(heading.way, false); // a quick flick counts too
+    const again = !!way && !heading.way && way === heading.before && t - heading.until < AGAIN;
+    heading = { way, since: t, again, before: way ? heading.before : heading.way, until: way ? heading.until : t };
+  }
+  if (!way || aim?.from === 'mouse' || (!heading.again && t - heading.since < STEADY)) return;
+  choose(way, heading.again);
+  heading.again = false;
+}
+/** The mouse is on somebody in range: pick them. */
+function pointAt() {
+  const at = mousePoint();
+  if (!at || !game?.players[seat]?.alive) return false;
+  const near = targetsOf(game, seat, picked).map((o) => ({ id: o.id, far: Math.hypot(o.x - at.x, o.y - at.y) })).filter((o) => o.far < 1.3).sort((a, b) => a.far - b.far)[0];
+  if (near) pick(near.id);
+  return !!near;
+}
+/** While it stays down: is there something worth a shot? Nobody the water cannot hurt yet, and a box only when the mouse points at it. */
+function worth(me) {
+  if (pointed) return true;
+  const foe = game.players[picked];
+  return targets.length > 0 && !!foe && foe.safe * DT < PISTOL.flight[0] + PISTOL.flight[1] * Math.hypot(foe.x - me.x, foe.y - me.y) + 0.3;
+}
+function shoot(me) {
+  const to = shotNow();
+  if (!to) { if (loose) refuse(me, 'Too close'); return; }
+  roundsLeft = Math.max(0, roundsNow() - 1);
+  shootTo = to;
   shotAt = performance.now();
-  me.aim = angleTo(me, shot.to);
+  me.aim = angleTo(me, to);
   muzzle(seat, me.x, me.y, (me.x / (game.wide - 1)) * 2 - 1);
+}
+function askDash() {
+  const me = game?.players[seat];
+  if (!me?.alive || game.tick < 0 || game.over !== null) return;
+  if (me.wind * DT * 1000 > EARLY) { play('empty'); return; }
+  dashWish = performance.now() + EARLY + 50;
 }
 /** Everything off: no key, no thumb, no shot. */
 function letGo() {
   keys.length = 0;
   trail = [];
   flick = [];
-  stick = aim = loose = shootTo = buildWish = null;
-  prey = -1;
+  stick = aim = shootTo = buildWish = null;
+  loose = pointed = false;
+  picked = -1;
+  targets = [];
+  dashWish = 0;
   $('stick').hidden = true;
   padHome();
 }
 
 function press(code, what) {
   if (what === 'fire') { startAim('key'); return; }
+  if (what === 'dash') { askDash(); return; }
   if (BUILDS[what]) { askBuild(what); return; }
   if (!keys.some((k) => k.code === code)) keys.push({ code, what });
 }
 function release(code) {
-  if (actionOf(code) === 'fire' && aim?.from === 'key') endAim(true);
+  if (actionOf(code) === 'fire' && aim?.from === 'key') endAim();
   const i = keys.findIndex((k) => k.code === code);
   if (i >= 0) keys.splice(i, 1);
 }
@@ -485,9 +546,15 @@ function readInput() {
   flick = [];
   const dir = ways[0] ?? 0;
   const me = game.players[seat];
+  const also = ways.find((k) => k % 2 !== dir % 2) ?? 0;
   if (dir) me.dir = dir; // turn first, then shoot
-  if (loose && loadLeft() <= 0.02) { shoot(me, loose); loose = null; }
-  const input = { dir, also: ways.find((k) => k % 2 !== dir % 2) ?? 0, aim: shootTo ?? shotOf(aim?.how)?.to ?? null, fire: shootTo ? 1 : 0, build: '' };
+  steer(me, dir, dir ? also : 0);
+  const live = game.tick >= 0 && game.over === null;
+  const holds = aim && performance.now() - aim.since >= HOLD && live && worth(me);
+  if ((loose || holds) && waitLeft() <= 0.01) { shoot(me); loose = false; }
+  const dash = dashWish > performance.now() && !me.wind && live ? 1 : 0;
+  if (dash) { dashWish = 0; scatter(me.x, me.y + 0.3, ['#ffffff', '#d5e6ff'], 8, 2.2, 0.4); play('build'); }
+  const input = { dir, also, dash, aim: shootTo, fire: shootTo ? 1 : 0, build: '' };
   if (!shootTo && buildWish) { Object.assign(input, { build: buildWish.what, aim: buildWish.to }); buildWish = null; }
   shootTo = null;
   return input;
@@ -495,47 +562,46 @@ function readInput() {
 
 const canvas = $('view');
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') mouse = { x: e.clientX, y: e.clientY }; });
+addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse') return; mouse = { x: e.clientX, y: e.clientY }; if (playing()) pointed = !pointAt() && aim?.from === 'mouse'; });
 canvas.addEventListener('pointerdown', (e) => {
   if (e.pointerType !== 'mouse' || $('game').hidden) return;
   mouse = { x: e.clientX, y: e.clientY };
-  if (e.button === 2) { if (aim) endAim(false); else askBuild('wall'); return; }
+  if (e.button === 2) { askBuild('wall'); return; }
   if (e.button !== 0) return;
   canvas.setPointerCapture(e.pointerId); // so letting go beside the board counts too
   startAim('mouse');
 });
-// With a second button down there is only a move, not another pointerdown.
-canvas.addEventListener('pointermove', (e) => { if (aim?.from === 'mouse' && e.buttons & 2) endAim(false); });
-canvas.addEventListener('pointerup', (e) => { if (e.button === 0 && aim?.from === 'mouse') endAim(true); });
-canvas.addEventListener('pointercancel', () => { if (aim?.from === 'mouse') endAim(false); });
+canvas.addEventListener('pointerup', (e) => { if (e.button === 0 && aim?.from === 'mouse') endAim(); });
+canvas.addEventListener('pointercancel', () => { if (aim?.from === 'mouse') endAim(); });
 
-// On a touch screen one half is for walking and the other for shooting, wherever the thumbs come down. As in the app: a tap on the
-// shooting side leaves the aiming to the game, a drag aims, and a drag back to where it began gives up the shot.
+// On a touch screen one half is for walking and aiming and the other is a button, wherever the thumbs come down. As in the app: a tap on the
+// shooting side shoots at the yellow box, and holding it down keeps firing. Two taps on the walking side are a dash.
 const pad = $('aimPad');
-const REACH = 46; // pixels a drag needs for the whole range
-const SLIP = 16; // pixels a thumb may slip and still tap
 const STICK = 44;
-let thumb = null; // the one that shoots: { id, x, y, dragged }
+const TWICE = 260; // ms; two taps within this are a dash
+let thumb = null; // the one that shoots: its id
+let tapped = 0; // when the walking side was last tapped
 const knob = (box, dx, dy) => { box.firstElementChild.style.transform = dx || dy ? `translate(${dx}px, ${dy}px)` : ''; };
 /** Back to its corner. */
 function padHome() {
   thumb = null;
-  pad.classList.remove('cancel');
   pad.style.translate = '';
-  knob(pad, 0, 0);
+  pad.classList.remove('down');
 }
 function touchDown(e) {
   wakeSound();
   if (e.pointerType === 'mouse' || $('touch').hidden) return;
   e.preventDefault();
   if (e.target === pad || (e.clientX > innerWidth / 2) !== options.lefty) {
-    if (thumb) return;
+    if (thumb !== null) return;
     const box = pad.getBoundingClientRect();
-    thumb = { id: e.pointerId, x: e.clientX, y: e.clientY, dragged: false };
+    thumb = e.pointerId;
+    pad.classList.add('down');
     pad.style.translate = `${e.clientX - box.x - box.width / 2}px ${e.clientY - box.y - box.height / 2}px`;
     startAim('pad');
   } else if (!stick) {
-    stick = { id: e.pointerId, x: e.clientX, y: e.clientY, ways: [] };
+    if (performance.now() - tapped < TWICE) { tapped = 0; askDash(); }
+    stick = { id: e.pointerId, x: e.clientX, y: e.clientY, ways: [], at: performance.now(), moved: false };
     $('stick').hidden = false;
     Object.assign($('stick').style, { left: `${stick.x}px`, top: `${stick.y}px` });
     knob($('stick'), 0, 0);
@@ -556,32 +622,23 @@ function touchMove(e) {
     if (Math.abs(dy) > Math.abs(dx)) ways.reverse();
     const slant = Math.min(Math.abs(dx), Math.abs(dy)) / (far || 1) > 0.62; // 38 degrees or more off a straight line
     stick.ways = far < 10 ? [] : slant ? ways : ways.slice(0, 1);
-    if (stick.ways.length) flick = stick.ways;
+    if (stick.ways.length) { flick = stick.ways; stick.moved = true; }
     knob($('stick'), dx, dy);
-  } else if (thumb?.id === e.pointerId) {
-    const [dx, dy] = [e.clientX - thumb.x, e.clientY - thumb.y];
-    const far = Math.hypot(dx, dy);
-    if (far >= SLIP) thumb.dragged = true;
-    if (!thumb.dragged) return; // still a tap
-    const k = Math.min(1, REACH / (far || 1));
-    const reach = (k * PISTOL.range) / REACH;
-    pad.classList.toggle('cancel', far < SLIP);
-    knob(pad, dx * k, dy * k);
-    if (aim?.from === 'pad') aim.how = far < SLIP ? 'none' : { dx: dx * reach, dy: dy * reach };
   }
 }
 function touchUp(e) {
-  if (stick?.id === e.pointerId) { stick = null; $('stick').hidden = true; }
-  if (thumb?.id !== e.pointerId) return;
+  if (stick?.id === e.pointerId) { tapped = !stick.moved && performance.now() - stick.at < TWICE ? performance.now() : 0; stick = null; $('stick').hidden = true; }
+  if (thumb !== e.pointerId) return;
   padHome();
-  if (aim?.from === 'pad') endAim(e.type === 'pointerup');
+  if (aim?.from === 'pad') endAim();
 }
 for (const place of [canvas, pad]) {
   place.addEventListener('pointerdown', touchDown);
   place.addEventListener('pointermove', touchMove);
   for (const type of ['pointerup', 'pointercancel']) place.addEventListener(type, touchUp);
 }
-pad.addEventListener('contextmenu', (e) => e.preventDefault());
+for (const place of [pad, $('dashPad')]) place.addEventListener('contextmenu', (e) => e.preventDefault());
+$('dashPad').addEventListener('pointerdown', (e) => { e.preventDefault(); wakeSound(); askDash(); });
 
 // ---------- text on top ----------
 
@@ -598,7 +655,7 @@ let tips = null; // for this game; null until its map is known
 /** Tips are for the first few times only. */
 function tipsFor() {
   const first = (key) => { const n = Number(store(localStorage, `arcade:told:${key}`)) || 0; store(localStorage, `arcade:told:${key}`, String(n + 1)); return n < 3; };
-  return first('keys') ? shortHelp() : '';
+  return first('targets') ? shortHelp() : '';
 }
 let lastCount = null;
 let lastLeft = null;
@@ -639,6 +696,10 @@ function updateText() {
     $('loadBar').classList.toggle('busy', left > 0);
     pad.classList.toggle('busy', left > 0);
     $('loadBar').firstChild.style.transform = `scaleX(${1 - left})`;
+    const rounds = roundsNow();
+    for (const box of document.querySelectorAll('.rounds')) [...box.children].forEach((o, i) => o.classList.toggle('full', i < rounds));
+    const ready = 1 - Math.min(1, me.wind / DASH.cool);
+    for (const b of document.querySelectorAll('.dash')) { b.classList.toggle('ready', ready >= 1); b.style.setProperty('--ready', ready.toFixed(2)); }
   }
 
   const count = Math.ceil(-t);
@@ -724,13 +785,16 @@ function frame(now) {
   if (me) Object.assign(eye, { x: players[seat].x, y: players[seat].y });
   const since = Math.min(6, (now - game.at) / 1000 / DT); // ticks since the last news
   const shots = game.shots.map((s) => ({ ...s, left: s.left - since }));
-  if (now - preyAt > 80 && game.tick >= 0) { preyAt = now; prey = me?.alive ? tapAt(game, seat, paces(), prey)?.foe ?? -1 : -1; }
-  const shot = me?.alive ? shotOf(aim?.how) : null;
-  const to = shot?.to ?? null;
-  const target = players[aim ? shot?.foe ?? -1 : prey];
+  if (now - pickedAt > 60 && game.tick >= 0) {
+    pickedAt = now;
+    targets = me?.alive && game.over === null ? targetsOf(game, seat, picked) : [];
+    picked = pickOf(targets, picked);
+  }
+  const to = aim && me?.alive ? shotNow() : null; // while it is down it shows where the water goes
   if (to) players[seat] = { ...players[seat], aim: angleTo(players[seat], to) };
+  const wait = waitLeft();
   const left = loadLeft();
-  const aimed = to && { range: PISTOL.range, ready: left < 0.02, place: { ...landingOf(game, { ...me, ...players[seat] }, to), splash: PISTOL.splash, left: 0 } };
+  const aimed = to && { range: PISTOL.range, ready: wait < 0.02, place: { ...landingOf(game, { ...me, ...players[seat] }, to), splash: PISTOL.splash, left: 0 } };
 
   for (const e of effects) e.age += dt;
   effects = effects.filter((e) => e.age < e.life);
@@ -760,7 +824,10 @@ function frame(now) {
     names: players.map((p, i) => (p && options.names && i !== seat ? nameOf(i) : '')),
     gone: players.map((p, i) => (p?.alive ? 0 : Math.min(1, (now - (outSince[i] ?? -1e9)) / 900))),
   }, px);
-  if (target?.alive && me?.alive && game.over === null) lockOn(ctx, target, left < 0.02, calm ? 0 : now / 1000);
+  // Grey boxes around everyone in range, a yellow one around the pick.
+  for (const { id } of [...targets].sort((a, b) => Number(a.id === picked) - Number(b.id === picked))) {
+    if (players[id]?.alive) lockOn(ctx, players[id], id === picked, calm ? 0 : now / 1000, id === picked && wait > 0.02 ? 0.6 : 1);
+  }
   ctx.restore();
 }
 

@@ -7,6 +7,8 @@ import { levelNo } from './rules/arcade-story.js';
 import { createProfiles, showProfile } from './arcade-profiles.js';
 import { ArcadeRoom } from './arcade-room.js';
 import { createTowers, readRecord } from './towers.js';
+import { createWaveRecords } from './wave-records.js';
+import { VARIANTS } from './rules/arcade-waves.js';
 
 const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no look-alikes
 const MAX_ROOMS = 100;
@@ -20,7 +22,7 @@ const APP_ORIGIN = 'puddlekings://app';
 const isApp = (origin) => origin === undefined || origin === APP_ORIGIN;
 const MAX_WAITING_BYTES = 64 * 1024; // a slow connection skips snapshots instead of piling them up
 
-export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = [], pingMs = 10_000, profiles = createProfiles(), towers = createTowers(), queueMs } = {}) {
+export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = [], pingMs = 10_000, profiles = createProfiles(), towers = createTowers(), records = createWaveRecords(), queueMs } = {}) {
   const rooms = new Map();
   const perIp = new Map();
   const asks = new Map(); // address: questions for the shop in this second
@@ -29,6 +31,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
     if (req.url === '/health') res.writeHead(200).end('ok');
     else if (req.url === '/arcade') res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(arcadeNow()));
     else if (req.url === '/arcade/me') answerPost(req, res, arcadeMe);
+    else if (req.url === '/arcade/waves') answerPost(req, res, waveRecords);
     else if (req.url === '/gladiator') answerPost(req, res, gladiator);
     else res.writeHead(404).end('Not found');
   });
@@ -52,6 +55,13 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
     if (!profile) return null;
     const no = profiles.change(profile, wish);
     return { ...showProfile(profile), no };
+  }
+
+  /** The best runs of wave mode. POST { key, wave }. */
+  async function waveRecords({ key, wave }) {
+    if (!Object.hasOwn(VARIANTS, String(wave))) return null;
+    const profile = await profiles.get(key);
+    return { top: await records.top(profile?.id ?? '', wave) };
   }
 
   /** Records of the standalone game Gladiator. POST { player, tower } for the list, and with `climb` to save one first. */
@@ -142,7 +152,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
   function onMessage(ws, msg) {
     if (ws.party) { ws.party.onMessage(ws, msg); return; }
     // The website has the demo and nothing else, whatever a page asks for.
-    if (!ws.app && !(msg.t === 'arcade' && msg.demo === true && !msg.story) && !(msg.t === 'arcadeJoin' && rooms.get(String(msg.code))?.demo)) {
+    if (!ws.app && !(msg.t === 'arcade' && msg.demo === true && !msg.story && !msg.wave) && !(msg.t === 'arcadeJoin' && rooms.get(String(msg.code))?.demo)) {
       if (String(msg.t).startsWith('arcade')) send(ws, { t: 'error', message: 'The full game is in the Puddle Kings app.' });
       return;
     }
@@ -155,7 +165,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
       if (!room) send(ws, { t: 'error', message: 'This game does not exist any more.' });
       else if (!room.join(ws, msg)) send(ws, { t: 'error', message: room.done ? 'This game has ended.' : 'This game is full.' });
     } else if (msg.t === 'arcade') {
-      newRoom(ws, levelNo(msg.story) >= 0 ? { story: msg.story } : msg.demo === true ? { demo: true } : { open: msg.open === true })?.join(ws, msg);
+      newRoom(ws, levelNo(msg.story) >= 0 ? { story: msg.story } : Object.hasOwn(VARIANTS, String(msg.wave)) ? { wave: msg.wave, records } : msg.demo === true ? { demo: true } : { open: msg.open === true })?.join(ws, msg);
     }
   }
 
@@ -220,6 +230,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     host: process.env.HOST ?? '127.0.0.1',
     profiles: createProfiles(process.env.DATABASE_URL),
     towers: createTowers(process.env.DATABASE_URL),
+    records: createWaveRecords(process.env.DATABASE_URL),
     allowedOrigins: (process.env.ALLOWED_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean),
   });
   console.log(`Mini games server is running on port ${port}`);

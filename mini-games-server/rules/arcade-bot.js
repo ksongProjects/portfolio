@@ -1,4 +1,4 @@
-import { BLAST, BRICKS, BUILDS, DIRS, DT, TIDE, at, canBuild, canSee, cellOf, comesBack, friends, hopOf, inRush, isBox, isCrown, isFree, isSiege, landings, mates, onHill, partOf, ringOf, rollAt, seconds, secondsToCross, speedOf, splashOf, surpriseCells, surpriseNow, teamOf, tideOf, towerAt, wayOf } from './arcade.js';
+import { BLAST, BRICKS, BUILDS, DASH, DIRS, DT, TIDE, at, canBuild, canSee, cellOf, comesBack, friends, hopOf, inRush, isBox, isCrown, isFree, isSiege, landings, mates, onHill, partOf, ringOf, rollAt, seconds, secondsToCross, speedOf, splashOf, surpriseCells, surpriseNow, teamOf, tideOf, towerAt, wayOf } from './arcade.js';
 import { AMMO, AMMO_SLOTS, GUNS, STARTER, statsOf } from './arcade-gear.js';
 
 const MARGIN = 0.12; // seconds kept free before and after a splash
@@ -37,7 +37,7 @@ function dangers(w, seat) {
   if (s && (s.on || s.warn) && (s.kind === 'flood' || s.kind === 'ice')) for (const i of surpriseCells(w.map, s.round)) mark(i, s.on ? 0 : s.next, s.on ? s.next : Infinity);
   const { last } = tideOf(0, w.wide);
   const now = seconds(w);
-  if (now > TIDE.start - TIDE_AHEAD && !comesBack(w.map) && !w.trip) {
+  if (now > TIDE.start - TIDE_AHEAD && !comesBack(w.map) && !w.trip && !w.wave) {
     for (let i = 0; i < from.length; i += 1) {
       const ring = ringOf(i % w.wide, Math.floor(i / w.wide), w);
       const comes = TIDE.start + (ring + 1) * TIDE.every - now;
@@ -76,7 +76,7 @@ function walk(w, p, { from, to }, ways) {
 }
 
 /** For each cell how far it is from there to a cell where `isGoal`, with a detour for each box or wall that has to be shot away. */
-function distances(w, p, isGoal) {
+export function distances(w, p, isGoal) {
   const far = new Float32Array(w.grid.length).fill(Infinity);
   const rounds = [[]]; // cells by distance
   for (let i = 0; i < far.length; i += 1) if (isGoal(i)) { far[i] = 0; rounds[0].push(i); }
@@ -105,13 +105,14 @@ function pathTo(goal) {
 /**
  * `skill` from 0 to 1. A weak bot notices water late, waits before it shoots and misses more.
  * A strong one shoots at where its rival is going to be. In Core Siege one bot of each team guards the tower,
- * and on Crown Hill all of them want to be in the middle.
+ * and on Crown Hill all of them want to be in the middle. Without `dashes` it only walks.
  */
-export function createArcadeBot(skill, random = Math.random) {
+export function createArcadeBot(skill, random = Math.random, dashes = true) {
   let path = [];
   let wait = Math.floor(random() * 10);
   let rest = 40 + random() * 60; // ticks until it wants to shoot
   let target = null; // where it points, and for how long still before it lets go
+  let judged = 0; // the newest shot it has thought about dashing away from
   const seen = new Map(); // where everyone was a moment ago
 
   /** Would this shot get the player itself wet? */
@@ -151,7 +152,7 @@ export function createArcadeBot(skill, random = Math.random) {
       const off = () => (random() + random() - 1) * (0.4 + (1 - skill) * 2.6);
       const lead = skill * flight * (0.3 + random() * 0.7); // they may turn, so not always all the way
       const to = { x: f.x + vx * lead + off(), y: f.y + vy * lead + off() };
-      return risky(w, p, to) ? null : to;
+      return risky(w, p, to) ? null : { ...to, target: f.seat };
     }
     if (route) { // what stands in the way?
       let [x, y] = cellOf(p);
@@ -194,7 +195,7 @@ export function createArcadeBot(skill, random = Math.random) {
     }
     // Close enough to shoot, but not closer, and never long in one place.
     const { range } = statsOf(p);
-    const late = w.trip ? 0 : seconds(w) > TIDE.start - 15 ? 1.2 : 0.05;
+    const late = w.trip || w.wave ? 0 : seconds(w) > TIDE.start - 15 ? 1.2 : 0.05;
     const wants = (c) => (w.grid[c.i] === 'b' && p.bricks < BRICKS.most ? 2.5 : 0);
     route = null;
     if (isCrown(w.map)) route = distances(w, p, (i) => onHill(w, { x: i % w.wide, y: Math.floor(i / w.wide) }) && '.b'.includes(w.grid[i]));
@@ -249,6 +250,27 @@ export function createArcadeBot(skill, random = Math.random) {
     return wish('wall', { x: x + (flat ? Math.sign(near[0]) : 0), y: y + (flat ? 0 : Math.sign(near[1])) });
   }
 
+  /** Too late to walk away? Then dash, if it can and is good enough to see it in time. Returns the way, or 0. */
+  function pickDash(w, seat) {
+    const p = w.players[seat];
+    if (!dashes || p.wind || p.rush || p.kind) return 0;
+    const [x, y] = cellOf(p);
+    for (const s of w.shots) {
+      if (s.id <= judged || mates(w, s.owner, seat)) continue;
+      const near = s.roll ? Math.hypot(rollAt(s).x - p.x, rollAt(s).y - p.y) < 1.6 : s.left <= 9;
+      if (!near) continue;
+      const wet = splashOf(w, s);
+      if (!s.roll && !wet.some((c) => c.x === x && c.y === y)) continue;
+      judged = s.id;
+      if (random() > 0.1 + skill * 0.7) continue;
+      const far = (DASH.speed * DASH.time * DT) | 0;
+      const ways = anyOrder(random).filter((d) => Array.from({ length: far }, (_, n) => [x + DIRS[d][0] * (n + 1), y + DIRS[d][1] * (n + 1)]).every(([cx, cy]) => isFree(w, cx, cy, p)));
+      const dry = ways.find((d) => !wet.some((c) => c.x === x + DIRS[d][0] * far && c.y === y + DIRS[d][1] * far));
+      if (dry) return dry;
+    }
+    return 0;
+  }
+
   /** Behind a gate nobody cares about you. */
   const elsewhere = (w, p, f) => !!w.trip && partOf(w.map, p.x) !== partOf(w.map, f.x);
 
@@ -274,16 +296,18 @@ export function createArcadeBot(skill, random = Math.random) {
     let aim = null;
     let fire = 0;
     if (target) {
-      aim = { x: target.x, y: target.y };
+      aim = { x: target.x, y: target.y, target: target.target ?? -1 };
       target.left -= 1;
-      if (target.left <= 0) { fire = risky(w, p, aim) ? 0 : 1; target = null; /* it walked on since it chose this */ rest = ((1 - skill) * 70 + random() * 40) * Math.min(1, statsOf(p).reload); }
+      if (target.left <= 0) { fire = risky(w, p, aim) ? 0 : 1; target = null; /* it walked on since it chose this */ rest = p.rounds > 1 ? ((1 - skill) * 30 + random() * 14) * (statsOf(p).mag > 3 ? 0.2 : 1) : ((1 - skill) * 70 + random() * 40) * Math.min(1, statsOf(p).reload); }
     } else if (!p.load && (rest -= 1) <= 0) {
       const to = pickTarget(w, seat, foes);
-      if (to) target = { ...to, left: 4 + (1 - skill) * 10 };
+      if (to) target = { ...to, left: statsOf(p).mag > 3 && p.rounds < statsOf(p).mag ? 2 : 4 + (1 - skill) * 10 };
       else rest = 12;
     }
     const plan = !fire && w.tick % 6 === seat ? pickBuild(w, seat, foes) : null;
-    const act = { also: 0, aim, fire, ...plan };
+    const act = { also: 0, aim, target: aim?.target ?? -1, fire, ...plan };
+    const away = pickDash(w, seat);
+    if (away) { path = []; wait = 0; return { dir: away, dash: 1, ...act }; }
 
     // Go right to the middle of each cell: at the edge, one small step back is a step into the water.
     const [x, y] = cellOf(p);

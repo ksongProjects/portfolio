@@ -33,6 +33,10 @@ function pistol(c) {
   c.save(); c.translate(-0.02, -0.21); c.scale(0.42, 0.42); ball(c, 0.32); c.restore();
 }
 const ICONS = {
+  dash: (c) => {
+    c.beginPath(); for (const [y, x] of [[-0.2, -0.38], [-0.02, -0.46], [0.16, -0.38]]) { c.moveTo(x, y); c.lineTo(-0.16, y); } line(c, '#ffffff', 0.07);
+    c.save(); c.translate(0.1, 0.04); c.scale(1.1, 1.1); c.beginPath(); c.moveTo(-0.16, -0.36); c.lineTo(0.06, -0.36); c.lineTo(0.06, -0.1); c.quadraticCurveTo(0.34, -0.08, 0.32, 0.14); c.lineTo(-0.16, 0.14); c.closePath(); line(c, INK, 0.1); fill(c, '#ffd23f'); c.beginPath(); c.moveTo(-0.17, 0.2); c.lineTo(0.33, 0.2); line(c, INK, 0.12); line(c, '#ffffff', 0.06); c.restore();
+  },
   pistol: (c) => { c.rotate(-0.32); c.scale(1.18, 1.18); c.translate(-0.06, 0); pistol(c); },
   turret: (c) => { c.scale(0.86, 0.86); c.translate(-0.5, -0.3); turret(c, '#ffb52e', 2, 0); },
   wall: (c) => { c.scale(0.8, 0.8); c.translate(-0.5, -0.42); brickWall(c, '#ffb52e', 2); },
@@ -254,7 +258,7 @@ function person(c, p, seat, { t, mine, gone = 0, size = 1, kick = 0, loaded = 1 
     if (loaded < 1) { c.beginPath(); c.ellipse(0, 0.36, 0.44, 0.18, 0, -Math.PI / 2, -Math.PI / 2 + loaded * 2 * Math.PI); line(c, '#6ae0ff', 0.07); }
   }
   if (p.safe && Math.floor(t * 12) % 2) c.globalAlpha *= 0.4;
-  c.translate(0, -gone * 1.4);
+  if (!p.rush) c.translate(0, -gone * 1.4);
   const [dx, dy] = DIRS[pointing ? facing(p.aim) : p.dir];
   const bob = -Math.abs(stepping) * 0.04;
   const arm = () => {
@@ -356,17 +360,19 @@ function effect(c, e) {
 }
 export const debris = THEME.block;
 
-/** Four corners around the rival we aim at: yellow when a tap would shoot at them now, grey while the weapon still loads. */
-export function lockOn(c, { x, y }, ready, t) {
-  const half = 0.62 + Math.sin(t * 7) * 0.03;
-  const arm = 0.24;
+/** Four corners around someone in range: yellow around the one you aim at, grey around the others. `strong` is less while the weapon still loads. */
+export function lockOn(c, { x, y }, picked, t, strong = 1) {
+  const half = picked ? 0.62 + Math.sin(t * 7) * 0.03 : 0.56;
+  const arm = picked ? 0.26 : 0.17;
+  c.globalAlpha = picked ? strong : 0.8;
   c.beginPath();
   for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
     const [cx, cy] = [x + 0.5 + sx * half, y + 0.42 + sy * half];
     c.moveTo(cx - sx * arm, cy); c.lineTo(cx, cy); c.lineTo(cx, cy - sy * arm);
   }
-  line(c, INK, 0.17);
-  line(c, ready ? '#ffd23f' : '#c9d3e6', 0.09);
+  line(c, INK, picked ? 0.19 : 0.14);
+  line(c, picked ? '#ffd23f' : '#c9d3e6', picked ? 0.11 : 0.07);
+  c.globalAlpha = 1;
 }
 
 /** One player for lists and results, on a canvas of its own. */
@@ -447,6 +453,10 @@ export function drawBoard(c, scene, px) {
 
   const rows = Array.from({ length: tall }, () => []);
   players.forEach((p, i) => {
+    if (p?.alive && p.rush && !calm) { // a dash leaves pictures behind
+      const [dx, dy] = [Math.floor(p.way / 5), p.way % 5].map((d) => DIRS[d]).reduce((a, b) => [a[0] + b[0], a[1] + b[1]]);
+      for (const n of [2, 1]) rows[Math.max(0, Math.min(tall - 1, Math.round(p.y)))].push(() => person(c, { ...p, x: p.x - dx * n * 0.5, y: p.y - dy * n * 0.5, safe: 0, armed: true }, i, { t, gone: 0.45 + n * 0.2, size: GROWN }));
+    }
     if (p && (p.alive || gone[i] < 1)) rows[Math.max(0, Math.min(tall - 1, Math.round(p.y)))].push(() => person(c, { ...p, armed: true }, i, { t, mine: i === seat, gone: p.alive ? 0 : gone[i], size: GROWN, kick: kicks[i] ?? 0, loaded }));
   });
   for (const [i, { owner, hits, turret: gun }] of walls) {
