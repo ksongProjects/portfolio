@@ -48,34 +48,13 @@ export const SCENES = {
   },
   boxes: {
     long: 3.6, still: 1.3,
-    at(t) {
+    at(t) { // sometimes a heart lies where a box broke
       const step = walk(t, 1.4, 2.4, 1, 4);
       return {
-        grid: put(put(PILLARS, [[4, 2], [5, 4], [2, 4]], 'x'), [[4, 3]], t < 0.9 ? 'x' : t < 2.2 ? 'b' : '.'), players: [hero(step.at, 3, 2, { moving: step.moving, aim: t < 0.8 ? 0 : null })],
-        shots: fly(t, 0.3, 0.6, { fx: 1, fy: 3, x: 4, y: 3 }), splashes: wet(t, 0.9, 4, 3), effects: pop(t, 2.2, '+1', 4.5, 2.2, '#ffd23f'),
+        grid: put(put(PILLARS, [[4, 2], [5, 4], [2, 4]], 'x'), [[4, 3]], t < 0.9 ? 'x' : t < 2.2 ? 'h' : '.'), players: [hero(step.at, 3, 2, { moving: step.moving, aim: t < 0.8 ? 0 : null, hearts: t < 2.2 ? 3 : 4 })],
+        shots: fly(t, 0.3, 0.6, { fx: 1, fy: 3, x: 4, y: 3 }), splashes: wet(t, 0.9, 4, 3), effects: pop(t, 2.2, '+1 ♥', 4.5, 2.2, '#8df0a7'),
       };
     },
-  },
-  wall: {
-    long: 3.2, still: 1.3,
-    at(t) {
-      const walls = t < 0.5 ? [] : [[3 * SIZE + 2, { owner: 0, hits: t < 1.7 ? 2 : 1 }]];
-      return { grid: PILLARS, walls, players: [hero(1, 3, 2), hero(5, 3, 4, { aim: Math.PI })], shots: fly(t, 1, 0.7, { owner: 1, fx: 5, fy: 3, x: 2, y: 3 }), splashes: wet(t, 1.7, 2, 3) };
-    },
-  },
-  roof: {
-    long: 3.2, still: 1.3,
-    at: (t) => ({
-      grid: PILLARS, roofs: t < 0.5 || t > 1.7 ? [] : [[3 * SIZE + 2, { owner: 0, hits: 1 }]], players: [hero(2, 3, 2), hero(5, 3, 4, { aim: Math.PI })],
-      shots: fly(t, 1, 0.7, { owner: 1, fx: 5, fy: 3, x: 2, y: 3 }), effects: t < 1.7 || t > 2.2 ? [] : [-2, -1, 0, 1, 2].map((n) => ({ x: 2.5, y: 2.8, vx: n * 1.3, vy: -2 + Math.abs(n) * 0.3, size: 0.16, color: n % 2 ? '#e8c37b' : '#7fd4ff', age: t - 1.7, life: 0.5 })),
-    }),
-  },
-  turret: {
-    long: 3.4, still: 1.25,
-    at: (t) => ({
-      grid: PILLARS, walls: t < 0.4 ? [] : [[3 * SIZE + 2, { owner: 0, hits: 2, turret: true }]], players: [hero(1, 3, 2), hero(5, 3, 4, { hearts: t < 1.6 ? 4 : t < 2.7 ? 3 : 2 })],
-      shots: [...fly(t, 1, 0.6, { turret: true, fx: 2, fy: 3, x: 5, y: 3 }), ...fly(t, 2.1, 0.6, { turret: true, fx: 2, fy: 3, x: 5, y: 3 })], splashes: [...wet(t, 1.6, 5, 3), ...wet(t, 2.7, 5, 3)],
-    }),
   },
   tide: {
     long: 3.8, still: 1.7,
@@ -108,8 +87,8 @@ function hand(c, { press = false, pull = 0 }, touch) {
 
 /** Paints a scene at a moment, `width` pixels wide. `drawBoard` paints it, `splashOf` knows what gets wet. */
 export function paintScene(c, scene, time, width, { drawBoard, lockOn, splashOf, touch, more = {} }) {
-  const { grid, walls = [], roofs = [], players, shots = [], splashes = [], top = 0.95, hand: held, boxes = [], ...rest } = scene.at(time % scene.long);
-  const world = { wide: SIZE, tall: SIZE, grid, walls: new Map(walls), roofs: new Map(roofs) };
+  const { grid, players, shots = [], splashes = [], top = 0.95, hand: held, boxes = [], ...rest } = scene.at(time % scene.long);
+  const world = { wide: SIZE, tall: SIZE, grid };
   const blasts = splashes.flatMap(({ x, y, left }) => splashOf(world, { x, y, splash: 1 }).map((cell) => ({ i: cell.y * SIZE + cell.x, sides: cell.sides, left })));
   const px = width / VIEW.w;
   c.save();

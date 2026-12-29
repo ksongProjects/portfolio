@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { test } from 'node:test';
-import { DT, MAPS, SEATS, TRIP, TRIPS, at, beltAt, canSee, cellsOf, createWorld, groundOf, isGate, isSiege, isTrip, mapOf, mapsFor, mates, pack, packBoard, partOf, seconds, sizeOf, step, tideNow, unpack, unpackBoard, wayOf } from '../rules/arcade.js';
+import { DT, SEATS, TRIP, TRIPS, at, beltAt, canSee, cellsOf, createWorld, groundOf, isGate, isSiege, isTrip, mapOf, mapsFor, mates, pack, packBoard, partOf, seconds, sizeOf, step, tideNow, unpack, unpackBoard, wayOf } from '../rules/arcade.js';
 import { AMMO, GUNS, HEARTS } from '../rules/arcade-gear.js';
 import { CAST, CHAPTERS, PER_STAR, STORY, goalText, isOpen, nextOf, rolesOf, starsIn, starsOf, wonLevel } from '../rules/arcade-story.js';
 import { createArcadeBot } from '../rules/arcade-bot.js';
@@ -107,11 +107,12 @@ test('stars are kept in the database, together with the gold', { skip: !url }, a
   const one = createProfiles(url);
   const profile = await one.get(key);
   profile.story['dry-1'] = 2;
+  profile.found.a1 = 'twin';
   one.pay(profile, { gold: 5, xp: 7 });
   await one.store.close();
   const two = createProfiles(url);
-  const { story, gold, xp } = await two.get(key);
-  assert.deepEqual({ story, gold, xp }, { story: { 'dry-1': 2 }, gold: 5, xp: 7 });
+  const { story, gold, xp, found } = await two.get(key);
+  assert.deepEqual({ story, gold, xp, found }, { story: { 'dry-1': 2 }, gold: 5, xp: 7, found: { a1: 'twin' } });
   await two.store.close();
 });
 

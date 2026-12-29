@@ -7,26 +7,25 @@ export const AMMO_SLOTS = 2;
 /**
  * range: cells, mag: shots before it reloads all of them at once, gap: seconds between two of those, reload: seconds from the last shot, flight: seconds in the air [at least, more per cell], splash: how far the water goes,
  * round: it fills the corners too, damage: hearts, drops: where its bombs come down, in cells short of the place you point at,
- * near: it cannot shoot closer than this, soft: the part of its damage that walls and towers take,
- * roll: along the ground until it meets something, pierce: through a roof
+ * near: it cannot shoot closer than this, soft: the part of its damage that towers take,
+ * roll: along the ground until it meets something, pierce: only looks different
  */
 export const GUNS = {
   pistol: { name: 'Splash Pistol', about: 'Two water bombs, one right after the other', level: 1, price: 0, range: 6, mag: 2, gap: 0.3, reload: 1.5, flight: [0.24, 0.04], splash: 1, damage: 1, drops: [0] },
   blaster: { name: 'Triple Blaster', about: 'Lobs three water bombs in a row', level: 3, price: 300, range: 7, mag: 1, gap: 0.4, reload: 1, flight: [0.22, 0.035], splash: 1, damage: 1, drops: [1.7, 0, -1.7] },
   bazooka: { name: 'Water Bazooka', about: 'Fires a rocket high up. A big splash that takes two hearts', level: 5, price: 900, range: 9, mag: 1, gap: 0.5, reload: 2.8, flight: [0.45, 0.05], splash: 2, round: true, damage: 2, rocket: true, drops: [0] },
-  rapid: { name: 'Rapid Squirter', about: 'Six quick squirts, but each wets one block only. Weak against walls and towers', level: 6, price: 1300, range: 6, mag: 6, gap: 0.15, reload: 1.35, flight: [0.14, 0.028], splash: 0, damage: 1, soft: 0.5, drops: [0] },
-  bowler: { name: 'Bomb Bowler', about: 'Rolls a heavy bomb through boxes and under roofs, until it meets someone', level: 7, price: 1700, range: 11, mag: 1, gap: 0.5, reload: 0.75, flight: [0, 0.04], splash: 1, damage: 2, roll: true, drops: [0] },
-  mortar: { name: 'Sky Mortar', about: 'Reaches across the map and breaks through roofs. Not for close fights', level: 8, price: 2200, range: 13, near: 3, mag: 1, gap: 0.6, reload: 2.3, flight: [0.55, 0.048], splash: 2, round: true, damage: 2, pierce: true, drops: [0] },
+  rapid: { name: 'Rapid Squirter', about: 'Six quick squirts, but each wets one block only. Weak against towers', level: 6, price: 1300, range: 6, mag: 6, gap: 0.15, reload: 1.35, flight: [0.14, 0.028], splash: 0, damage: 1, soft: 0.5, drops: [0] },
+  bowler: { name: 'Bomb Bowler', about: 'Rolls a heavy bomb through boxes until it meets someone', level: 7, price: 1700, range: 11, mag: 1, gap: 0.5, reload: 0.75, flight: [0, 0.04], splash: 1, damage: 2, roll: true, drops: [0] },
+  mortar: { name: 'Sky Mortar', about: 'Reaches right across the map. Not for close fights', level: 8, price: 2200, range: 13, near: 3, mag: 1, gap: 0.6, reload: 2.3, flight: [0.55, 0.048], splash: 2, round: true, damage: 2, pierce: true, drops: [0] },
 };
 
 /** What you load into it, two at a time. They work with every weapon. */
 export const AMMO = {
   quick: { name: 'Quick Loader', about: 'Reloads a third faster', level: 2, price: 120 },
   long: { name: 'Long Shot', about: 'Reaches 2 blocks further and flies faster', level: 2, price: 120 },
-  lucky: { name: 'Lucky Bricks', about: 'Every box you break leaves a brick', level: 3, price: 200 },
   ice: { name: 'Ice Water', about: 'Whoever gets wet is slow for 2.5 seconds', level: 3, price: 250 },
   bounce: { name: 'Bouncer', about: 'Bounces on 2 blocks and splashes again', level: 4, price: 400 },
-  crush: { name: 'Wall Breaker', about: 'Hits boxes and walls one time more', level: 4, price: 350 },
+  crush: { name: 'Box Breaker', about: 'Breaks even the toughest boxes sooner', level: 4, price: 350 },
   wide: { name: 'Big Splash', about: 'The water goes one block further, but reloading takes a little longer', level: 5, price: 500 },
   heart: { name: 'Second Wind', about: 'Every knockout gives you one heart back', level: 6, price: 700 },
   boots: { name: 'Spring Boots', about: 'You can dash again a third sooner', level: 3, price: 250 },
@@ -58,7 +57,6 @@ export function statsOf({ gun, ammo }) {
     cold: has('ice'),
     hops: has('bounce') ? 1 : 0,
     crush: has('crush') ? 1 : 0,
-    lucky: has('lucky'),
     heals: has('heart'),
     homing: has('homing'),
     wake: has('wake'),
@@ -72,7 +70,7 @@ export function statsOf({ gun, ammo }) {
 export const xpFor = (level) => 50 * level * (level - 1);
 export const levelOf = (xp) => Math.floor((1 + Math.sqrt(1 + (4 * Math.max(0, xp)) / 50)) / 2);
 
-export const newProfile = () => ({ xp: 0, gold: 0, owned: [STARTER], gun: STARTER, ammo: [], story: {} });
+export const newProfile = () => ({ xp: 0, gold: 0, owned: [STARTER], gun: STARTER, ammo: [], story: {}, found: {} });
 
 /** Why this cannot be bought: 'owned', 'level', 'gold', 'unknown', or '' when it can. */
 export function whyNot(profile, id) {

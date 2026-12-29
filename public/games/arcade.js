@@ -9,7 +9,7 @@ import { SCENES, VIEW, paintScene } from './help-scenes.js';
 import { storeButtons } from './stores.js';
 import { invitePath, roomCode } from './app-links.js';
 import { pickOf, shotAhead, shotOn, targetsOf, walkPick } from './demo-aim.js';
-import { BRICKS, BUILDS, COLORS, DASH, DIRS, DT, HEARTS, PISTOL, TIDE, angleTo, buildCell, canBuild, isBox, landingOf, move, seconds, splashOf, tideOf, unpack, unpackBoard } from './demo-rules.js';
+import { COLORS, DASH, DIRS, DT, HEARTS, PISTOL, TIDE, angleTo, isBox, landingOf, move, seconds, splashOf, tideOf, unpack, unpackBoard } from './demo-rules.js';
 
 // The site shows this page in a frame at /mini-games. Game links point there, not here.
 const page = window.parent;
@@ -18,7 +18,6 @@ if (page === window) location.replace(`/mini-games${location.hash}`);
 const $ = (id) => document.getElementById(id);
 const touch = matchMedia('(pointer: coarse)').matches;
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
-const icon = (name, size = 96) => { const c = el('canvas', { width: size, height: size }); c.setAttribute('aria-hidden', 'true'); drawIcon(c, name); return c; };
 
 const avatar = (i, size = 64) => { const c = el('canvas', { width: size, height: size, className: 'avatar' }); c.setAttribute('aria-hidden', 'true'); drawAvatar(c, i); return c; };
 
@@ -29,7 +28,7 @@ const shortHelp = () => (touch ? 'Left thumb walks, and the yellow box goes to t
 let ws = null;
 let seat = -1;
 let lobby = null;
-let board = null; // { wide, tall, grid, walls, roofs } from the server
+let board = null; // { wide, tall, grid } from the server
 let game = null; // the newest state, with our own newest steps already added
 const flow = createFlow(); // moves the others smoothly
 let sent = 0;
@@ -161,30 +160,17 @@ const nth = (n) => `${n}${['th', 'st', 'nd', 'rd'][n] ?? 'th'}`; // four at most
 const nameOf = (i) => (i === seat ? 'You' : lobby.players[i]?.name ?? `Player ${i + 1}`);
 
 document.querySelectorAll('.stores').forEach((box) => box.append(...storeButtons()));
-const cost = (what) => `${BUILDS[what].cost} ${BUILDS[what].cost === 1 ? 'brick' : 'bricks'}`;
-const BUILD_HELP = { wall: { name: `Wall, ${cost('wall')}`, about: `Takes ${BUILDS.wall.hits} hits. You walk through your own` }, roof: { name: `Roof, ${cost('roof')}`, about: 'Stops one shot from above' }, turret: { name: `Turret, ${cost('turret')}`, about: `Shoots at rivals by itself. Takes ${BUILDS.turret.hits} hits, one for each player` } };
 document.querySelectorAll('.crew').forEach((crew) => crew.append(...[1, 0, 2].map((i) => avatar(i, 128))));
 
-const buildButtons = [...document.querySelectorAll('[data-build]')];
-for (const b of buildButtons) {
-  const what = b.dataset.build;
-  drawIcon(b.querySelector('canvas'), what);
-  b.setAttribute('aria-label', `Build a ${what} for ${cost(what)}`);
-  b.title = `${BUILD_HELP[what].name}. ${BUILD_HELP[what].about}`;
-  b.onclick = () => { b.blur(); askBuild(what); };
-}
-drawIcon($('bricks').firstChild, 'brick');
 for (const c of document.querySelectorAll('#weapon canvas, #aimPad canvas')) drawIcon(c, 'pistol');
 for (const c of document.querySelectorAll('.dash canvas')) drawIcon(c, 'dash');
 $('dash').onclick = () => { $('dash').blur(); askDash(); };
 $('weapon').querySelector('b').textContent = PISTOL.name;
 /** Puts the chosen keys and switches everywhere they show. */
 function useOptions() {
-  for (const b of buildButtons) b.querySelector('kbd').textContent = firstKey(b.dataset.build);
   for (const b of document.querySelectorAll('.fireKey')) b.textContent = firstKey('fire');
   for (const b of document.querySelectorAll('.dashKey, #dash kbd')) b.textContent = dashKey();
   for (const b of document.querySelectorAll('.walkKeys')) b.textContent = ['up', 'left', 'down', 'right'].map(firstKey).join('');
-  for (const li of document.querySelectorAll('[data-price]')) li.querySelector('kbd').textContent = firstKey(li.dataset.price);
   document.body.classList.toggle('lefty', options.lefty);
   keys.length = 0;
 }
@@ -205,7 +191,6 @@ function onLobby(msg) {
       kicks = [];
       outSince = [];
       effects = [];
-      buildWish = null;
       hurryMusic(false);
       tips = null;
       $('news').replaceChildren();
@@ -233,12 +218,6 @@ document.querySelectorAll('.openHowto').forEach((b) => { b.onclick = () => { use
 
 // The help page moves only while it is open.
 const lessons = [...document.querySelectorAll('[data-scene]')];
-for (const li of document.querySelectorAll('[data-price]')) {
-  const what = li.dataset.price;
-  const price = el('span', { className: 'price' }, icon('brick', 48), String(BUILDS[what].cost));
-  price.setAttribute('aria-label', cost(what));
-  li.append(price, el('kbd', { textContent: firstKey(what) }));
-}
 function teach(now = 0) {
   if (!$('howto').open) return;
   for (const c of lessons) {
@@ -303,7 +282,7 @@ function notices(a, b) {
   for (const o of b.shots) {
     if (known.has(o.id)) continue;
     if (o.owner === seat) continue; // seen and heard when we let go
-    muzzle(o.turret ? -1 : o.owner, o.fx, o.fy, side(o.fx));
+    muzzle(o.owner, o.fx, o.fy, side(o.fx));
   }
   for (const o of a.shots) {
     if (flying.has(o.id)) continue; // still in the air, or else it has come down
@@ -311,17 +290,7 @@ function notices(a, b) {
     play('splash', side(o.x));
     if (mine?.alive && options.shake) shake = Math.max(shake, 4 - Math.hypot(mine.x - o.x, mine.y - o.y));
   }
-  for (const list of ['walls', 'roofs']) {
-    for (const i of new Set([...a[list].keys(), ...b[list].keys()])) {
-      const [was, is] = [a[list].get(i)?.hits ?? 0, b[list].get(i)?.hits ?? 0];
-      if (was === is || b.grid[i] === '~') continue;
-      const [x, y] = [i % b.wide, Math.floor(i / b.wide)];
-      scatter(x, y, is > was ? ['#ffffff', '#e8d9c4'] : ['#d9704a', '#8f3d25', '#f08a5c'], is ? 5 : 11, is > was ? 1.6 : 3);
-      play(is > was ? 'build' : 'crack', side(x));
-    }
-  }
   const old = a.players[seat];
-  if (mine?.alive && old?.alive && mine.bricks > old.bricks) { play('brick'); add({ x: mine.x + 0.5, y: mine.y - 0.4, text: '+1 brick', color: '#ffc27d', life: 0.8 }); }
   const broken = [...b.grid].findIndex((c, i) => isBox(a.grid[i]) && a.grid[i] !== c && c !== '~');
   if (broken >= 0) play('crack', side(broken % b.wide));
   b.players.forEach((p, i) => {
@@ -347,12 +316,11 @@ function notices(a, b) {
 }
 /** A weapon goes off: a kick, a puff and a sound. */
 function muzzle(who, x, y, pan) {
-  if (who >= 0) kicks[who] = performance.now(); // a turret has no hands
+  if (who >= 0) kicks[who] = performance.now();
   scatter(x, y, ['#ffffff', '#bfe9ff'], 4, 2, 0.35);
   play('launch', pan);
 }
 
-const BUTTON = { wall: 2, roof: 3, turret: 4 }; // as the server knows them
 let spare = 0;
 const playing = () => lobby?.phase === 'play' && !!game;
 function advance(dt) {
@@ -366,7 +334,7 @@ function advance(dt) {
     const input = readInput();
     sent += 1;
     waiting.push({ n: sent, input });
-    send({ t: 'act', n: sent, d: input.dir, e: input.also, ...(input.dash && { a: 1 }), b: input.build ? BUTTON[input.build] : input.fire, ...(input.aim && { x: Math.round(input.aim.x * 100) / 100, y: Math.round(input.aim.y * 100) / 100 }) });
+    send({ t: 'act', n: sent, d: input.dir, e: input.also, ...(input.dash && { a: 1 }), b: input.fire, ...(input.aim && { x: Math.round(input.aim.x * 100) / 100, y: Math.round(input.aim.y * 100) / 100 }) });
     if (game.tick >= 0 && game.over === null) {
       const { x, y } = me;
       move(game, me, input.dir, input.also, input.dash);
@@ -386,16 +354,6 @@ const FRESH = 400; // ms; this long after a shot our own count is newer than the
 let shootTo = null; // where to shoot with the next move
 let stick = null;
 let flick = []; // a push of the stick so short that no move has used it yet
-let buildWish = null; // what to build with the next move: { what, to }
-
-/** Builds a wall in front of us, or a roof above. */
-function askBuild(what) {
-  const me = game?.players[seat];
-  if (!me?.alive || game.tick < 0 || game.over !== null) return;
-  if (canBuild(game, seat, what, ...buildCell(me, what, null))) { buildWish = { what, to: null }; return; }
-  const why = me.bricks < BUILDS[what].cost ? `Needs ${cost(what)}` : what === 'turret' && [...game.walls.values()].some((b) => b.turret && b.owner === seat) ? 'One turret at a time' : 'No room here';
-  refuse(me, why);
-}
 /** Says above our head why something did not work, and stays on the board when we are at its edge. */
 function refuse(me, why) {
   play('empty');
@@ -489,7 +447,7 @@ function letGo() {
   keys.length = 0;
   trail = [];
   flick = [];
-  stick = aim = shootTo = buildWish = null;
+  stick = aim = shootTo = null;
   loose = false;
   picked = -1;
   targets = [];
@@ -501,7 +459,6 @@ function letGo() {
 function press(code, what) {
   if (what === 'fire') { startAim('key'); return; }
   if (what === 'dash') { askDash(); return; }
-  if (BUILDS[what]) { askBuild(what); return; }
   if (!keys.some((k) => k.code === code)) keys.push({ code, what });
 }
 function release(code) {
@@ -540,9 +497,8 @@ function readInput() {
   const holds = aim && performance.now() - aim.since >= HOLD && live && worth(me);
   if ((loose || holds) && waitLeft() <= 0.01) { shoot(me); loose = false; }
   const dash = dashWish > performance.now() && !me.wind && live ? 1 : 0;
-  if (dash) { dashWish = 0; scatter(me.x, me.y + 0.3, ['#ffffff', '#d5e6ff'], 8, 2.2, 0.4); play('build'); }
-  const input = { dir, also, dash, aim: shootTo, fire: shootTo ? 1 : 0, build: '' };
-  if (!shootTo && buildWish) { Object.assign(input, { build: buildWish.what, aim: buildWish.to }); buildWish = null; }
+  if (dash) { dashWish = 0; scatter(me.x, me.y + 0.3, ['#ffffff', '#d5e6ff'], 8, 2.2, 0.4); play('dash'); }
+  const input = { dir, also, dash, aim: shootTo, fire: shootTo ? 1 : 0 };
   shootTo = null;
   return input;
 }
@@ -663,11 +619,6 @@ function updateText() {
       box.replaceChildren(...Array.from({ length: HEARTS }, (_, i) => el('span', { textContent: '♥', className: i < me.hearts ? '' : 'gone' })));
       box.setAttribute('aria-label', `${me.hearts} of ${HEARTS} hearts`);
     });
-    when('bricks', String(me.bricks), (p) => {
-      p.lastChild.textContent = `${me.bricks} / ${BRICKS.most}`;
-      p.title = 'Your bricks';
-      for (const b of buildButtons) b.classList.toggle('short', me.bricks < BUILDS[b.dataset.build].cost);
-    });
     const left = loadLeft();
     $('loadBar').classList.toggle('busy', left > 0);
     pad.classList.toggle('busy', left > 0);
@@ -785,7 +736,7 @@ function frame(now) {
   const { rings, warn } = tideOf(seconds(game), wide);
   drawBoard(ctx, {
     calm,
-    wide, tall, grid: board.grid, walls: board.walls, roofs: board.roofs, t: now / 1000, shots, blasts: game.blasts, players, seat, rings, warn,
+    wide, tall, grid: board.grid, t: now / 1000, shots, blasts: game.blasts, players, seat, rings, warn,
     effects,
     aim: aimed,
     loaded: 1 - left,

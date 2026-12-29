@@ -36,7 +36,7 @@ test('the shop asks for the level first, then for the gold, and sells everything
   assert.equal(equip(p, 'wide'), false, 'not bought');
   assert.equal(equip(p, STARTER) && p.gun, STARTER);
   assert.equal(AMMO_SLOTS, 2);
-  assert.deepEqual([Object.keys(GUNS).length, Object.keys(AMMO).length], [6, 11]);
+  assert.deepEqual([Object.keys(GUNS).length, Object.keys(AMMO).length], [6, 10]);
 });
 
 test('winning pays most; short, lonely and half games pay less', () => {
@@ -81,12 +81,12 @@ test('a profile is shared by everyone with the key, kept while used, and never l
   broken = false;
   const back = await all.get(KEY);
   assert.notEqual(back, p);
-  assert.deepEqual(showProfile(back), { xp: 350, gold: 200, owned: ['pistol', 'blaster'], gun: 'blaster', ammo: [], story: {} });
+  assert.deepEqual(showProfile(back), { xp: 350, gold: 200, owned: ['pistol', 'blaster'], gun: 'blaster', ammo: [], story: {}, found: {} });
 });
 
 test('gear that no longer exists is left out', async () => {
   const all = new Profiles({ load: async () => ({ xp: 10, gold: 5, owned: ['laser', 'ice', 'ice'], gun: 'laser', ammo: ['laser', 'ice', 'wide'] }), save() {}, waits: () => false, retry() {} });
-  assert.deepEqual(showProfile(await all.get(KEY)), { xp: 10, gold: 5, owned: ['pistol', 'ice'], gun: 'pistol', ammo: ['ice'], story: {} });
+  assert.deepEqual(showProfile(await all.get(KEY)), { xp: 10, gold: 5, owned: ['pistol', 'ice'], gun: 'pistol', ammo: ['ice'], story: {}, found: {} });
 });
 
 // ---------- in a room ----------
@@ -163,7 +163,7 @@ test('the shop over http: own gear, buying, and nothing for strangers', async ()
   assert.deepEqual([first.status, first.headers.get('access-control-allow-origin'), await first.json()], [200, null, { ...newProfile(), no: '' }]);
   const p = await server.profiles.get(KEY);
   server.profiles.pay(p, { gold: 200, xp: 100 });
-  assert.deepEqual(await (await ask({ key: KEY, buy: 'quick' })).json(), { xp: 100, gold: 80, owned: ['pistol', 'quick'], gun: 'pistol', ammo: ['quick'], story: {}, no: '' });
+  assert.deepEqual(await (await ask({ key: KEY, buy: 'quick' })).json(), { xp: 100, gold: 80, owned: ['pistol', 'quick'], gun: 'pistol', ammo: ['quick'], story: {}, found: {}, no: '' });
   assert.equal((await (await ask({ key: KEY, buy: 'long' })).json()).no, 'gold');
   assert.deepEqual((await (await ask({ key: KEY, equip: 'quick' })).json()).ammo, []);
   for (const origin of ['http://elsewhere.test', 'http://game.test']) assert.equal((await ask({ key: KEY }, { origin })).status, 403); // no website has the shop, not even ours

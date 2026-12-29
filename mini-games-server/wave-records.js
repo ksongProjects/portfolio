@@ -24,6 +24,8 @@ class MemoryRecords {
       .filter((r) => r.place <= SHOWN || r.mine);
   }
 
+  async forget(player) { for (const [id, r] of this.runs) if (r.player === player) this.runs.delete(id); }
+
   async close() {}
 }
 
@@ -42,7 +44,8 @@ const TABLE = `
     updated_at timestamptz not null default now(),
     primary key (season, variant, player)
   );
-  create index if not exists arcade_wave_runs_best on arcade_wave_runs (season, variant, points desc, updated_at)`;
+  create index if not exists arcade_wave_runs_best on arcade_wave_runs (season, variant, points desc, updated_at);
+  alter table arcade_wave_runs enable row level security -- only this server reads it, never a website`;
 
 /** Makes its own table the first time it is used. */
 class DatabaseRecords {
@@ -77,6 +80,11 @@ class DatabaseRecords {
       select place::int, name, points, wave, kos, gun, player = ${player} as mine
       from ranked where place <= ${SHOWN} or player = ${player} order by place`;
     return rows.map((row) => ({ ...row }));
+  }
+
+  async forget(player) {
+    await this.ready();
+    await this.sql`delete from arcade_wave_runs where player = ${player}`;
   }
 
   close() { return this.sql.end({ timeout: 2 }); }

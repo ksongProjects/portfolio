@@ -1,4 +1,4 @@
-import { BLAST, BRICKS, BUILDS, DASH, DIRS, DT, TIDE, at, canBuild, canSee, cellOf, comesBack, friends, hopOf, inRush, isBox, isCrown, isFree, isSiege, landings, mates, onHill, partOf, ringOf, rollAt, seconds, secondsToCross, speedOf, splashOf, surpriseCells, surpriseNow, teamOf, tideOf, towerAt, wayOf } from './arcade.js';
+import { BLAST, DASH, DIRS, DT, TIDE, at, canSee, cellOf, comesBack, hopOf, inRush, isBox, isCrown, isDrop, isFloor, isFree, isSiege, landings, mates, onHill, partOf, ringOf, rollAt, seconds, secondsToCross, speedOf, splashOf, surpriseCells, surpriseNow, teamOf, tideOf, towerAt, wantsDrop, wayOf } from './arcade.js';
 import { AMMO, AMMO_SLOTS, GUNS, STARTER, statsOf } from './arcade-gear.js';
 
 const MARGIN = 0.12; // seconds kept free before and after a splash
@@ -171,8 +171,7 @@ export function createArcadeBot(skill, random = Math.random, dashes = true) {
     let best = null;
     let least = Infinity;
     for (let i = 0; i < w.grid.length; i += 1) {
-      const wall = w.walls.get(i);
-      if (!isBox(w.grid[i]) && (!wall || friends(w, wall.owner, seat))) continue;
+      if (!isBox(w.grid[i])) continue;
       const to = { x: i % w.wide, y: Math.floor(i / w.wide) };
       const mine = Math.hypot(to.x - p.x, to.y - p.y);
       const cost = mine + Math.hypot(to.x - f.x, to.y - f.y);
@@ -196,9 +195,9 @@ export function createArcadeBot(skill, random = Math.random, dashes = true) {
     // Close enough to shoot, but not closer, and never long in one place.
     const { range } = statsOf(p);
     const late = w.trip || w.wave ? 0 : seconds(w) > TIDE.start - 15 ? 1.2 : 0.05;
-    const wants = (c) => (w.grid[c.i] === 'b' && p.bricks < BRICKS.most ? 2.5 : 0);
+    const wants = (c) => (isDrop(w.grid[c.i]) && wantsDrop(p, w.grid[c.i]) ? 2.5 : 0);
     route = null;
-    if (isCrown(w.map)) route = distances(w, p, (i) => onHill(w, { x: i % w.wide, y: Math.floor(i / w.wide) }) && '.b'.includes(w.grid[i]));
+    if (isCrown(w.map)) route = distances(w, p, (i) => onHill(w, { x: i % w.wide, y: Math.floor(i / w.wide) }) && isFloor(w.grid[i]));
     if (w.trip && !teamOf(seat) && wayOf(w).length) route = distances(w, p, (i) => wayOf(w).includes(i));
     if (isSiege(w.map)) {
       const guard = guards(w, seat);
@@ -206,7 +205,7 @@ export function createArcadeBot(skill, random = Math.random, dashes = true) {
       const near = guard ? 4 : range * 0.8;
       const prey = !guard && seat % 3 === 1 ? foes.map(({ f }) => f).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0] : null;
       const place = prey ?? tower;
-      route = distances(w, p, (i) => Math.hypot((i % w.wide) - place.x, Math.floor(i / w.wide) - place.y) < near && '.b'.includes(w.grid[i]));
+      route = distances(w, p, (i) => Math.hypot((i % w.wide) - place.x, Math.floor(i / w.wide) - place.y) < near && isFloor(w.grid[i]));
     }
     const like = (c) => {
       if (route) {
@@ -224,30 +223,6 @@ export function createArcadeBot(skill, random = Math.random, dashes = true) {
       if (value > most) { most = value; best = c; }
     }
     if (best) path = pathTo(best);
-  }
-
-  /** A roof against a shot that is about to land on us, a wall between us and a rival, and now and then a roof on our own tower. */
-  function pickBuild(w, seat, foes) {
-    const p = w.players[seat];
-    if (!p.bricks || random() > skill) return null;
-    const [x, y] = cellOf(p);
-    const wish = (build, to) => (canBuild(w, seat, build, to.x, to.y) ? { build, aim: to } : null);
-    if (p.bricks >= BUILDS.roof.cost) {
-      if (w.shots.some((o) => o.x === x && o.y === y && o.left < 20 && !mates(w, o.owner, seat))) return wish('roof', { x, y });
-      if (w.teams && random() < 0.05) {
-        for (let dy = -2; dy <= 2; dy += 1) for (let dx = -2; dx <= 2; dx += 1) if (Math.hypot(dx, dy) <= 2 && towerAt(w, x + dx, y + dy) === teamOf(seat) && random() < 0.4) return wish('roof', { x: x + dx, y: y + dy });
-      }
-    }
-    if (p.bricks >= BUILDS.turret.cost && random() < 0.1) {
-      const [dx, dy] = DIRS[1 + Math.floor(random() * 4)];
-      const turret = wish('turret', { x: x + dx, y: y + dy });
-      if (turret) return turret;
-    }
-    if (random() > 0.05) return null;
-    const near = foes.map(({ f }) => [f.x - p.x, f.y - p.y]).filter(([dx, dy]) => { const far = Math.hypot(dx, dy); return far > 3 && far < 8; })[0];
-    if (!near) return null;
-    const flat = Math.abs(near[0]) > Math.abs(near[1]);
-    return wish('wall', { x: x + (flat ? Math.sign(near[0]) : 0), y: y + (flat ? 0 : Math.sign(near[1])) });
   }
 
   /** Too late to walk away? Then dash, if it can and is good enough to see it in time. Returns the way, or 0. */
@@ -281,7 +256,7 @@ export function createArcadeBot(skill, random = Math.random, dashes = true) {
       if (!f?.alive || i === seat || elsewhere(w, p, f)) return [];
       if (!mates(w, i, seat) && !canSee(w, p, f)) { if (!seen.has(i)) seen.set(i, { x: f.x, y: f.y }); return []; } // it remembers where they were
       const old = seen.get(i) ?? f;
-      const pace = speedOf(f) / Math.max(speedOf(f), Math.hypot(f.x - old.x, f.y - old.y) / DT);
+      const pace = speedOf(f) / Math.max(speedOf(f), Math.hypot(f.x - old.x, f.y - old.y) / DT, 1e-6); // some cannot move at all
       seen.set(i, { x: f.x, y: f.y });
       return mates(w, i, seat) ? [] : [{ f, vx: ((f.x - old.x) / DT) * pace, vy: ((f.y - old.y) / DT) * pace }];
     });
@@ -304,8 +279,7 @@ export function createArcadeBot(skill, random = Math.random, dashes = true) {
       if (to) target = { ...to, left: statsOf(p).mag > 3 && p.rounds < statsOf(p).mag ? 2 : 4 + (1 - skill) * 10 };
       else rest = 12;
     }
-    const plan = !fire && w.tick % 6 === seat ? pickBuild(w, seat, foes) : null;
-    const act = { also: 0, aim, target: aim?.target ?? -1, fire, ...plan };
+    const act = { also: 0, aim, target: aim?.target ?? -1, fire };
     const away = pickDash(w, seat);
     if (away) { path = []; wait = 0; return { dir: away, dash: 1, ...act }; }
 

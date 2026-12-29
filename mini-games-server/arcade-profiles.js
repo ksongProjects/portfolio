@@ -2,22 +2,41 @@ import { createHash } from 'node:crypto';
 import postgres from 'postgres';
 import { buy, equip, isAmmo, isGun, newProfile, AMMO_SLOTS, STARTER } from './rules/arcade-gear.js';
 import { STORY } from './rules/arcade-story.js';
+import { STOPS } from './rules/arcade-tale.js';
+import { cardOf } from './rules/arcade-waves.js';
 
 const KEEP_MS = 10 * 60_000; // how long a profile nobody uses stays in memory
 const MAX_KEPT = 5000;
 const KEY = /^[\w-]{16,64}$/;
+export const isKey = (key) => typeof key === 'string' && KEY.test(key);
+export const fingerprint = (text) => createHash('sha256').update(text).digest('hex');
 
 /**
  * Gold, experience and gear of every Puddle Kings player. A player is a random key kept in their browser;
  * only a fingerprint of it is stored. Everyone who uses the same key shares one profile object.
+ * `accounts` knows the keys of phones that have signed in and belong to a player from another phone, see accounts.js.
  */
 export class Profiles {
-  constructor(store) { Object.assign(this, { store, kept: new Map() }); }
+  constructor(store, accounts = null) { Object.assign(this, { store, accounts, kept: new Map(), owners: new Map() }); }
 
   /** The profile of this key, or null if the key is no key. Fails while the database does not answer. */
   async get(key) {
-    if (typeof key !== 'string' || !KEY.test(key)) return null;
-    const id = createHash('sha256').update(key).digest('hex');
+    if (!isKey(key)) return null;
+    const own = fingerprint(key);
+    if (this.accounts && !this.owners.has(own)) {
+      const asked = this.owners;
+      const owner = await this.accounts.playerOf(own);
+      if (asked === this.owners) this.owners.set(own, owner); // unless somebody signed in meanwhile
+      return this.load(owner);
+    }
+    return this.load(this.owners.get(own) ?? own);
+  }
+
+  /** A key belongs to another player now, or many do. */
+  moved() { this.owners = new Map(); }
+
+  /** The profile of this player. */
+  async load(id) {
     let entry = this.kept.get(id);
     if (!entry) {
       if (this.kept.size >= MAX_KEPT) throw new Error('Too many players at once');
@@ -30,8 +49,24 @@ export class Profiles {
   }
 
   save(profile) {
-    const { id, xp, gold, owned, gun, ammo, story } = profile;
-    this.store.save({ id, xp, gold, owned: [...owned], gun, ammo: [...ammo], story: { ...story } });
+    const { id, xp, gold, owned, gun, ammo, story, found } = profile;
+    this.store.save({ id, xp, gold, owned: [...owned], gun, ammo: [...ammo], story: { ...story }, found: { ...found } });
+  }
+
+  /** Adds what one player has to another: the higher number of both, and all of the gear. */
+  async merge(from, to) {
+    const [guest, owner] = await Promise.all([this.load(from), this.load(to)]);
+    for (const key of ['xp', 'gold']) owner[key] = Math.max(owner[key], guest[key]);
+    owner.owned = [...new Set([...owner.owned, ...guest.owned])];
+    for (const [id, stars] of Object.entries(guest.story)) owner.story[id] = Math.max(owner.story[id] ?? 0, stars);
+    owner.found = { ...guest.found, ...owner.found };
+    this.save(owner);
+  }
+
+  /** Deletes a player for good. */
+  async remove(id) {
+    this.kept.delete(id);
+    await this.store.remove(id);
   }
 
   /** Buys or takes something. Returns why not, or ''. */
@@ -53,24 +88,27 @@ export class Profiles {
   /** Forgets who has not been here for a while, and tries again to save what could not be saved. `inUse` holds the profiles of people in a room. */
   sweep(inUse = new Set(), now = Date.now()) {
     for (const [id, entry] of this.kept) if (now - entry.usedAt > KEEP_MS && !inUse.has(id) && !this.store.waits(id)) this.kept.delete(id);
+    if (this.owners.size > MAX_KEPT) this.moved();
     this.store.retry();
   }
 }
 
 /** What the browser may know about its own player. */
-export const showProfile = ({ xp, gold, owned, gun, ammo, story }) => ({ xp, gold, owned, gun, ammo, story });
+export const showProfile = ({ xp, gold, owned, gun, ammo, story, found }) => ({ xp, gold, owned, gun, ammo, story, found });
 
 /** Leaves out gear and levels that do not exist any more. */
 function clean(saved) {
   const p = { ...newProfile(), ...saved };
+  if (p.owned.includes('lucky')) p.gold += 200; // this ammo is gone, so its price comes back
   p.owned = [...new Set([STARTER, ...p.owned])].filter((id) => isGun(id) || isAmmo(id));
   if (!isGun(p.gun) || !p.owned.includes(p.gun)) p.gun = STARTER;
   p.ammo = p.ammo.filter((id) => isAmmo(id) && p.owned.includes(id)).slice(0, AMMO_SLOTS);
-  p.story = Object.fromEntries(STORY.flatMap(({ id }) => (p.story[id] >= 1 ? [[id, Math.min(3, Math.floor(p.story[id]))]] : [])));
+  p.story = Object.fromEntries([...STORY, ...STOPS].flatMap(({ id }) => (p.story[id] >= 1 ? [[id, Math.min(3, Math.floor(p.story[id]))]] : [])));
+  p.found = Object.fromEntries(STOPS.flatMap(({ id }) => (cardOf(p.found?.[id]) ? [[id, p.found[id]]] : [])));
   return p;
 }
 
-export const createProfiles = (url) => new Profiles(url ? new DatabaseStore(url) : new MemoryStore());
+export const createProfiles = (url, accounts) => new Profiles(url ? new DatabaseStore(url) : new MemoryStore(), accounts);
 
 /** For local work and tests. It is empty again after a restart. */
 class MemoryStore {
@@ -79,6 +117,8 @@ class MemoryStore {
   async load(id) { return this.rows.get(id) ?? null; }
 
   save(row) { this.rows.set(row.id, row); }
+
+  async remove(id) { this.rows.delete(id); }
 
   waits() { return false; }
 
@@ -98,7 +138,9 @@ const TABLE = `
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now()
   );
-  alter table arcade_players add column if not exists story jsonb not null default '{}' -- stars by level`;
+  alter table arcade_players add column if not exists story jsonb not null default '{}'; -- stars by level
+  alter table arcade_players add column if not exists found jsonb not null default '{}'; -- what was found at each stop of the tale
+  alter table arcade_players enable row level security -- only this server reads it, never a website`;
 
 /** Makes its own table the first time it is used. */
 class DatabaseStore {
@@ -120,7 +162,7 @@ class DatabaseStore {
   async load(id) {
     if (this.waiting.has(id)) return this.waiting.get(id);
     await this.ready();
-    const [row] = await this.sql`select xp, gold, owned, gun, ammo, story from arcade_players where id = ${id}`;
+    const [row] = await this.sql`select xp, gold, owned, gun, ammo, story, found from arcade_players where id = ${id}`;
     return row ? { ...row } : null;
   }
 
@@ -129,6 +171,13 @@ class DatabaseStore {
   save(row) {
     this.waiting.set(row.id, row);
     this.retry();
+  }
+
+  async remove(id) {
+    this.waiting.delete(id);
+    await this.saving; // it may be on its way
+    await this.ready();
+    await this.sql`delete from arcade_players where id = ${id}`;
   }
 
   /** Saves what is waiting. A failed one stays and is tried again later. */
@@ -140,10 +189,10 @@ class DatabaseStore {
   async saveAll() {
     await this.ready();
     for (const row of this.waiting.values()) { // what is saved while it runs comes last, so it is seen too
-      const { id, xp, gold, owned, gun, ammo, story } = row;
+      const { id, xp, gold, owned, gun, ammo, story, found } = row;
       await this.sql`
-        insert into arcade_players (id, xp, gold, owned, gun, ammo, story) values (${id}, ${xp}, ${gold}, ${owned}, ${gun}, ${ammo}, ${this.sql.json(story)})
-        on conflict (id) do update set xp = excluded.xp, gold = excluded.gold, owned = excluded.owned, gun = excluded.gun, ammo = excluded.ammo, story = excluded.story, updated_at = now()`;
+        insert into arcade_players (id, xp, gold, owned, gun, ammo, story, found) values (${id}, ${xp}, ${gold}, ${owned}, ${gun}, ${ammo}, ${this.sql.json(story)}, ${this.sql.json(found)})
+        on conflict (id) do update set xp = excluded.xp, gold = excluded.gold, owned = excluded.owned, gun = excluded.gun, ammo = excluded.ammo, story = excluded.story, found = excluded.found, updated_at = now()`;
       if (this.waiting.get(id) === row) this.waiting.delete(id);
     }
   }

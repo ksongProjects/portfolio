@@ -7,6 +7,8 @@ import * as demo from '../../public/games/demo-rules.js';
 import { botKit, createArcadeBot } from '../rules/arcade-bot.js';
 import { GUNS, HEARTS, STARTER, statsOf } from '../rules/arcade-gear.js';
 import * as full from '../rules/arcade.js';
+import { STOPS, TALE } from '../rules/arcade-tale.js';
+import { RANKS } from '../rules/arcade-weekly.js';
 import { seeded } from './seeded.js';
 
 const kit = () => ({ gun: STARTER, ammo: [] });
@@ -14,27 +16,26 @@ const kit = () => ({ gun: STARTER, ammo: [] });
 const onPage = (w) => ({ ...demo.unpack(JSON.parse(JSON.stringify(full.pack(w)))), ...demo.unpackBoard(JSON.parse(JSON.stringify(full.packBoard(w)))) });
 
 test('the numbers are those of the server', () => {
-  for (const key of ['DT', 'BLAST', 'TIDE', 'DIRS', 'BUILDS', 'DASH']) assert.deepEqual(demo[key], full[key], key);
+  for (const key of ['DT', 'BLAST', 'TIDE', 'DIRS', 'DASH']) assert.deepEqual(demo[key], full[key], key);
   assert.equal(demo.HEARTS, HEARTS);
-  assert.equal(demo.BRICKS.most, full.BRICKS.most);
   assert.deepEqual(demo.COLORS, full.COLORS.slice(0, full.seatsOf('solo')));
   for (const [key, value] of Object.entries(demo.PISTOL)) assert.deepEqual(GUNS[STARTER][key], value, key);
   for (let t = 0; t < 200; t += 0.7) assert.deepEqual(demo.tideOf(t, 15), full.tideOf(t, 15));
   for (let n = 0; n < 50; n += 1) assert.deepEqual(botKit(full.LEVELS.easy.skill[1], seeded(n)), kit(), 'the bots of the demo only have the pistol too');
 });
 
-test('in whole games the page walks, aims and builds like the server', () => {
+test('in whole games the page walks and aims like the server', () => {
   let compared = 0;
   for (let game = 0; game < 4; game += 1) {
     const random = seeded(game + 1);
-    const w = full.createWorld({ map: 'town', kits: [kit(), kit(), kit(), kit()], random });
+    const w = full.createWorld({ map: 'town', kits: [kit(), kit(), kit(), kit()], drops: 'h', random });
     const bots = w.players.map(() => createArcadeBot(0.5, random, game % 2 === 1));
     while (w.over === null) {
       full.step(w, w.players.map((p, seat) => (p.alive ? bots[seat](w, seat) : null)));
       if (w.tick < 0 || w.tick % 23) continue;
       const page = onPage(w);
-      assert.deepEqual(page.players.map((p) => [p.alive, p.hearts, p.bricks, p.load, p.kos, p.rounds, p.wind, p.rush]), w.players.map((p) => [p.alive, p.hearts, p.bricks, p.load, p.kos, p.rounds, p.wind, p.rush]));
-      assert.deepEqual(page.shots.map((s) => [s.owner, s.x, s.y, s.left, s.turret]), w.shots.map((s) => [s.owner, s.x, s.y, s.left, !!s.turret]));
+      assert.deepEqual(page.players.map((p) => [p.alive, p.hearts, p.load, p.kos, p.rounds, p.wind, p.rush]), w.players.map((p) => [p.alive, p.hearts, p.load, p.kos, p.rounds, p.wind, p.rush]));
+      assert.deepEqual(page.shots.map((s) => [s.owner, s.x, s.y, s.left]), w.shots.map((s) => [s.owner, s.x, s.y, s.left]));
       // Places travel with four decimals, so give both the same ones.
       const real = { ...w, players: w.players.map((p, seat) => ({ ...p, x: page.players[seat].x, y: page.players[seat].y })) };
       real.players.forEach((theirs, seat) => {
@@ -46,13 +47,6 @@ test('in whole games the page walks, aims and builds like the server', () => {
         assert.deepEqual(demo.landingOf(page, mine, to), land);
         const { splash } = statsOf(theirs);
         assert.deepEqual(demo.splashOf(page, { ...land, splash }), full.splashOf(real, { ...land, splash }));
-        for (const what of Object.keys(demo.BUILDS)) {
-          for (const at of [null, to]) {
-            const cell = demo.buildCell(mine, what, at);
-            assert.deepEqual(cell, full.buildCell(theirs, what, at));
-            assert.equal(demo.canBuild(page, seat, what, ...cell), full.canBuild(real, seat, what, ...cell), `${what} at ${cell}`);
-          }
-        }
         for (let n = 0; n < 14; n += 1) {
           const [dir, also, dash] = [Math.floor(random() * 5), Math.floor(random() * 5), random() < 0.2 ? 1 : 0];
           demo.move(page, mine, dir, also, dash);
@@ -71,7 +65,7 @@ test('in the demo a shot hits the rival you picked and never the one who shoots'
   let hits = 0;
   for (let game = 0; game < 6; game += 1) {
     const random = seeded(game + 20);
-    const w = full.createWorld({ map: 'town', kits: [kit(), kit(), kit(), kit()], random });
+    const w = full.createWorld({ map: 'town', kits: [kit(), kit(), kit(), kit()], drops: 'h', random });
     const bots = w.players.map(() => createArcadeBot(0.3, random, false));
     while (w.over === null && w.tick < 80 * 60) {
       full.step(w, w.players.map((p, seat) => (p.alive ? bots[seat](w, seat) : null)));
@@ -118,6 +112,10 @@ test('the website has nothing of the full game', async () => {
   const names = (await readdir(folder, { recursive: true })).filter((name) => /\.(js|html|css)$/.test(name));
   assert.ok(names.length > 8);
   const text = (await Promise.all(names.map((name) => readFile(new URL(name.replaceAll('\\', '/'), folder), 'utf8')))).join('\n');
-  const secrets = [...Object.values(full.MAPS).map((m) => m.name), ...Object.entries(GUNS).filter(([id]) => id !== STARTER).map(([, g]) => g.name), 'Core Siege', 'quarter:'];
-  assert.deepEqual(secrets.filter((s) => text.includes(s)), []);
+  const secrets = [...Object.values(full.MAPS).map((m) => m.name), ...Object.entries(GUNS).filter(([id]) => id !== STARTER).map(([, g]) => g.name), 'Core Siege', 'quarter:',
+    ...STOPS.map((s) => s.name), ...TALE.map((c) => c.name), ...RANKS.filter((r) => r.id !== 'king').map((r) => r.name), 'Weekly', 'Challenge', 'Pebble', 'Baron', 'Nimbus'];
+  // Whole words, because `puddle` and `sea` are also parts of other words.
+  assert.deepEqual(secrets.filter((s) => new RegExp(`(?<!\\w)${s}(?!\\w)(?! Kings)`).test(text)), []);
+  const pictures = (await readdir(folder, { recursive: true })).filter((name) => /\.(png|jpe?g|webp|gif|svg)$/.test(name));
+  assert.deepEqual(pictures, ['invite.png'], 'no pictures of the full game either');
 });

@@ -1,15 +1,15 @@
 // How a run in wave mode goes, see arcade-waves.js for who comes and what there is to win.
-import { DT, at, cellOf, createWorld, isFree, newPlayer, seatsOf, step } from './arcade.js';
+import { DIRS, DT, at, cellOf, createWorld, isFree, newPlayer, seatsOf, step, ownAmmo } from './arcade.js';
 import { HEARTS, STARTER, isGun } from './arcade-gear.js';
-import { KINDS, VARIANTS, kindOf } from './arcade-waves.js';
+import { GANG_IDS, KINDS, VARIANTS, kindOf } from './arcade-waves.js';
 import { createArcadeBot, distances } from './arcade-bot.js';
 
 const KIND_IDS = Object.keys(KINDS);
-const ticks = (seconds) => Math.round(seconds / DT);
-const FIRST_FOE = 3; // the seats before are for people
-const READY = ticks(2.2);
-const PICK = ticks(25); // then the first card is taken
-const ENTRY = ticks(0.9); // whoever comes in blinks this long, and does nothing yet
+export const ticks = (seconds) => Math.round(seconds / DT);
+export const FIRST_FOE = 3; // the seats before are for people
+export const READY = ticks(2.2);
+export const PICK = ticks(25); // then the first card is taken
+export const ENTRY = ticks(0.9); // whoever comes in blinks this long, and does nothing yet
 
 const BOSS_GUNS = ['pistol', 'blaster', 'bazooka', 'bowler', 'rapid', 'mortar'];
 
@@ -24,14 +24,15 @@ const REWARDS = {
 const SURE = 10; // from this wave on a boss leaves the sensor, if you do not have it yet
 
 /** Three different rewards. At most one of them is a weapon. */
-export function dealCards(w) {
+export function dealCards(w, n = w.wave.n) {
+  const random = w.wave.luck ?? w.random;
   const p = w.players[0];
-  const { n, variant } = w.wave;
+  const { variant } = w.wave;
   const have = (id) => (id === 'life' ? p.most - HEARTS : isGun(id) ? Number(p.gun === id) : p.ammo.filter((a) => a === id).length);
-  const cards = n >= SURE && isBossWave(variant, n) && !have('homing') ? ['homing'] : [];
+  const cards = VARIANTS[variant] && n >= SURE && isBossWave(variant, n) && !have('homing') ? ['homing'] : [];
   while (cards.length < 3) {
     const fits = Object.entries(REWARDS).filter(([id, r]) => n >= r.from && have(id) < r.most && !cards.includes(id) && !(id === 'bath' && p.hearts >= p.most) && !(isGun(id) && cards.some(isGun)));
-    let dice = w.random() * fits.reduce((sum, [, r]) => sum + r.odds, 0);
+    let dice = random() * fits.reduce((sum, [, r]) => sum + r.odds, 0);
     const found = fits.find(([, r]) => (dice -= r.odds) < 0) ?? fits.at(-1);
     if (!found) break;
     cards.push(found[0]);
@@ -45,7 +46,7 @@ export function waveList(variant, n, random) {
   const { crowd, bosses } = VARIANTS[variant];
   let budget = Math.round((3 + 1.5 * n) * crowd * (bosses > 1 && isBossWave(variant, n) ? 0.5 : 1)); // fewer beside a boss
   const list = [];
-  const kinds = KIND_IDS.filter((id) => id !== 'boss' && n >= KINDS[id].from);
+  const kinds = GANG_IDS.filter((id) => id !== 'boss' && n >= KINDS[id].from);
   while (budget > 0) {
     const fits = kinds.filter((id) => KINDS[id].cost <= budget);
     const id = fits[Math.floor(random() * fits.length)];
@@ -65,55 +66,59 @@ export function createWaves(variant, random = Math.random) {
   return w;
 }
 
-/** Lets one of them in, somewhere with room and not right beside the player. */
-function enter(w, id) {
-  const { n } = w.wave;
+/** Lets one of them in, somewhere with room and not right beside the player. The story says how hard, how many hearts, and sometimes where. */
+export function enter(w, id, { hard: n = w.wave.n, hearts: given = 0, place: at0 = null } = {}) {
   const kind = KINDS[id];
   const me = w.players[0];
   const cells = w.grid.flatMap((c, i) => {
     const [x, y] = [i % w.wide, Math.floor(i / w.wide)];
-    const free = '.b'.includes(c) && !w.walls.has(i) && !w.players.some((p) => p?.alive && Math.hypot(p.x - x, p.y - y) < 1.5);
+    const free = c === '.' && !w.players.some((p) => p?.alive && Math.hypot(p.x - x, p.y - y) < 1.5);
     return free ? [{ x, y, far: Math.hypot(me.x - x, me.y - y) }] : [];
   });
   const good = cells.filter((c) => c.far >= 5);
-  const place = good.length ? good[Math.floor(w.random() * good.length)] : cells.sort((a, b) => b.far - a.far)[0];
+  const place = at0 ?? (good.length ? good[Math.floor(w.random() * good.length)] : cells.sort((a, b) => b.far - a.far)[0]);
   if (!place) return false;
   let seat = w.players.findIndex((p, i) => i >= FIRST_FOE && !p.alive && w.tick - p.outAt > ticks(1)); // the last one there has to fade first
   if (seat < 0) seat = w.players.length;
   const late = Math.max(0, n - 6); // from here on they get tougher, without end
-  const hearts = id === 'boss' ? kind.hearts + Math.floor(n * (w.wave.variant === 'boss' ? 1.6 : 0.9)) : kind.hearts + Math.floor(late / 5);
-  const gun = id === 'boss' ? BOSS_GUNS[(Math.ceil(n / VARIANTS[w.wave.variant].bosses) - 1) % BOSS_GUNS.length] : kind.gun;
+  const hearts = given ? given : id === 'boss' ? kind.hearts + Math.floor(n * (w.wave.variant === 'boss' ? 1.6 : 0.9)) : kind.hearts + Math.floor(late / 5);
+  const gun = id === 'boss' && VARIANTS[w.wave.variant] ? BOSS_GUNS[(Math.ceil(n / VARIANTS[w.wave.variant].bosses) - 1) % BOSS_GUNS.length] : kind.gun;
   const skill = Math.min(0.95, kind.skill + n * 0.025);
   const p = newPlayer({ gun, ammo: kind.ammo, hearts }, seat, place.x, place.y);
-  w.players[seat] = Object.assign(p, { kind: 1 + KIND_IDS.indexOf(id), pace: Math.min(1.05, kind.pace + late * 0.02), safe: ENTRY, load: ENTRY, fuse: 0, bricks: 0 });
+  w.players[seat] = Object.assign(p, { kind: 1 + KIND_IDS.indexOf(id), pace: Math.min(1.05, kind.pace + late * 0.02), safe: ENTRY, load: ENTRY, fuse: 0, ...(kind.climbs && { climbs: true }) });
   w.wave.minds[seat] = { bot: createArcadeBot(skill, w.random), asleep: ENTRY, rain: ticks(3) };
-  return true;
+  return seat;
 }
 const FUSE = ticks(0.65);
-const bombAt = (w, owner, x, y, seconds, splash, damage = 1) => {
-  w.shots.push({ id: w.nextId, owner, turret: true, rocket: false, roll: false, pierce: false, soft: 1, fx: x, fy: y, x, y, left: ticks(seconds), time: ticks(seconds), splash, round: true, damage, cold: false, hops: 0, hop: false });
+export const bombAt = (w, owner, x, y, seconds, splash, damage = 1, more = {}) => {
+  w.shots.push({ id: w.nextId, owner, handless: true, rocket: false, roll: false, pierce: false, soft: 1, fx: x, fy: y, x, y, left: ticks(seconds), time: ticks(seconds), splash, round: true, damage, cold: false, hops: 0, hop: false, ...more });
   w.nextId += 1;
 };
 
+/** One step of the shortest way to somebody or something: [direction, x and y of the next cell]. */
+export function wayTo(w, p, mind, to) {
+  const [mx, my] = cellOf(to);
+  const goal = my * w.wide + mx;
+  if (mind.goal !== goal || mind.version !== w.version) Object.assign(mind, { goal, version: w.version, far: distances(w, p, (i) => i === goal) });
+  const [x, y] = cellOf(p);
+  if (Math.hypot(p.x - x, p.y - y) > 0.12 && mind.dir) return [mind.dir, x + DIRS[mind.dir][0], y + DIRS[mind.dir][1]];
+  const ways = [1, 2, 3, 4].map((d) => [d, x + DIRS[d][0], y + DIRS[d][1]]).filter(([, cx, cy]) => !'#~'.includes(at(w, cx, cy)));
+  ways.sort((a, b) => mind.far[a[2] * w.wide + a[1]] - mind.far[b[2] * w.wide + b[1]]);
+  const next = goal === y * w.wide + x ? [0, x, y] : ways[0] ?? [0, x, y];
+  [mind.dir] = next;
+  return next;
+}
+
 /** Runs at the player the shortest way. Close enough, it stands still, swells, and bursts. */
-function popper(w, seat, mind) {
+export function popper(w, seat, mind, me = w.players[0]) {
   const p = w.players[seat];
-  const me = w.players[0];
   if (p.fuse) {
     p.fuse -= 1;
     if (!p.fuse) { bombAt(w, seat, ...cellOf(p), DT, 1); Object.assign(p, { alive: false, outAt: w.tick, by: -1, hearts: 0, moving: false }); }
     return { dir: 0, also: 0, aim: null, fire: 0 };
   }
   if (Math.hypot(me.x - p.x, me.y - p.y) < 1.5) { p.fuse = FUSE; return null; }
-  const [mx, my] = cellOf(me);
-  const goal = my * w.wide + mx;
-  if (mind.goal !== goal || mind.version !== w.version) Object.assign(mind, { goal, version: w.version, far: distances(w, p, (i) => i === goal) });
-  const [x, y] = cellOf(p);
-  if (Math.hypot(p.x - x, p.y - y) > 0.12 && mind.dir) return { dir: mind.dir, also: 0, aim: null, fire: 0 };
-  const ways = [[1, 0, -1], [2, 1, 0], [3, 0, 1], [4, -1, 0]].map(([d, dx, dy]) => [d, x + dx, y + dy]).filter(([, cx, cy]) => at(w, cx, cy) !== '#');
-  ways.sort((a, b) => mind.far[a[2] * w.wide + a[1]] - mind.far[b[2] * w.wide + b[1]]);
-  const [dir, cx, cy] = ways[0] ?? [0, x, y];
-  mind.dir = dir;
+  const [dir, cx, cy] = wayTo(w, p, mind, me);
   if (dir && !isFree(w, cx, cy, p)) { // a box or a wall in its way: it bites through
     mind.bite = (mind.bite ?? 0) + 1;
     if (mind.bite > ticks(0.8)) { mind.bite = 0; bombAt(w, seat, cx, cy, 0.1, 0); }
@@ -122,7 +127,7 @@ function popper(w, seat, mind) {
 }
 
 /** Now and then the boss lets it rain around the player. Rings on the floor show where, long before. */
-function rain(w, seat) {
+export function rain(w, seat) {
   const me = w.players[0];
   const [mx, my] = cellOf(me);
   const drops = Math.min(9, 3 + Math.floor(w.wave.n / 3));
@@ -155,6 +160,7 @@ export function pickCard(w, i) {
     if (isGun(id)) p.gun = id; else p.ammo.push(id);
     Object.assign(p, { load: 0, fill: 1 }); // loaded in a moment, with every round there is
   }
+  if (wave.tale) { Object.assign(wave, wave.tale.won ? { phase: 'done', found: id, cards: [] } : { phase: 'ready', n: wave.n + 1, left: READY, since: 0, cards: [] }); return true; } // the story goes on somewhere else, or with the next wave
   if (wave.picks > 0) { wave.picks -= 1; Object.assign(wave, { cards: dealCards(w), left: PICK }); return true; }
   Object.assign(wave, { phase: 'ready', n: wave.n + 1, left: Math.round(READY / VARIANTS[wave.variant].fast), cards: [] });
   return true;
@@ -185,7 +191,7 @@ export function stepWaves(w, input) {
     const there = w.players.filter((p, seat) => seat >= FIRST_FOE && p?.alive).length;
     wave.next -= 1;
     if (wave.list.length && there < crowdOf(wave.n) && wave.next <= 0) {
-      if (enter(w, wave.list[0])) wave.list.shift();
+      if (enter(w, wave.list[0]) !== false) wave.list.shift();
       wave.next = Math.round(ticks(there < 2 ? 0.4 : 1.4) / fast);
       return; // there is someone now
     }
@@ -205,6 +211,6 @@ export function stepWaves(w, input) {
 }
 
 /** What goes on the list of records. */
-export const recordOf = (w) => ({ points: w.wave.points, wave: w.wave.cleared, kos: w.wave.kos, ticks: w.wave.time, gun: w.players[0].gun, ammo: [...w.players[0].ammo] });
+export const recordOf = (w) => ({ points: w.wave.points, wave: w.wave.cleared, kos: w.wave.kos, ticks: w.wave.time, gun: w.players[0].gun, ammo: ownAmmo(w.players[0]) });
 /** What a run pays. */
 export const wavePay = ({ wave, kos }) => ({ gold: Math.min(300, wave * 8 + kos), xp: Math.min(400, wave * 10 + kos) });

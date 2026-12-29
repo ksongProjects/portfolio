@@ -25,12 +25,6 @@
       <div id="weapon"><canvas width="120" height="120"></canvas><b></b><span class="rounds" aria-hidden="true"><i></i><i></i></span><div id="loadBar"><i></i></div></div>
       <button type="button" id="dash" class="dash" aria-label="Dash"><i></i><canvas width="96" height="96" aria-hidden="true"></canvas><span>Dash</span><kbd></kbd></button>
       <div id="hearts" role="img"></div>
-      <div id="builds" role="group" aria-label="Build with bricks">
-        <p id="bricks"><canvas width="64" height="64" aria-hidden="true"></canvas><b></b></p>
-        <button type="button" data-build="wall"><canvas width="96" height="96" aria-hidden="true"></canvas><span>Wall</span><kbd></kbd></button>
-        <button type="button" data-build="roof"><canvas width="96" height="96" aria-hidden="true"></canvas><span>Roof</span><kbd></kbd></button>
-        <button type="button" data-build="turret"><canvas width="96" height="96" aria-hidden="true"></canvas><span>Turret</span><kbd></kbd></button>
-      </div>
     </div>
     <div id="tools">
       <button class="full" aria-label="Full screen" title="Full screen">⛶</button>
@@ -69,11 +63,7 @@
     </div>
     <div>
       <h2>The full game is an app for Android and iPhone</h2>
-      <ul id="fullGame">
-        <li><img src="./app-story.jpg" alt="" width="640" height="340"><span>A story with a boss, and long levels where the water chases you</span></li>
-        <li><img src="./app-flood.jpg" alt="" width="640" height="340"><span>Maps that flood, crack, turn their belts and shut their gates</span></li>
-        <li><img src="./app-teams.jpg" alt="" width="640" height="340"><span>Online matches with friends: alone, in teams or for the crown</span></li>
-      </ul>
+      <p>More to discover, and matches online with your friends.</p>
       <div class="stores"></div>
     </div>
   </div>
@@ -85,7 +75,7 @@
     <ol id="podium"></ol>
     <ol id="resultList"></ol>
   </div>
-  <div class="more"><p><b>That was the demo.</b> The app has your friends, a story with long levels, teams, maps that change while you play, and more weapons.</p><div class="stores"></div></div>
+  <div class="more"><p><b>That was the demo.</b> There is more to discover in the app, and you can play with your friends.</p><div class="stores"></div></div>
   <div class="row"><button id="rematch" class="main">Play again</button><button class="leave">Leave</button></div>
 </section>
 
@@ -100,10 +90,7 @@
     <li><canvas data-scene="tap"></canvas><p class="keys"><b class="fireKey"></b>: splash the yellow box</p><p class="thumb">Tap: splash the yellow box</p></li>
     <li><canvas data-scene="pick"></canvas><p class="keys"><b class="walkKeys"></b>: walk at a rival to aim</p><p class="thumb">Walk at a rival to aim</p></li>
     <li><canvas data-scene="dash"></canvas><p class="keys"><b class="dashKey"></b>: dash off the rings</p><p class="thumb">Dash off the rings</p></li>
-    <li><canvas data-scene="boxes"></canvas><p>Boxes hide bricks</p></li>
-    <li data-price="wall"><canvas data-scene="wall"></canvas><p><b>Wall</b> stops water</p></li>
-    <li data-price="roof"><canvas data-scene="roof"></canvas><p><b>Roof</b> covers you</p></li>
-    <li data-price="turret"><canvas data-scene="turret"></canvas><p><b>Turret</b> fires alone</p></li>
+    <li><canvas data-scene="boxes"></canvas><p>Boxes may hide a heart</p></li>
     <li><canvas data-scene="tide"></canvas><p>Last one dry wins</p></li>
   </ul>
 </dialog>

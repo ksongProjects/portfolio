@@ -66,12 +66,6 @@ body { --side: 188px; }
 #loadBar.busy i { background: #ffb52e; }
 #hearts { display: flex; justify-content: center; gap: 5px; font-size: 1.55rem; line-height: 1; color: #ff5a6e; }
 #hearts .gone { color: #ffffff2e; }
-#builds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px 6px; }
-#bricks { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; justify-content: center; margin: 0; color: var(--text); }
-#bricks canvas { position: static; width: 28px; height: 28px; }
-#game #builds button { display: grid; justify-items: center; gap: 1px; min-width: 0; padding: 4px 2px 6px; font-size: .85rem; line-height: 1.2; }
-#builds button canvas { position: static; width: 38px; height: 38px; }
-#builds button.short { filter: saturate(.3) brightness(.75); }
 #tools { display: flex; flex-wrap: wrap; gap: 11px 7px; padding-bottom: 6px; }
 #tools button { flex: 1 0 40px; padding: 0; font-size: 1.15rem; line-height: 1; }
 #tools #quit { flex: 1 0 100%; font-size: .9rem; }
@@ -86,10 +80,6 @@ body.short #mine { gap: 8px; }
 body.short #weapon { grid-template-columns: 44px 1fr; gap: 2px 8px; align-items: center; padding: 4px 10px; font-size: .85rem; line-height: 1.15; text-align: left; }
 body.short #weapon canvas { grid-row: 1 / 3; width: 44px; height: 44px; }
 body.short #hearts { font-size: 1.25rem; }
-body.short #builds { gap: 5px 6px; }
-body.short #bricks canvas { width: 22px; height: 22px; }
-body.short #builds button canvas { width: 30px; height: 30px; }
-body.short #builds button span { display: none; }
 body.short #tools { flex-wrap: nowrap; }
 body.short #tools button { flex: 1 1 0; }
 body.short #tools #quit { flex: 1.8 1 0; }
@@ -115,9 +105,6 @@ body.short #fighters .avatar { width: 28px; height: 28px; }
 #demo > div { display: grid; gap: 12px; align-content: start; padding: 16px 18px 20px; background: var(--well); border-radius: 16px; box-shadow: var(--sunk); }
 #demo .main { align-self: end; min-height: 56px; font-size: 1.15rem; }
 #demo > div:first-child { grid-template-rows: auto auto 1fr; }
-#fullGame { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
-#fullGame li { display: grid; gap: 6px; align-content: start; font-size: .9rem; line-height: 1.3; }
-#fullGame img { display: block; width: 100%; height: auto; border-radius: 10px; box-shadow: 0 0 0 1px #ffffff24, 0 4px 0 #0a1224; }
 .stores { display: flex; flex-wrap: wrap; gap: 10px; }
 .store { flex: 1 1 130px; display: grid; padding: 6px 16px 9px; line-height: 1.25; text-align: center; text-decoration: none; color: var(--text); background: linear-gradient(#2c3a58, #18233c); border-radius: 12px; box-shadow: inset 0 1px 0 #ffffff2e, 0 4px 0 #0a1224; }
 .store small { font-size: .8rem; color: #ffd23f; }
@@ -195,20 +182,11 @@ body.tight #weapon canvas { width: 40px; height: 40px; }
 body.tight #weapon b { display: none; }
 body.tight #loadBar { width: 70px; }
 body.tight #hearts { position: fixed; bottom: 22px; left: 164px; }
-body.tight #builds { position: fixed; bottom: 12px; left: 290px; display: flex; align-items: center; }
-body.tight #game #builds button { width: 52px; min-height: 48px; }
-body.tight #builds button canvas { width: 34px; height: 34px; }
-body.tight #builds button span, body.tight #builds button kbd { display: none; }
 body.tight #fighters div { position: absolute; right: 3px; bottom: 0; left: 3px; }
 body.tight #fighters li { position: relative; padding-bottom: 6px; }
-body.tight #builds { gap: 7px; }
 @media (pointer: coarse) {
   #game kbd, body.tight #weapon, #game #dash { display: none; }
   body.tight #hearts { bottom: 116px; left: 14px; }
-  body.tight #builds { bottom: 26px; left: auto; right: 158px; flex-direction: column; gap: 10px; }
-  body.tight.lefty #builds { right: auto; left: 158px; }
-  body.tight #bricks { position: fixed; bottom: 76px; left: 10px; }
-  body.tight.lefty #bricks { right: 14px; left: auto; }
   body.tight.lefty #hearts { right: 14px; left: auto; }
 }
 /* ---------- a phone on its side: board in the middle, a thumb on each side ---------- */
@@ -235,11 +213,7 @@ body.flat #right #tools { order: 1; margin-top: 0; padding: 8px 0 0; flex-wrap: 
 body.flat #game #tools button { flex: 1 1 0; min-width: 0; min-height: 36px; font-size: 1rem; }
 body.flat #game #tools #quit { flex: 1.5 1 0; font-size: .85rem; }
 body.flat #hearts { font-size: 1.25rem; }
-body.flat #bricks canvas { width: 22px; height: 22px; }
-body.flat #builds { gap: 5px 4px; }
 body.flat #dash { display: none !important; }
-body.flat #game #builds button { padding: 3px 0 4px; min-height: 42px; }
-body.flat #builds button span { display: none; }
 body.flat #aimPad { right: calc((var(--side) - 108px) / 2); bottom: 8px; width: 108px; height: 108px; }
 body.flat #dashPad { right: calc((var(--side) - 58px) / 2); bottom: 122px; width: 58px; height: 58px; }
 body.flat.lefty #dashPad { right: auto; left: calc((var(--side) - 58px) / 2); }
@@ -317,12 +291,10 @@ body.flat #tip { font-size: .9rem; }
 #keyList .waits { --top: #7fe8ff; --face: #33c3f2; --edge: #11759c; color: #06222b; text-shadow: none; }
 
 #howto { width: min(1060px, calc(100vw - 24px)); }
-#lessons { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin: 0; padding: 18px 20px 22px; list-style: none; }
+#lessons { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin: 0; padding: 18px 20px 22px; list-style: none; }
 #lessons li { position: relative; overflow: hidden; background: #0a1427; border-radius: 14px; box-shadow: inset 0 0 0 1px #ffffff14, 0 4px 0 #0a1224; }
 #lessons canvas { position: static; display: block; width: 100%; height: auto; aspect-ratio: 6 / 3.6; }
 #lessons p { padding: 9px 10px 11px; font-size: 1rem; line-height: 1.3; text-align: center; color: var(--text); }
-#lessons .price { position: absolute; top: 8px; left: 8px; display: flex; align-items: center; gap: 4px; padding: 3px 9px 3px 6px; font-weight: 700; color: #ffd23f; background: #0a1427e0; border-radius: 9px; }
-#lessons .price canvas { width: 24px; height: 24px; aspect-ratio: 1; }
 #lessons kbd { position: absolute; top: 9px; right: 9px; }
 .thumb { display: none; }
 @media (pointer: coarse) { .thumb { display: block; } .keys, #lessons kbd { display: none; } }
@@ -333,11 +305,9 @@ body.flat #tip { font-size: .9rem; }
 @media (max-height: 520px) and (orientation: landscape) {
   .sheet > header { padding: 6px 16px 9px; }
   .sheet > header h2 { font-size: 1.15rem; }
-  #lessons { grid-template-columns: repeat(4, 1fr); gap: 9px; padding: 10px 14px 14px; }
+  #lessons { grid-template-columns: repeat(5, 1fr); gap: 9px; padding: 10px 14px 14px; }
   #lessons p { padding: 6px 6px 8px; font-size: .85rem; }
   #demo > div { gap: 8px; padding: 10px 14px 14px; }
-  #fullGame { gap: 10px; }
-  #fullGame li { gap: 4px; font-size: .8rem; line-height: 1.25; }
   #demo .main { min-height: 46px; }
   #results { gap: 10px 16px; padding: 10px 14px 0; }
   #score { gap: 8px; }

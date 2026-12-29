@@ -193,8 +193,8 @@ const SOUNDS = {
     for (let i = 0; i < 3; i += 1) tone({ from: 700 + Math.random() * 900, to: 1500 + Math.random() * 900, at: 0.1 + i * 0.06, length: 0.045, volume: 0.03, pan });
   },
   crack: (pan) => { for (let i = 0; i < 3; i += 1) hiss({ from: 1500 - i * 350, to: 500, at: i * 0.035, length: 0.06, volume: 0.2, filter: 'bandpass', q: 1.6, pan }); },
-  build: (pan) => { tone({ from: 190, to: 95, length: 0.09, volume: 0.2, pan }); hiss({ from: 1300, to: 500, length: 0.05, volume: 0.12, filter: 'bandpass', pan }); tone({ from: 260, to: 130, at: 0.09, length: 0.08, volume: 0.14, pan }); },
-  brick: () => { bell(659, 0, 0.05, 0.1); bell(988, 0.05, 0.05, 0.14); },
+  dash: (pan) => { tone({ from: 190, to: 95, length: 0.09, volume: 0.2, pan }); hiss({ from: 1300, to: 500, length: 0.05, volume: 0.12, filter: 'bandpass', pan }); tone({ from: 260, to: 130, at: 0.09, length: 0.08, volume: 0.14, pan }); },
+
   pick: () => [784, 988, 1319].forEach((n, i) => bell(n, i * 0.05, 0.075, 0.2)),
   hit: () => { tone({ from: 420, to: 90, length: 0.25, volume: 0.18, type: 'triangle' }); hiss({ from: 1200, to: 300, length: 0.12, volume: 0.1 }); },
   knockout: (pan) => { [659, 523, 392].forEach((n, i) => tone({ from: n, to: n * 0.94, at: i * 0.07, length: 0.12, volume: 0.09, type: 'triangle', pan })); },

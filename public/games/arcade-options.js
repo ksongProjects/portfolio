@@ -11,9 +11,6 @@ export const ACTIONS = {
   right: { name: 'Walk right', keys: ['KeyD', 'ArrowRight'] },
   fire: { name: 'Shoot at the yellow box', keys: ['Space', ''] },
   dash: { name: 'Dash', keys: ['ShiftLeft', 'ShiftRight'] },
-  wall: { name: 'Build a wall', keys: ['KeyE', ''] },
-  roof: { name: 'Build a roof', keys: ['KeyQ', ''] },
-  turret: { name: 'Build a turret', keys: ['KeyR', ''] },
   full: { name: 'Full screen', keys: ['KeyF', ''] },
   sound: { name: 'Sound on or off', keys: ['KeyM', ''] },
 };

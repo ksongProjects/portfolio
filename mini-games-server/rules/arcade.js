@@ -19,22 +19,22 @@ export const DASH = { time: ticks(0.18), speed: 14, cool: ticks(3), safe: ticks(
 /** A bomb with a sensor follows its target this fast, in cells a second for each size of splash, until just before it comes down. A dash shakes it off. */
 const HOMING = { speed: [3.6, 3, 1], lock: ticks(0.18), find: 3 };
 
-/** Bricks lie where boxes broke. A wall holds two hits and a roof one shot from above. */
-export const BRICKS = { most: 6, start: 2, chance: 0.55 };
-export const BUILDS = {
-  wall: { name: 'Wall', cost: 1, hits: 2 },
-  roof: { name: 'Roof', cost: 3, hits: 1 },
-  turret: { name: 'Turret', cost: 5, hits: 2 },
+/** What may lie where a box broke, by its sign on the grid: how likely it is, and what it does. */
+export const DROPS = {
+  h: { name: 'Heart', chance: 0.12 }, // one heart back
+  p: { name: 'Surprise', chance: 0.07 }, // some ammo for a while
+  o: { name: 'Bubble', chance: 0.05 }, // stops the next hit
+  l: { name: 'Extra life', chance: 0.015 }, // stand up again instead of being out
 };
-/** A turret stands like a wall and shoots at rivals by itself. Everyone may have one. */
-const TURRET = { range: 5, every: ticks(2), first: ticks(0.7), flight: [0.4, 0.06], away: 1.5 };
-const ARM = 2; // cells; how far away you can build
+const DROP_TIME = ticks(12); // then it is gone
+const PERK_TIME = ticks(15);
+const SURPRISES = ['quick', 'long', 'ice', 'bounce', 'wide', 'power'];
 const GROW = { every: ticks(1.5), upTo: 0.6, away: 2.5 }; // boxes come back, up to this part of them, and never right beside someone
 const TOUGH = 0.12; // the part of the boxes that takes three hits
 /** Core Siege: hearts of a tower, seconds until you are back, how long it lasts, and from when on towers lose double. */
 export const SIEGE = { hearts: 60, back: 5, time: 180, rush: 120 };
 /** A chest full of gold in the middle, for the team that breaks it open. */
-export const CHEST = { first: 35, every: 50, hits: 8, bricks: 3 };
+export const CHEST = { first: 35, every: 50, hits: 8 };
 /** Crown Hill: seconds until the crown is there, seconds you must hold it, until you are back, and how long it lasts. */
 export const CROWN = { open: 6, points: 30, back: 4, time: 150 };
 const TOWER_SAFE = ticks(0.2); // so the three bombs of one blaster shot count once
@@ -76,6 +76,7 @@ export const EMOTES = ['😂', '😱', '😡', '👍'];
  * Some maps have a `surprise`, which comes at `first` seconds, again `every` so many and `lasts` a while:
  * flood (the middle is under water), belts (they run the other way), ice (it breaks) and gates (they shut).
  * `cells` says where, one list for each time, over and over; also only for the top left quarter.
+ * A `tale` map is only for the story, and `look` is the map whose picture it borrows.
  */
 export const MAPS = {
   town: {
@@ -248,6 +249,127 @@ export const MAPS = {
       '..##..3...',
     ],
   },
+  shore: {
+    name: 'The Shore', about: 'Sand, and nowhere to hide', fill: 0.42, tale: true, look: 'beach',
+    quarter: [
+      '....?..?...',
+      '..##...x...',
+      '..x..?..##.',
+      '.?...##....',
+      '....x....?.',
+      '..#..?.....',
+    ],
+  },
+  gate: {
+    name: 'The Castle Gate', about: 'Broken walls before a big door', fill: 0.45, tale: true, look: 'castle',
+    quarter: [
+      '.....x..##',
+      '..#..?..##',
+      '..#.?.x..?',
+      '.....##...',
+      '.?x...?.x.',
+      '...#......',
+    ],
+  },
+  works: {
+    name: 'The Pump Works', about: 'The factory at night', fill: 0.46, tale: true, look: 'night',
+    quarter: [
+      '....?..?..',
+      '.##?>>>>v.',
+      '.#..?..?v?',
+      '..?.##..v.',
+      '.<<<<..?..',
+      '...?.#..?.',
+    ],
+  },
+  cloud: {
+    name: 'Cloud Nine', about: 'The floor is cloud', fill: 0.34, tale: true,
+    quarter: [
+      '.....?....',
+      '..#....?..',
+      '...?..#...',
+      '.?...x....',
+      '..#.....?.',
+      '....?.#...',
+    ],
+  },
+  market: {
+    name: 'The Wind Market', about: 'Stalls in the wind', fill: 0.5, tale: true, look: 'cloud',
+    quarter: [
+      '....?...?..',
+      '.##..##..?.',
+      '.?...x...##',
+      '...#...?...',
+      '.?.##..##..',
+      '....?......',
+    ],
+  },
+  storm: {
+    name: 'The Thunder Post', about: 'Dark clouds, all around', fill: 0.4, tale: true,
+    quarter: [
+      '...?....?.',
+      '..##..?...',
+      '....x..##.',
+      '.?.#......',
+      '...#..?.x.',
+      '.?......#.',
+    ],
+  },
+  hall: {
+    name: 'The Hall of Nimbus', about: 'Pillars and long echoes', fill: 0.35, tale: true, look: 'palace',
+    quarter: [
+      '....?....?.',
+      '..#...#...#',
+      '...?.....?.',
+      '..#...#....',
+      '....x...?..',
+      '..#...#....',
+    ],
+  },
+  hollow: {
+    name: 'The Hollow', about: 'Where the water used to be', fill: 0.42, tale: true,
+    quarter: [
+      '....?..#...',
+      '..#...?#..?',
+      '.##.?......',
+      '....x..##..',
+      '.?.......?.',
+      '..##.?.....',
+    ],
+  },
+  cellar: {
+    name: 'The Cellar', about: 'Low and narrow, with one way round', fill: 0.4, tale: true, look: 'hollow',
+    quarter: [
+      '...?..?..',
+      '.##.##..?',
+      '.#....#..',
+      '..?.x....',
+      '.#...?...',
+      '.##......',
+    ],
+  },
+  grey: {
+    name: 'Grey Town', about: 'Main Street without its colors', fill: 0.42, tale: true,
+    quarter: [
+      '....?..?..',
+      '..x##.....',
+      '...##..?.?',
+      '......##..',
+      '.?.x....?.',
+      '....?.....',
+    ],
+  },
+  square: {
+    name: 'Fountain Square', about: 'Where it all began', fill: 0.36, tale: true, look: 'town',
+    quarter: [
+      '.....?...?.',
+      '..##.....#.',
+      '..#...?....',
+      '....?....x.',
+      '.x....#....',
+      '....?......',
+    ],
+  },
 };
 /**
  * Long maps, only for the story: several screens from left to right, always eleven cells tall, and all of it written down.
@@ -315,7 +437,7 @@ export const isCrown = (map) => !!MAPS[map]?.crown;
 /** Do players come back after a knockout? Then there is no tide either. */
 export const comesBack = (map) => isSiege(map) || isCrown(map);
 const hasTide = (map) => !comesBack(map) && !isTrip(map);
-export const modeOf = (map) => (isSiege(map) ? 'teams' : isCrown(map) ? 'crown' : 'solo');
+export const modeOf = (map) => (MAPS[map]?.tale ? 'tale' : isSiege(map) ? 'teams' : isCrown(map) ? 'crown' : 'solo');
 export const mapsFor = (mode) => Object.keys(MAPS).filter((m) => modeOf(m) === mode);
 /** How many cells a map is wide and tall. */
 export const sizeOf = (map) => (isTrip(map)
@@ -375,6 +497,7 @@ const FLIP_X = { '<': '>', '>': '<' };
 const FLIP_Y = { '^': 'v', v: '^' };
 const BELTS = { '^': 1, '>': 2, v: 3, '<': 4 }; // as in DIRS
 const BELT_SPEED = 1.5; // cells a second
+const GUST = 1.1; // and this fast the wind carries you
 const grounds = {};
 /** What never changes during a game: '%' corn, '^>v<' belts, or '' for each cell. */
 export function groundOf(map) {
@@ -397,6 +520,7 @@ export const beltAt = (w, x, y) => {
 };
 /** Corn hides a player from everyone who is not right beside them. Whoever is out sees all. */
 export function canSee(w, me, other) {
+  if (me?.alive && other.cover === 3 && Math.hypot(me.x - other.x, me.y - other.y) >= 2.3) return false;
   if (!me?.alive || groundAt(w, ...cellOf(other)) !== '%') return true;
   return Math.hypot(me.x - other.x, me.y - other.y) < 1.6;
 }
@@ -449,12 +573,13 @@ function shuffle(list, random) {
  */
 export const newPlayer = (kit, seat, x, y) => ({
   seat, home: [x, y], alive: true, x, y, dir: 3, moving: false, gun: kit.gun, ammo: [...kit.ammo], hearts: kit.hearts ?? HEARTS, most: kit.hearts ?? HEARTS, lost: 0, aim: null, wish: null,
-  load: 0, fill: 0, rounds: statsOf(kit).mag, rush: 0, way: 0, wind: 0, safe: 0, cold: 0, by: -1, kos: 0, outAt: null, back: 0, bricks: BRICKS.start,
+  load: 0, fill: 0, rounds: statsOf(kit).mag, rush: 0, way: 0, wind: 0, safe: 0, cold: 0, by: -1, kos: 0, outAt: null, back: 0,
+  lives: 0, bubble: 0, perk: null, // from boxes, see DROPS; `perk` is { id, left } while its ammo is loaded
 });
 
 /** `kits` has one entry per seat: { gun, ammo }, or null for an empty seat. */
-/** For the story: in a `gang` the seats of team 1 stand together, `until` ends the game after so many seconds, and a kit may bring its own `hearts`. */
-export function createWorld({ map, kits, teams = false, gang = false, until = 0, random = Math.random }) {
+/** For the story: in a `gang` the seats of team 1 stand together, `until` ends the game after so many seconds, and a kit may bring its own `hearts`. `drops` says what boxes may leave behind. */
+export function createWorld({ map, kits, teams = false, gang = false, until = 0, drops = Object.keys(DROPS).join(''), random = Math.random }) {
   const { wide, tall } = sizeOf(map);
   const spawns = spawnsOf(map);
   const mid = (wide - 1) / 2;
@@ -468,8 +593,8 @@ export function createWorld({ map, kits, teams = false, gang = false, until = 0,
   });
   const grid = createGrid(map, random);
   return {
-    map, wide, tall, teams, gang, until, random, tick: -COUNTDOWN, grid, version: 1, players, shots: [], blasts: new Map(), nextId: 1, over: null,
-    walls: new Map(), roofs: new Map(), // by cell: { owner, hits }
+    map, wide, tall, teams, gang, until, drops, random, tick: -COUNTDOWN, grid, version: 1, players, shots: [], blasts: new Map(), nextId: 1, over: null,
+    lying: new Map(), // by cell: how long what a box left stays there
     boxes: grid.flatMap((c, i) => (isBox(c) ? [i] : [])), // where they can come back
     crown: isCrown(map) ? { king: -1, points: players.map(() => 0) } : null, // points in ticks
     trip: isTrip(map) ? { open: 0, valve: 0, water: -1, hold: 0, done: false } : null, // gates open, ticks at the valve, how far the water is
@@ -488,21 +613,22 @@ const inside = (w, x, y) => x >= 0 && y >= 0 && x < w.wide && y < w.tall;
 export const at = (w, x, y) => (inside(w, x, y) ? w.grid[y * w.wide + x] : '#');
 const solid = (c) => '#x123~CT'.includes(c);
 export const isBox = (c) => 'x123'.includes(c);
+export const isDrop = (c) => Object.hasOwn(DROPS, c);
+/** Nothing in the way, and no water. */
+export const isFloor = (c) => c === '.' || isDrop(c);
 /** On the same side: yourself and your mates. */
 export const friends = (w, a, b) => a === b || mates(w, a, b);
-const wallAt = (w, x, y) => (inside(w, x, y) ? w.walls.get(y * w.wide + x) : undefined);
 /** The team whose tower stands in this cell, or -1. */
 export const towerAt = (w, x, y) => (at(w, x, y) !== 'C' ? -1 : x < w.wide / 2 ? w.left : 1 - w.left);
 
-/** Can this player walk into this cell? Walls of your own side let you through. */
+/** Can this player walk into this cell? Some of the gang climb over boxes. */
 export function isFree(w, x, y, p) {
-  if (solid(at(w, x, y))) return false;
-  const wall = wallAt(w, x, y);
-  return !wall || friends(w, wall.owner, p.seat);
+  const sign = at(w, x, y);
+  return !solid(sign) || (!!p?.climbs && isBox(sign));
 }
 
 /** The tide now. There is none where players come back, and none on a trip. */
-export const tideNow = (w) => (hasTide(w.map) && !w.wave ? tideOf(seconds(w), w.wide) : { rings: 0, warn: false, last: 0 });
+export const tideNow = (w) => (w.wave?.tide ? tideOf(TIDE.start + w.wave.tide, w.wide) : hasTide(w.map) && !w.wave ? tideOf(seconds(w), w.wide) : { rings: 0, warn: false, last: 0 });
 /** How far the tide has come in: whole rings under water, and whether the next one is about to go. */
 export function tideOf(t, wide) {
   const last = (wide - 1) / 2 - TIDE.island;
@@ -582,6 +708,8 @@ export function move(w, p, dir, also = 0, dash = 0) {
   p.moving = dir > 0;
   const belt = beltAt(w, ...cellOf(p));
   if (belt) slide(w, p, belt % 2 ? 'y' : 'x', DIRS[belt][0] + DIRS[belt][1], BELT_SPEED * DT);
+  const gust = w.wave?.gust; // the wind of the story
+  if (gust && !rushes) slide(w, p, gust % 2 ? 'y' : 'x', DIRS[gust][0] + DIRS[gust][1], GUST * DT);
   if (!dir) return;
   p.dir = dir;
   const dist = (rushes ? DASH.speed : speedOf(p)) * DT;
@@ -643,7 +771,7 @@ export function reach(w, bx, by, { splash, round = false }) {
         if (i > 1) cells.at(-1).sides = back; // the water ends against a wall
         break;
       }
-      const last = i === splash || solid(c) || !!wallAt(w, x, y); // these stop the water
+      const last = i === splash || solid(c); // these stop the water
       cells.push({ x, y, sides: last ? back : back | forward });
       if (last) break;
     }
@@ -652,7 +780,7 @@ export function reach(w, bx, by, { splash, round = false }) {
   const wet = (x, y) => cells.find((c) => c.x === x && c.y === y);
   for (const dx of [-1, 1]) {
     for (const dy of [-1, 1]) {
-      const beside = [wet(bx + dx, by), wet(bx, by + dy)].filter((o) => o && !solid(at(w, o.x, o.y)) && !wallAt(w, o.x, o.y));
+      const beside = [wet(bx + dx, by), wet(bx, by + dy)].filter((o) => o && !solid(at(w, o.x, o.y)));
       if ('#~'.includes(at(w, bx + dx, by + dy)) || !beside.length) continue;
       const corner = { x: bx + dx, y: by + dy, sides: 0 };
       for (const c of beside) {
@@ -665,13 +793,8 @@ export function reach(w, bx, by, { splash, round = false }) {
   return cells;
 }
 
-/** What gets wet when a shot comes down at x, y: a roof or a wall there takes all of it,
- * unless it rolls under the roof or breaks right through. */
-export function splashOf(w, shot) {
-  const i = shot.y * w.wide + shot.x;
-  if (w.roofs.has(i) && !shot.roll && !shot.pierce) return [];
-  return w.walls.has(i) ? [{ x: shot.x, y: shot.y, sides: 0 }] : reach(w, shot.x, shot.y, shot);
-}
+/** What gets wet when a shot comes down at x, y. */
+export const splashOf = (w, shot) => reach(w, shot.x, shot.y, shot);
 
 // ---------- shooting ----------
 
@@ -725,14 +848,14 @@ function targetOf(w, seat, to) {
 
 function shoot(w, seat, to) {
   const p = w.players[seat];
-  const { rocket = false, roll = false, pierce = false, soft = 1, splash, round = false, damage, cold, hops, crush, lucky, reload, gap, homing } = statsOf(p);
+  const { rocket = false, roll = false, pierce = false, soft = 1, splash, round = false, damage, cold, hops, crush, reload, gap, homing } = statsOf(p);
   p.rounds -= 1;
   p.fill = ticks(reload);
   p.load = p.rounds > 0 ? ticks(gap) : p.fill;
   p.aim = angleTo(p, to);
   const target = homing ? targetOf(w, seat, to) : -1;
   for (const { x, y, time, wait } of landings(w, p, to)) {
-    w.shots.push({ id: w.nextId, owner: seat, rocket, roll, pierce, soft, fx: p.x, fy: p.y, x, y, left: time + wait, time, splash, round, damage, cold, hops, crush, lucky, hop: false, ...(target >= 0 && { target, gx: x, gy: y }) });
+    w.shots.push({ id: w.nextId, owner: seat, rocket, roll, pierce, soft, fx: p.x, fy: p.y, x, y, left: time + wait, time, splash, round, damage, cold, hops, crush, hop: false, ...(target >= 0 && { target, gx: x, gy: y }) });
     w.nextId += 1;
   }
 }
@@ -749,28 +872,61 @@ function follow(w, s) {
 }
 
 /** Where a bouncing bomb comes down the second time, or null if it has nowhere to go. */
-export function hopOf(w, { fx, fy, x, y, hops, roll, pierce }) {
+export function hopOf(w, { fx, fy, x, y, hops }) {
   const far = Math.hypot(x - fx, y - fy);
-  if (!hops || far < 0.5 || (w.roofs.has(y * w.wide + x) && !roll && !pierce) || w.walls.has(y * w.wide + x)) return null;
+  if (!hops || far < 0.5) return null;
   const [cx, cy] = landing(w, x, y, (x - fx) / far, (y - fy) / far, HOP.cells);
   return cx === x && cy === y ? null : { x: cx, y: cy, time: HOP.time };
 }
 
-function change(w, i, c) {
+export function change(w, i, c) {
   w.grid[i] = c;
   w.version += 1;
 }
 
-function hitBuild(w, list, i, { owner, damage, soft = 1, crush = 0 }) {
-  const b = list.get(i);
-  if (!b || friends(w, b.owner, owner)) return;
-  b.hits -= (damage + crush) * soft;
-  if (b.hits <= 0) list.delete(i);
-  w.version += 1;
-}
-function hitBox(w, i, { damage, crush = 0, lucky = false }) {
+function hitBox(w, i, { damage, crush = 0 }) {
   const left = (Number(w.grid[i]) || 1) - damage - crush; // a plain box is an x
-  change(w, i, left > 0 ? String(left) : lucky || w.random() < BRICKS.chance ? 'b' : '.');
+  const drop = left > 0 ? '' : dropOf(w);
+  change(w, i, left > 0 ? String(left) : drop || '.');
+  if (drop) w.lying.set(i, DROP_TIME);
+}
+function dropOf(w) {
+  let luck = w.random();
+  for (const sign of w.drops) {
+    if (sign === 'l' && comesBack(w.map)) continue; // everyone stands up again there anyway
+    if ((luck -= DROPS[sign].chance) < 0) return sign;
+  }
+  return '';
+}
+/** Whoever walks over something takes it, unless it is of no use to them. The gang of the story leaves it alone. */
+export const wantsDrop = (p, sign) => !p.kind && (sign === 'h' ? p.hearts < p.most : sign === 'o' ? !p.bubble : sign === 'l' ? !p.lives : sign === 'p' && !p.perk);
+function pickUp(w, p) {
+  const [x, y] = cellOf(p);
+  const sign = at(w, x, y);
+  if (!isDrop(sign) || !wantsDrop(p, sign)) return;
+  if (sign === 'h') p.hearts += 1;
+  if (sign === 'o') p.bubble = 1;
+  if (sign === 'l') p.lives = 1;
+  if (sign === 'p') {
+    const fresh = SURPRISES.filter((id) => !p.ammo.includes(id));
+    p.perk = { id: fresh[Math.floor(w.random() * fresh.length)] ?? 'power', left: PERK_TIME };
+    p.ammo.push(p.perk.id);
+  }
+  change(w, y * w.wide + x, '.');
+}
+/** What is loaded, without what lasts only a moment. */
+export const ownAmmo = ({ ammo, perk }) => ammo.filter((_, i) => !perk || i !== ammo.lastIndexOf(perk.id));
+function endPerk(p) {
+  if (!p.perk) return;
+  p.ammo = ownAmmo(p);
+  p.perk = null;
+}
+function clearDrops(w) {
+  for (const [i, left] of w.lying) {
+    if (left > 1 && isDrop(w.grid[i])) { w.lying.set(i, left - 1); continue; }
+    w.lying.delete(i);
+    if (isDrop(w.grid[i])) change(w, i, '.');
+  }
 }
 export const inRush = (w) => isSiege(w.map) && seconds(w) >= SIEGE.rush;
 function hitTower(w, team, damage) {
@@ -785,8 +941,6 @@ function hitChest(w, i, { owner, damage }) {
   if (w.chest) return;
   change(w, i, '.');
   w.chests[teamOf(owner)] += 1;
-  const p = w.players[owner];
-  p.bricks = Math.min(BRICKS.most, p.bricks + CHEST.bricks);
 }
 /** The chest comes back after a while, as soon as nobody stands there. */
 function placeChest(w) {
@@ -795,26 +949,23 @@ function placeChest(w) {
   if (!isSiege(w.map) || since < 0 || w.chest || since < w.chestAt) return;
   const [x, y] = [i % w.wide, Math.floor(i / w.wide)];
   if (w.players.some((p) => p?.alive && Math.hypot(p.x - x, p.y - y) < 1)) return;
-  for (const list of [w.walls, w.roofs]) list.delete(i);
   w.chest = CHEST.hits;
   w.chestAt = since + CHEST.every;
   change(w, i, 'T');
 }
 
-/** A bomb comes down: water everywhere, boxes and walls break, and it may bounce on. */
+/** A bomb comes down: water everywhere, boxes break, and it may bounce on. */
 export function burst(w, shot) {
   const { x: sx, y: sy, owner, damage, soft = 1, cold } = shot;
   const cells = splashOf(w, shot);
   const on = hopOf(w, shot);
-  if (!shot.roll) hitBuild(w, w.roofs, sy * w.wide + sx, { owner, damage });
   const towers = new Set();
   for (const { x, y, sides } of cells) {
     const i = y * w.wide + x;
     const old = w.blasts.get(i);
-    w.blasts.set(i, { left: BLAST, sides: old?.left === BLAST ? old.sides | sides : sides, wet: [{ owner, damage, cold, spare: shot.spare ?? -1 }, ...(old?.wet ?? [])] }); // newest first
+    w.blasts.set(i, { left: BLAST, sides: old?.left === BLAST ? old.sides | sides : sides, wet: [{ owner, damage, cold, spare: shot.spare ?? -1, ...(shot.wild && { wild: true }) }, ...(old?.wet ?? [])] }); // newest first
     if (isBox(w.grid[i])) hitBox(w, i, shot);
     else if (w.grid[i] === 'T') hitChest(w, i, shot);
-    hitBuild(w, w.walls, i, shot);
     const team = towerAt(w, x, y);
     if (team >= 0 && team !== teamOf(owner)) towers.add(team);
   }
@@ -824,68 +975,25 @@ export function burst(w, shot) {
   w.nextId += 1;
 }
 
-// ---------- building ----------
-
-/** The cell where this player would build when they point at `to`: there, or as near to it as they reach. Without a place: a wall or a turret ahead, a roof over themselves. */
-export function buildCell(p, what, to) {
-  if (!to) { const [dx, dy] = what === 'roof' ? DIRS[0] : DIRS[p.dir]; return [Math.round(p.x) + dx, Math.round(p.y) + dy]; }
-  const far = Math.hypot(to.x - p.x, to.y - p.y);
-  const k = Math.min(1, ARM / (far || 1));
-  return [Math.round(p.x + (to.x - p.x) * k), Math.round(p.y + (to.y - p.y) * k)];
-}
-export function canBuild(w, seat, what, x, y) {
-  const p = w.players[seat];
-  const i = y * w.wide + x;
-  const c = at(w, x, y);
-  if (!p.alive || p.bricks < BUILDS[what].cost) return false;
-  if (what === 'turret' && [...w.walls.values()].some((b) => b.turret && b.owner === seat)) return false;
-  if (what === 'roof') return !w.roofs.has(i) && !w.walls.has(i) && ('.b'.includes(c) || (w.teams && towerAt(w, x, y) === teamOf(seat)));
-  return '.b'.includes(c) && !w.walls.has(i) && !w.players.some((o, n) => o?.alive && !friends(w, n, seat) && Math.round(o.x) === x && Math.round(o.y) === y);
-}
-function build(w, seat, what, to) {
-  const p = w.players[seat];
-  const [x, y] = buildCell(p, what, to);
-  if (!canBuild(w, seat, what, x, y)) return;
-  p.bricks -= BUILDS[what].cost;
-  const i = y * w.wide + x;
-  (what === 'roof' ? w.roofs : w.walls).set(i, { owner: seat, hits: BUILDS[what].hits, ...(what === 'turret' && { turret: true, load: TURRET.first }) });
-  change(w, i, w.grid[i] === 'b' ? '.' : w.grid[i]);
-}
-/** Every turret shoots at the nearest rival it can see, but not so close that its builder gets wet. */
-function runTurrets(w) {
-  for (const [i, b] of w.walls) {
-    if (!b.turret || (b.load = Math.max(0, b.load - 1))) continue;
-    const me = { alive: true, x: i % w.wide, y: Math.floor(i / w.wide) };
-    const far = (p) => Math.hypot(p.x - me.x, p.y - me.y);
-    const owner = w.players[b.owner];
-    const foe = w.players.filter((p, seat) => p?.alive && !p.safe && !friends(w, b.owner, seat) && far(p) <= TURRET.range && canSee(w, me, p) && !(owner.alive && Math.hypot(owner.x - p.x, owner.y - p.y) < TURRET.away)).sort((p, q) => far(p) - far(q))[0];
-    if (!foe) continue;
-    b.load = TURRET.every;
-    const [x, y] = cellOf(foe);
-    const time = ticks(TURRET.flight[0] + TURRET.flight[1] * far(foe));
-    w.shots.push({ id: w.nextId, owner: b.owner, turret: true, rocket: false, roll: false, pierce: false, soft: 1, fx: me.x, fy: me.y, x, y, left: time, time, splash: 1, round: false, damage: 1, cold: false, hops: 0, hop: false });
-    w.nextId += 1;
-  }
-}
-function pickUp(w, p) {
-  const [x, y] = cellOf(p);
-  if (at(w, x, y) !== 'b' || p.bricks >= BRICKS.most) return;
-  p.bricks += 1;
-  change(w, y * w.wide + x, '.');
-}
-/** Now and then a box comes back where one was, so there are always bricks to find. */
+/** Now and then a box comes back where one was, so there is always something to hide behind. */
 function growBox(w) {
   if (w.tick % GROW.every || tideNow(w).rings || w.trip) return;
   if (w.boxes.filter((i) => isBox(w.grid[i])).length >= w.boxes.length * GROW.upTo) return;
-  const free = w.boxes.filter((i) => w.grid[i] === '.' && !w.walls.has(i) && !w.roofs.has(i) && !w.players.some((p) => p?.alive && Math.hypot(p.x - (i % w.wide), p.y - Math.floor(i / w.wide)) < GROW.away));
+  const free = w.boxes.filter((i) => w.grid[i] === '.' && !w.players.some((p) => p?.alive && Math.hypot(p.x - (i % w.wide), p.y - Math.floor(i / w.wide)) < GROW.away));
   if (free.length) change(w, free[Math.floor(w.random() * free.length)], 'x');
 }
 
+/** Whoever has an extra life gets up with half of their hearts. */
+function standsUp(p) {
+  if (!p.lives) return false;
+  Object.assign(p, { lives: 0, hearts: Math.ceil(p.most / 2), safe: BACK_SAFE });
+  return true;
+}
 function knockOut(w, p, by) {
+  endPerk(p);
+  p.bubble = 0;
   p.lost += Math.max(0, p.hearts);
   Object.assign(p, { alive: false, outAt: w.tick, by, hearts: 0, wish: null, moving: false, aim: null, back: isSiege(w.map) ? ticks(SIEGE.back) : isCrown(w.map) ? ticks(CROWN.back) : 0 });
-  if (p.back) return;
-  for (const [i, b] of w.walls) if (b.turret && b.owner === p.seat) { w.walls.delete(i); w.version += 1; } // out for good, and so is their turret
 }
 
 /** Whoever was knocked out starts again at their own place. */
@@ -893,12 +1001,12 @@ function comeBack(w, p) {
   p.back -= 1;
   if (p.back > 0) return;
   const [x, y] = p.home;
-  Object.assign(p, { alive: true, x, y, dir: 3, hearts: p.most, load: 0, fill: 0, rounds: statsOf(p).mag, rush: 0, wind: 0, cold: 0, safe: BACK_SAFE, outAt: null, back: 0, bricks: BRICKS.start });
+  Object.assign(p, { alive: true, x, y, dir: 3, hearts: p.most, load: 0, fill: 0, rounds: statsOf(p).mag, rush: 0, wind: 0, cold: 0, safe: BACK_SAFE, outAt: null, back: 0 });
 }
 
 /** Where a rolling bomb is now. */
 export const rollAt = ({ fx, fy, gx, gy, x: cx, y: cy, left, time }) => { const [x, y] = [gx ?? cx, gy ?? cy]; const k = 1 - Math.max(0, left) / time; return { x: fx + (x - fx) * k, y: fy + (y - fy) * k }; };
-/** A rolling bomb smashes boxes, and stops early at a rival, at a tough box, or at what was built in its way. */
+/** A rolling bomb smashes boxes, and stops early at a rival, or at a tough box. */
 function meets(w, s) {
   const now = rollAt(s);
   const [x, y] = cellOf(now);
@@ -925,14 +1033,26 @@ function startDash(w, p, from) {
   p.safe = Math.max(p.safe, DASH.safe);
   if (!statsOf(p).wake || w.over !== null) return;
   const [x, y] = cellOf(from);
-  w.shots.push({ id: w.nextId, owner: p.seat, turret: true, rocket: false, roll: false, pierce: false, soft: 1, fx: x, fy: y, x, y, left: ticks(0.35), time: ticks(0.35), splash: 1, round: true, damage: statsOf(p).damage, cold: false, hops: 0, hop: false, spare: p.seat });
+  w.shots.push({ id: w.nextId, owner: p.seat, handless: true, rocket: false, roll: false, pierce: false, soft: 1, fx: x, fy: y, x, y, left: ticks(0.35), time: ticks(0.35), splash: 1, round: true, damage: statsOf(p).damage, cold: false, hops: 0, hop: false, spare: p.seat });
   w.nextId += 1;
 }
 
 /**
- * One tick. Each input is { dir, also, dash, aim, target, fire, build }, a list of them to catch up after a delay, or null
+ * Some of the gang in the story are covered: 1 has an umbrella in front, 2 cannot be hurt at all right now, and 3 is only hard to see.
+ * What counts for the umbrella is where the one who shot stands.
+ */
+function covers(w, p, { owner }) {
+  if (p.cover !== 1) return p.cover === 2;
+  const by = w.players[owner];
+  if (!by) return false;
+  const [dx, dy] = p.aim === null ? DIRS[p.dir] : [Math.cos(p.aim), Math.sin(p.aim)];
+  return (by.x - p.x) * dx + (by.y - p.y) * dy > Math.hypot(by.x - p.x, by.y - p.y) * 0.25;
+}
+
+/**
+ * One tick. Each input is { dir, also, dash, aim, target, fire }, a list of them to catch up after a delay, or null
  * when nothing has arrived, which leaves that player where they are. `aim` is the place they point at,
- * if any, `target` the seat they picked, and `build` is what to put there, see BUILDS.
+ * if any, and `target` the seat they picked.
  */
 export function step(w, inputs) {
   w.tick += 1;
@@ -947,21 +1067,20 @@ export function step(w, inputs) {
     if (!p?.alive) return;
     for (const key of ['safe', 'cold', 'load']) p[key] = Math.max(0, p[key] - 1);
     if (p.fill > 0 && (p.fill -= 1) === 0) p.rounds = statsOf(p).mag;
-    for (const { dir, also, dash = 0, aim, target = -1, fire, build: what } of [inputs[seat] ?? []].flat()) {
+    for (const { dir, also, dash = 0, aim, target = -1, fire } of [inputs[seat] ?? []].flat()) {
       const from = { x: p.x, y: p.y, wind: p.wind };
       move(w, p, dir, also, dash);
       if (p.wind > from.wind) startDash(w, p, from);
-      if (what) { if (w.over === null) build(w, seat, what, aim); continue; }
       p.aim = aim ? angleTo(p, aim) : null;
       if (aim && fire) p.wish = { x: aim.x, y: aim.y, target, left: EARLY };
     }
     pickUp(w, p);
+    if (p.perk && (p.perk.left -= 1) <= 0) endPerk(p);
     if (!p.wish || w.over !== null) return;
     if (!p.load) { shoot(w, seat, p.wish); p.wish = null; } else if ((p.wish.left -= 1) <= 0) p.wish = null;
   });
 
   for (const core of w.cores ?? []) core.safe = Math.max(0, core.safe - 1);
-  if (w.over === null) runTurrets(w);
   const flying = w.shots;
   w.shots = [];
   for (const s of flying) {
@@ -974,27 +1093,30 @@ export function step(w, inputs) {
     // Look at everyone before anyone is out, so two players can go in the same moment.
     const hits = w.players.map((p, seat) => {
       if (!p?.alive || p.safe) return null;
-      const wet = w.blasts.get(Math.round(p.y) * w.wide + Math.round(p.x))?.wet.filter((o) => !mates(w, o.owner, seat) && o.spare !== seat); // water from a mate is harmless
+      const wet = w.blasts.get(Math.round(p.y) * w.wide + Math.round(p.x))?.wet.filter((o) => (o.wild || !mates(w, o.owner, seat)) && o.spare !== seat && !covers(w, p, o)); // water from a mate is harmless
       if (wet?.length) return wet.reduce((a, b) => (b.damage > a.damage ? b : a));
       return isFlooded(w, Math.round(p.y) * w.wide + Math.round(p.x)) ? { owner: -1, damage: 1, safe: SOAK } : null;
     });
     hits.forEach((hit, seat) => {
       if (!hit) return;
       const p = w.players[seat];
+      if (p.bubble) { Object.assign(p, { bubble: 0, safe: SAFE }); return; }
       p.lost += Math.min(p.hearts, hit.damage);
       p.hearts -= hit.damage;
       p.safe = hit.safe ?? (p.kind ? KIND_SAFE : SAFE);
       if (hit.cold) p.cold = COLD;
-      if (p.hearts > 0) return;
+      if (p.hearts > 0 || standsUp(p)) return;
       knockOut(w, p, hit.owner);
       if (hit.owner === seat || hit.owner < 0) return;
       const by = w.players[hit.owner];
+      if (!by) return;
       by.kos += 1;
       if (by.alive && by.hearts > 0 && statsOf(by).heals) by.hearts = Math.min(by.most, by.hearts + 1);
     });
     flood(w);
     changeMap(w);
     growBox(w);
+    clearDrops(w);
     placeChest(w);
     if (w.crown) crownThem(w);
     if (w.trip) travel(w);
@@ -1021,14 +1143,12 @@ function flood(w) {
   for (let i = 0; i < w.grid.length; i += 1) {
     if (ringOf(i % w.wide, Math.floor(i / w.wide), w) < rings) w.grid[i] = '~';
   }
-  for (const list of [w.walls, w.roofs]) for (const i of list.keys()) if (w.grid[i] === '~') list.delete(i);
   w.version += 1;
-  for (const p of w.players) if (p?.alive && at(w, ...cellOf(p)) === '~') knockOut(w, p, -1);
+  for (const p of w.players) if (p?.alive && at(w, ...cellOf(p)) === '~') { if (w.wave) fallIn(w, p); else knockOut(w, p, -1); }
 }
 
-/** Clears a cell and puts something else there, whatever was built in it. */
+/** Clears a cell and puts something else there. */
 function become(w, i, c) {
-  for (const list of [w.walls, w.roofs]) list.delete(i);
   change(w, i, c);
 }
 /** Gates shut like walls, but never on anybody. Ice breaks into open water, and freezes again. */
@@ -1046,12 +1166,12 @@ function changeMap(w) {
   if (kind === 'ice') for (const p of w.players) if (p?.alive && at(w, ...cellOf(p)) === '~') fallIn(w, p);
 }
 /** Into the cold water: that costs a heart, and you climb out at the nearest free cell. */
-function fallIn(w, p) {
+export function fallIn(w, p) {
   if (!p.safe) {
     p.lost += 1;
     p.hearts -= 1;
     Object.assign(p, { safe: SAFE, cold: w.trip ? 0 : COLD }); // nobody runs from the water with cold feet
-    if (p.hearts <= 0) { knockOut(w, p, -1); return; }
+    if (p.hearts <= 0 && !standsUp(p)) { knockOut(w, p, -1); return; }
   }
   const far = (i) => Math.hypot(p.x - (i % w.wide), p.y - Math.floor(i / w.wide));
   const free = w.grid.flatMap((c, i) => (isFree(w, i % w.wide, Math.floor(i / w.wide), p) ? [i] : []));
@@ -1114,21 +1234,21 @@ export function ranking(w) {
 
 const round = (n) => Math.round(n * 1e4) / 1e4;
 const GUN_IDS = Object.keys(GUNS);
-const AMMO_IDS = [...Object.keys(AMMO), ...Object.keys(PERKS)];
+const AMMO_IDS = [...Object.keys(AMMO), ...Object.keys(PERKS)].toSpliced(2, 0, 'lucky'); // an ammo that is gone: older apps still count it
 const KINDS = ['rocket', 'roll', 'pierce']; // or none of them
 export function pack(w) {
   return {
     tick: w.tick,
     over: w.over,
     players: w.players.map((p) => p && [
-      p.alive ? 1 : 0, round(p.x), round(p.y), p.dir, p.moving ? 1 : 0, GUN_IDS.indexOf(p.gun), p.ammo.map((a) => AMMO_IDS.indexOf(a)), p.hearts, p.aim === null ? null : Math.round(p.aim * 100) / 100, p.load, p.safe, p.cold, p.by, p.kos, p.bricks, p.back, p.most, p.rounds, p.fill, p.wind, p.rush, p.way, ...(p.kind ? [p.kind, p.fuse ?? 0] : []),
+      p.alive ? 1 : 0, round(p.x), round(p.y), p.dir, p.moving ? 1 : 0, GUN_IDS.indexOf(p.gun), p.ammo.map((a) => AMMO_IDS.indexOf(a)), p.hearts, p.aim === null ? null : Math.round(p.aim * 100) / 100, p.load, p.safe, p.cold, p.by, p.kos, 0, p.back, p.most, p.rounds, p.fill, p.wind, p.rush, p.way, ...(p.kind || p.lives || p.bubble || p.perk ? [p.kind ?? 0, p.fuse ?? 0, p.cover ?? 0] : []), ...(p.lives || p.bubble || p.perk ? [p.lives, p.bubble, p.perk?.left ?? 0] : []),
     ]),
     cores: w.cores?.map((core) => core.hearts) ?? null,
     crown: w.crown && [w.crown.king, ...w.crown.points],
     trip: w.trip && [w.trip.open, w.trip.valve, round(w.trip.water), w.trip.done ? 1 : 0],
     chest: w.chest,
     chests: w.chests,
-    shots: w.shots.map((s) => [s.id, s.owner, KINDS.findIndex((kind) => s[kind]), round(s.fx), round(s.fy), s.x, s.y, s.left, s.time, s.splash, s.round ? 1 : 0, s.cold ? 1 : 0, s.hop ? 1 : 0, s.turret ? 1 : 0, ...(s.target >= 0 ? [round(s.gx), round(s.gy), s.target] : [])]),
+    shots: w.shots.map((s) => [s.id, s.owner, KINDS.findIndex((kind) => s[kind]), round(s.fx), round(s.fy), s.x, s.y, s.left, s.time, s.splash, s.round ? 1 : 0, s.cold ? 1 : 0, s.hop ? 1 : 0, s.handless ? 1 : 0, ...(s.target >= 0 ? [round(s.gx), round(s.gy), s.target] : [])]),
     wave: w.wave ? packWave(w) : null,
     blasts: [...w.blasts].map(([i, b]) => [i, b.sides, b.left, b.wet[0].cold ? 1 : 0]),
   };
@@ -1139,20 +1259,20 @@ export function unpack(s) {
     over: s.over,
     players: s.players.map((p, seat) => p && {
       seat,
-      alive: !!p[0], x: p[1], y: p[2], dir: p[3], moving: !!p[4], gun: GUN_IDS[p[5]], ammo: p[6].map((a) => AMMO_IDS[a]), hearts: p[7], aim: p[8], load: p[9], safe: p[10], cold: p[11], by: p[12], kos: p[13], bricks: p[14], back: p[15], most: p[16] ?? HEARTS, rounds: p[17] ?? 1, fill: p[18] ?? 0, wind: p[19] ?? 0, rush: p[20] ?? 0, way: p[21] ?? 0, kind: p[22], fuse: p[23] ?? 0,
+      alive: !!p[0], x: p[1], y: p[2], dir: p[3], moving: !!p[4], gun: GUN_IDS[p[5]], ammo: p[6].map((a) => AMMO_IDS[a]), hearts: p[7], aim: p[8], load: p[9], safe: p[10], cold: p[11], by: p[12], kos: p[13], back: p[15], most: p[16] ?? HEARTS, rounds: p[17] ?? 1, fill: p[18] ?? 0, wind: p[19] ?? 0, rush: p[20] ?? 0, way: p[21] ?? 0, kind: p[22], fuse: p[23] ?? 0, cover: p[24] ?? 0, lives: p[25] ?? 0, bubble: p[26] ?? 0, perk: p[27] ?? 0,
     }),
     cores: s.cores?.map((hearts) => ({ hearts })) ?? null,
     crown: s.crown && { king: s.crown[0], points: s.crown.slice(1) },
     trip: s.trip ? { open: s.trip[0], valve: s.trip[1], water: s.trip[2], done: !!s.trip[3] } : null,
     chest: s.chest,
     chests: s.chests,
-    shots: s.shots.map(([id, owner, kind, fx, fy, x, y, left, time, splash, wide, cold, hop, turret, gx, gy, target = -1]) => ({ id, owner, rocket: kind === 0, roll: kind === 1, pierce: kind === 2, fx, fy, x, y, left, time, splash, round: !!wide, cold: !!cold, hop: !!hop, turret: !!turret, gx, gy, target })),
+    shots: s.shots.map(([id, owner, kind, fx, fy, x, y, left, time, splash, wide, cold, hop, handless, gx, gy, target = -1]) => ({ id, owner, rocket: kind === 0, roll: kind === 1, pierce: kind === 2, fx, fy, x, y, left, time, splash, round: !!wide, cold: !!cold, hop: !!hop, handless: !!handless, gx, gy, target })),
     wave: s.wave ?? null,
     blasts: s.blasts.map(([i, sides, left, cold]) => ({ i, sides, left, cold: !!cold })),
   };
 }
 /** Which wave it is, how many are still to come or standing, and the rewards to choose from. */
-const packWave = ({ wave: v, players }) => ({ variant: v.variant, n: v.n, phase: v.phase, left: v.list.length + players.filter((p, seat) => p?.alive && teamOf(seat) === 1).length, cards: v.cards, cleared: v.cleared, kos: v.kos, points: v.points, time: v.time });
-/** What only changes now and then: the grid, and what players built. */
-export const packBoard = (w) => ({ map: w.map, wide: w.wide, tall: w.tall, left: w.left, grid: w.grid.join(''), walls: [...w.walls].map(([i, b]) => [i, b.owner, b.hits, b.turret ? 1 : 0]), roofs: [...w.roofs].map(([i, b]) => [i, b.owner, b.hits, b.turret ? 1 : 0]) });
-export const unpackBoard = ({ map, wide, tall, left, grid, walls, roofs }) => ({ map, wide, tall, left, grid, ...Object.fromEntries(Object.entries({ walls, roofs }).map(([key, list]) => [key, new Map(list.map(([i, owner, hits, turret]) => [i, { owner, hits, ...(turret && { turret: true }) }]))])) });
+const packWave = ({ wave: v, players }) => ({ variant: v.variant, n: v.n, phase: v.phase, left: v.list.length + players.filter((p, seat) => p?.alive && teamOf(seat) === 1).length, cards: v.cards, cleared: v.cleared, kos: v.kos, points: v.points, time: v.time, ...(v.gust && { gust: v.gust }), ...(v.tide && { tide: v.tide }), ...(v.tale && { tale: v.tale }) });
+/** What only changes now and then: the grid. Older apps still expect lists of what players built, and a number of bricks for each player above. */
+export const packBoard = (w) => ({ map: w.map, wide: w.wide, tall: w.tall, left: w.left, grid: w.grid.join(''), walls: [], roofs: [] });
+export const unpackBoard = ({ map, wide, tall, left, grid }) => ({ map, wide, tall, left, grid });

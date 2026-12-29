@@ -1,0 +1,516 @@
+// Pebble's tale: the story of Puddle Kings, told in the evening beside the fountain, and played stop by stop.
+// Here is everything there is to tell and to show; how a stop goes is in arcade-tale-run.js, on the server only.
+
+/**
+ * A stop: id, name, map, goal, what comes, and what is said.
+ * goal: { kind } and
+ *   clear: soak everybody (every boss too) | stay: `secs` | fetch: carry `n` things home, `thing` is what they are called
+ *   valves: stand `secs` at each of `n` places | hold: stand `secs` in the ring, which moves every `moves` seconds if given
+ *   walk: bring `who` to `n` flags, one after the other | guard: clear, but `who` must stay dry | smash: `n` machines, `what` says which | hunt: catch `n` before `secs` are over
+ * waves: who comes, one text for each wave: 'drip*3 popper boss^12' is three Drips, a Popper and a boss with 12 hearts.
+ *   Where something else than soaking is the goal, they go on coming, and the last wave comes again and again.
+ * crowd: how many of them are there at once. hard: what they add to their hearts and skill.
+ * events: { kind, wave, after: seconds into that wave, lasts }, see EVENTS. A boss may have `stages`: { at: the part of its hearts, call: who comes, event }.
+ * floor: 'cloud' for a floor that breaks where water hits it. lend: a weapon for this stop. pals: who fights beside you.
+ * says: what somebody says when a part of the goal is done. stars: two more things to do, as in arcade-story.js.
+ */
+const stop = (id, name, map, goal, more) => ({ id, name, map, goal, waves: [], crowd: 3, events: [], pals: [], says: [], stars: [{ kind: 'safe', n: 2 }, { kind: 'fast', n: 100 }], ...more });
+
+export const TALE = [
+  {
+    id: 'a', name: 'The Big Dry', about: 'One evening the fountain stops, and everybody’s bombs with it', stops: [
+      stop('a1', 'Main Street', 'town', { kind: 'clear' }, {
+        waves: ['drip*3', 'drip*5', 'snatcher drip*2 snatcher drip*2 snatcher'],
+        events: [{ kind: 'dry', wave: 2, after: 5, lasts: 12 }],
+        scene: [
+          ['dot', 'Pebble! Tell it again! The one with the crystal!'],
+          ['pebble', 'It was an evening like this. The fountain sang, the Everdrop hummed, and a water bomb was a water bomb.'],
+          ['pebble', 'Then came the Dust Gang, with buckets. And you know who stood in their way, all alone?'],
+        ],
+        after: ['pebble', 'The fountain was silent. Everybody’s bombs went pfft. Only ONE of us could still throw. And nobody knew why.'],
+      }),
+      stop('a2', 'The Candy Shop', 'candy', { kind: 'fetch', n: 4, thing: 'bucket' }, {
+        waves: ['drip*2 snatcher', 'drip popper snatcher', 'popper drip*2 snatcher'],
+        events: [{ kind: 'quarrel', wave: 2, after: 3, lasts: 10 }],
+        stars: [{ kind: 'safe', n: 2 }, { kind: 'fast', n: 110 }],
+        scene: [
+          ['pebble', 'They had hidden four buckets of OUR puddle in the candy shop, behind the lemonade.'],
+          ['twig', 'You put them there. I wanted to put them HERE.'],
+          ['crumb', 'You wanted to eat candy. That is not a plan. That is lunch.'],
+        ],
+        after: ['pebble', 'Whoever carries a bucket cannot shoot. And whoever quarrels does not look where the water goes.'],
+      }),
+      stop('a3', 'The Old Harbor', 'harbor', { kind: 'valves', n: 4, secs: 4 }, {
+        waves: ['drip*2 popper', 'drip*2 popper*2', 'drip*2 popper*2 frosty'],
+        stars: [{ kind: 'safe', n: 2 }, { kind: 'fast', n: 80 }],
+        scene: [
+          ['pebble', 'The gang had put a pump into the harbor. Ships lay on the sand like fish that forgot something.'],
+          ['granny', 'Four valves, child. Turn them all, and stay with them until they squeak.'],
+          ['dot', 'Was the middle under water?'],
+          ['pebble', 'Now and then. A harbor has moods.'],
+        ],
+        after: ['granny', 'Good hands. I had a student with hands like that, once.'],
+      }),
+      stop('a4', 'The Corn Field', 'corn', { kind: 'stay', secs: 60 }, {
+        waves: ['sneak*2 drip', 'sneak*2 drip popper', 'sneak*3 popper'],
+        events: [{ kind: 'flood', wave: 2, after: 4 }],
+        stars: [{ kind: 'safe', n: 2 }, { kind: 'kos', n: 6 }],
+        scene: [
+          ['pebble', 'In the corn you saw nobody. You saw the corn move. That was worse.'],
+          ['granny', 'Those are Sneaks. You only see them when they throw, or when they are wet. So get them wet.'],
+          ['pebble', 'And in the middle of the field stood Granny’s old water tank, and it was older than Granny.'],
+        ],
+        after: ['granny', 'I have been meaning to mend that tank.'],
+      }),
+      stop('a5', 'The Frozen Lake', 'ice', { kind: 'walk', who: 'pebble', n: 4 }, {
+        waves: ['popper drip', 'frosty popper', 'frosty*2 popper'],
+        stars: [{ kind: 'safe', n: 2 }, { kind: 'fast', n: 60 }],
+        scene: [
+          ['pebble', 'Now comes the part with ME in it.'],
+          ['dot', 'Were you scared?'],
+          ['pebble', 'I was extremely careful. I only walked when our hero was close to me.'],
+        ],
+        after: ['pebble', 'I walked over the whole lake. On my own feet. Write that down.'],
+      }),
+      stop('a6', 'The Lemonade War', 'forest', { kind: 'clear' }, {
+        waves: ['drip*2 snatcher*2', 'twig^5 crumb^6'], crowd: 4,
+        stars: [{ kind: 'safe', n: 2 }, { kind: 'fast', n: 90 }],
+        scene: [
+          ['crumb', 'Stop! Lemonade! One bucket a glass!'],
+          ['twig', 'It is a trap. The lemonade is a trap. Do not tell them it is a trap.'],
+          ['pebble', 'So our hero had to fight both of them at once. They were bad at it, but they were two.'],
+        ],
+        after: ['crumb', 'We sold no lemonade at all. This is the worst crime we ever did.'],
+      }),
+      stop('a7', 'The Beach', 'shore', { kind: 'hold', secs: 35 }, {
+        waves: ['drip*2 umbrella', 'umbrella drip popper', 'umbrella*2 drip popper'],
+        stars: [{ kind: 'safe', n: 2 }, { kind: 'fast', n: 70 }],
+        scene: [
+          ['pebble', 'The tide was gone too. It lay behind the horizon, waiting to be called.'],
+          ['granny', 'Stand in the ring and hum. You will see.'],
+          ['pebble', 'And now came the ones with umbrellas. From the front nothing got through. So where do you go?'],
+          ['dot', 'BEHIND THEM!'],
+        ],
+        after: ['granny', 'It hummed back. Forty years I have not heard it do that.'],
+      }),
+      stop('a8', 'The Pump Works', 'works', { kind: 'smash', n: 5, what: 'pump' }, {
+        waves: ['drip*2 mender', 'lobber drip mender', 'lobber drip*2 mender'],
+        events: [{ kind: 'dark', wave: 1, after: 14, lasts: 16 }],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 110 }],
+        scene: [
+          ['pebble', 'At night the pumps went boom, boom, boom. Every boom was a puddle that was no longer ours.'],
+          ['pebble', 'The Menders ran around with towels and rubbed the whole gang dry again. Catch those first, or you never finish.'],
+        ],
+        after: ['pebble', 'On the barrels stood an address. “Nimbus, top floor.” Granny read it, and said nothing for a long time.'],
+      }),
+      stop('a9', 'The Castle Gate', 'gate', { kind: 'clear' }, {
+        waves: ['umbrella drip*3', 'captain drip*3 popper*2', 'tank umbrella mender drip*2 captain'], crowd: 5,
+        events: [{ kind: 'help', wave: 3, after: 2, who: ['pebble', 'granny'] }],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 120 }],
+        scene: [
+          ['pebble', 'The Baron lived behind the biggest gate there is, and before it stood everybody he had.'],
+          ['granny', 'A Captain makes them all faster. Soak the Captain, and they forget which way is forward.'],
+        ],
+        after: ['granny', 'Out of my way, dears. I built this gate.'],
+      }),
+      stop('a10', 'The Moon', 'moon', { kind: 'clear' }, {
+        waves: ['boss^16'], crowd: 5,
+        stages: [{ at: 0.75, call: 'drip*2' }, { at: 0.5, call: 'popper*2 drip' }, { at: 0.25, call: 'umbrella popper' }],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 100 }],
+        scene: [
+          ['baron', 'No rain up here. No puddles. No drips. I had it perfect, and then YOU walked in with wet feet.'],
+          ['pebble', 'Baron Parch! Where is the Everdrop?'],
+          ['baron', 'Everything neat, dry and beige. Is that so much to ask?'],
+        ],
+        after: ['baron', 'I do not have it. I sold it. I never even wanted to touch it. Look up, little king. Look up.'],
+      }),
+    ],
+  },
+  {
+    id: 'b', name: 'Look Up', about: 'You follow the water into the sky', stops: [
+      stop('b1', 'Up the Spout', 'shore', { kind: 'hold', secs: 30, moves: 9 }, {
+        waves: ['drip*2 cloudling', 'cloudling*2 popper', 'cloudling*2 umbrella'],
+        events: [{ kind: 'wind', wave: 2, after: 3, lasts: 12 }],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 80 }],
+        scene: [
+          ['dot', 'How do you get up into the sky?'],
+          ['pebble', 'With a waterspout. You stand where it stands, and it never stands still.'],
+          ['pebble', 'Cloudlings came down to look. When they puff up, nothing gets through. Wait until they breathe in.'],
+        ],
+        after: ['pebble', 'And then our feet were not on the ground any more. I did not scream. That was the wind.'],
+      }),
+      stop('b2', 'Cloud Nine', 'cloud', { kind: 'clear' }, {
+        waves: ['cloudling*3', 'cloudling*2 drip*2', 'captain cloudling*2 frosty'], crowd: 4, floor: 'cloud',
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 100 }],
+        scene: [
+          ['pebble', 'The floor was cloud. Throw water on it and there is a hole. After a while it grows shut again.'],
+          ['dot', 'Did somebody fall through?'],
+          ['pebble', 'Only my sandwich.'],
+        ],
+        after: ['pebble', 'And there it was, over the edge of the cloud: a city. White, and high, and very, very dusty.'],
+      }),
+      stop('b3', 'The Wind Market', 'market', { kind: 'fetch', n: 5, thing: 'bottle' }, {
+        waves: ['cloudling drip snatcher', 'cloudling*2 snatcher', 'cloudling*2 umbrella snatcher'],
+        events: [{ kind: 'wind', wave: 1, after: 6, lasts: 9 }, { kind: 'wind', wave: 2, after: 2, lasts: 10, way: 4 }, { kind: 'wind', wave: 3, after: 2, lasts: 12, way: 3 }],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 110 }],
+        scene: [
+          ['pebble', 'In Nimbus you buy rain in bottles. Last week’s drizzle, a little thunder, one glass only.'],
+          ['pebble', 'And five of the bottles hummed. So we did not pay for those.'],
+        ],
+        after: ['pebble', 'All those people stood in line for a sip. Nobody had told us that.'],
+      }),
+      stop('b4', 'Crumb Changes Sides', 'cloud', { kind: 'guard', who: 'twig', hearts: 8 }, {
+        waves: ['drip*3', 'drip*2 popper*2', 'captain drip*2 popper'], crowd: 4, pals: ['crumb'],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 100 }],
+        scene: [
+          ['crumb', 'They left Twig behind. Too slow, they said. He IS slow. But he is MY slow.'],
+          ['crumb', 'You are the only one I know who is good at this. Please.'],
+          ['pebble', 'So Crumb stood on our side. And he was much better at it than on the other.'],
+        ],
+        after: ['twig', 'You came back for me? With THEM? …Did you bring lemonade?'],
+      }),
+      stop('b5', 'The Thunder Post', 'storm', { kind: 'clear' }, {
+        waves: ['cloudling*2 drip*2', 'umbrella*2 cloudling*2', 'captain cloudling*2 lobber*2'], crowd: 4,
+        events: [{ kind: 'rain', wave: 1, after: 6, lasts: 9 }, { kind: 'rain', wave: 2, after: 5, lasts: 12 }, { kind: 'rain', wave: 3, after: 5, lasts: 14 }],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 110 }],
+        scene: [
+          ['pebble', 'Where the thunder is made it falls on everybody. On you. On them.'],
+          ['dot', 'So you let them stand in it!'],
+          ['pebble', 'Who is telling this story?'],
+        ],
+        after: ['pebble', 'The sergeant of the thunder saluted. Then he saw it was the wrong side, and saluted the other way.'],
+      }),
+      stop('b6', 'The Bottling Hall', 'works', { kind: 'valves', n: 5, secs: 4 }, {
+        waves: ['sneak*2 cloudling', 'sneak*2 mender umbrella', 'sneak*2 lobber mender'],
+        events: [{ kind: 'dark', wave: 1, after: 15, lasts: 18 }],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 100 }],
+        scene: [
+          ['twig', 'I worked here. One day. You put the puddle in here, and it comes out there with a label.'],
+          ['crumb', 'He put his FOOT in here, and it came out there with a label.'],
+          ['twig', 'Five valves. I know where they are. Mostly.'],
+        ],
+        after: ['twig', 'See? I am useful now. I am a useful person.'],
+      }),
+      stop('b7', 'The Empty Nursery', 'hall', { kind: 'valves', n: 4, secs: 2, thing: 'cradle' }, {
+        stars: [{ kind: 'safe', n: 1 }, { kind: 'fast', n: 60 }],
+        says: [
+          ['mirage', 'Every drop that falls is born up here. Did nobody tell you?'],
+          ['mirage', 'This one was for the spring rain. It was to be called April.'],
+          ['mirage', 'Our heart fell out of the sky, long ago, and landed in your fountain. We asked for it back.'],
+          ['mirage', 'She said no.'],
+        ],
+        scene: [
+          ['pebble', 'Then we came into a room where nobody fought.'],
+          ['pebble', 'Little cradles, in rows. All of them made. All of them empty.'],
+          ['dot', '…Go on.'],
+        ],
+        after: ['granny', 'Yes. I said no. I was the Puddle King, I was young, and I was wrong. Now you know it too.'],
+      }),
+      stop('b8', 'The Palace Stairs', 'hall', { kind: 'clear' }, {
+        waves: ['umbrella*2 cloudling*2', 'captain umbrella*2 mender', 'tank*2 mender cloudling*2', 'captain tank umbrella*2 mender'], crowd: 5,
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 140 }],
+        scene: [
+          ['pebble', 'We only wanted to talk. But try to say that to forty guards with umbrellas.'],
+          ['dot', 'FORTY?'],
+          ['pebble', 'It is my story.'],
+        ],
+        after: ['pebble', 'The last one held the door for us. “She is expecting you,” he said. “She has been for forty years.”'],
+      }),
+      stop('b9', 'Thief of a Thief', 'market', { kind: 'hunt', n: 6, secs: 90 }, {
+        waves: ['cloudling*2', 'cloudling*2 frosty', 'cloudling*2 frosty popper'],
+        events: [{ kind: 'wind', wave: 1, after: 15, lasts: 12 }],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 50 }],
+        scene: [
+          ['mirage', 'You will not have it. Run, my swift ones. Run!'],
+          ['pebble', 'Six runners, and one of them had the Everdrop under the coat. So we had to catch them all.'],
+        ],
+        after: ['pebble', 'It was in the last coat. It is always in the last coat.'],
+      }),
+      stop('b10', 'Mirage', 'hall', { kind: 'clear' }, {
+        waves: ['mirage^16'], crowd: 6,
+        stages: [{ at: 0.75, call: 'cloudling*2' }, { at: 0.5, call: 'frosty*2', event: { kind: 'wind', lasts: 10 } }, { at: 0.25, call: 'cloudling*3' }],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 110 }],
+        scene: [
+          ['mirage', 'My people are thirsty. Yours have puddles to play in. Tell me again who the thief is.'],
+          ['pebble', 'And then there were four of her.'],
+          ['granny', 'Watch the floor! Only the real one has wet feet!'],
+        ],
+        after: ['pebble', 'She knelt. She held it out. And between her hand and ours, the Everdrop… cracked.'],
+      }),
+    ],
+  },
+  {
+    id: 'c', name: 'The Hollow', about: 'Something drinks the world from below', stops: [
+      stop('c1', 'Falling', 'cloud', { kind: 'stay', secs: 50 }, {
+        waves: ['husk*2', 'husk*2 cloudling', 'husk*3 cloudling'], floor: 'cloud',
+        events: [{ kind: 'drink', wave: 1, after: 10, rings: 4 }],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'kos', n: 6 }],
+        scene: [
+          ['pebble', 'The hum stopped. Hers, ours, everybody’s. Then something breathed in.'],
+          ['pebble', 'The cloud broke at the edges, and we fell with it, slowly, like a very bad elevator.'],
+          ['pebble', 'And out of the crack came the Husks. If you miss them, they drink it, and they grow. So do not miss.'],
+        ],
+        after: ['dot', 'I do not like this part.'],
+      }),
+      stop('c2', 'Puddleton, Grey', 'grey', { kind: 'clear' }, {
+        waves: ['husk*3', 'husk*2 popper*3', 'husk*4 mender'], crowd: 4,
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 110 }],
+        scene: [
+          ['pebble', 'Main Street. You know it. But somebody had drunk the colors.'],
+          ['granny', 'It is called the Thirst. It is what is left where water used to be. My grandmother only whispered it.'],
+          ['dot', 'You can say it. We are here.'],
+        ],
+        after: ['pebble', 'We splashed one red door red again. Just one. It helped more than you would think.'],
+      }),
+      stop('c3', 'Whispers', 'hollow', { kind: 'valves', n: 5, secs: 4, thing: 'lamp' }, {
+        waves: ['sneak husk', 'sneak*2 husk', 'sneak*2 husk*2'],
+        events: [{ kind: 'dark', wave: 1, after: 1, lasts: 600 }],
+        says: [['pebble', 'One lamp. I can see my feet!'], ['pebble', 'Two. I can see YOUR feet!'], ['pebble', 'Three! …I liked it better when I could not see that.'], ['pebble', 'Four. It has stopped whispering.'], ['pebble', 'Five! Ha! Look at it! It is just a room!']],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 100 }],
+        scene: [
+          ['pebble', 'Under the town there is another town, and it has no light. Five old lamps. We had to light them.'],
+          ['pebble', 'It whispered. It said: “Are you not thirsty?” And I WAS.'],
+        ],
+        after: ['pebble', 'So I drank my whole bottle, and said out loud: “No. But thank you.”'],
+      }),
+      stop('c4', 'The Baron’s Bathtub', 'cellar', { kind: 'guard', who: 'tub', hearts: 10 }, {
+        waves: ['husk*2 drip*2', 'popper*4', 'husk*3 popper*2'], crowd: 4, pals: ['baron'],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 100 }],
+        scene: [
+          ['baron', 'If you tell anyone about this I will deny it.'],
+          ['pebble', 'In the cellar of Baron Parch, behind three locks, stood a bathtub. Full. With a duck.'],
+          ['baron', 'For twenty years. Just in case. A person may change their mind.'],
+        ],
+        after: ['baron', 'I carried the crystal out of the great flood, once. I nearly washed away. Nobody ever said thank you. …You are standing on my mat.'],
+      }),
+      stop('c5', 'The Day She Said No', 'square', { kind: 'stay', secs: 55 }, {
+        waves: ['cloudling*3', 'cloudling*2 umbrella*2', 'captain cloudling*2 umbrella'], crowd: 4, lend: { gun: 'bowler', ammo: ['quick', 'heart'] },
+        stars: [{ kind: 'safe', n: 4 }, { kind: 'kos', n: 8 }],
+        scene: [
+          ['granny', 'I will tell this one. In this one you are me, and I am young, and I am very sure of myself.'],
+          ['mirage', 'Puddle King! We ask only for what fell from us. Our children have no rain.'],
+          ['granny', 'I had my crown, my best bowler, and a whole town looking at me. And I said: come and take it.'],
+        ],
+        after: ['granny', 'I won. I have won that day every night for forty years. That is what it is like, to win the wrong thing.'],
+      }),
+      stop('c6', 'The Dry River', 'gate', { kind: 'fetch', n: 5, thing: 'drop' }, {
+        waves: ['husk*2 snatcher', 'husk popper snatcher', 'husk*2 snatcher'],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 120 }],
+        scene: [
+          ['pebble', 'The river was a road now. And on it lay five drops, all by themselves. Real ones. With faces.'],
+          ['dot', 'Was one of them ME?'],
+          ['pebble', 'You were the loudest.'],
+        ],
+        after: ['dot', 'I was VERY brave.'],
+      }),
+      stop('c7', 'The Nests', 'hollow', { kind: 'smash', n: 6, what: 'nest' }, {
+        waves: ['popper*2 husk', 'husk*2 lobber', 'husk*2 mender popper'],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 130 }],
+        scene: [
+          ['pebble', 'It builds nests out of dust and missing things. My left glove was in one.'],
+          ['pebble', 'From every nest come Husks. So you do not count Husks. You count nests.'],
+        ],
+        after: ['pebble', 'I left the glove. It did not feel like mine any more.'],
+      }),
+      stop('c8', 'Under the Castle', 'cellar', { kind: 'walk', who: 'twig', n: 4 }, {
+        waves: ['husk popper', 'husk*2 popper', 'husk sneak popper'],
+        events: [{ kind: 'dark', wave: 1, after: 8, lasts: 20 }],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 60 }],
+        scene: [
+          ['crumb', 'The way out is through there. I hold the gate open. I am good at standing.'],
+          ['twig', 'I will not go without you.'],
+          ['crumb', 'You go first and you go slowly. You are good at slowly. GO.'],
+        ],
+        after: ['crumb', 'Told you. Standing. It is an art.'],
+      }),
+      stop('c9', 'Granny Stays', 'gate', { kind: 'hold', secs: 32 }, {
+        waves: ['husk*3', 'husk*2 captain popper*2', 'husk*3 tank popper'], crowd: 5, pals: ['granny'],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 80 }],
+        scene: [
+          ['granny', 'Somebody has to hold this gate until the town is out. I built it. It listens to me.'],
+          ['pebble', 'We stood in the ring together, all of us, and hummed as loud as we could.'],
+        ],
+        after: ['pebble', 'Then the gate fell shut, and she was on the other side. Her crown came rolling out from under it. It was dry.'],
+      }),
+      stop('c10', 'The Dry King', 'hollow', { kind: 'clear' }, {
+        waves: ['king^9'], crowd: 4,
+        stages: [{ at: 0.66, call: 'husk' }, { at: 0.33, call: 'husk popper', event: { kind: 'dark', lasts: 14 } }],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 100 }],
+        scene: [
+          ['pebble', 'It had learned from us. It had put on a crown. And under the crown was OUR face, in grey.'],
+          ['thirst', 'You hum. Why do you hum? There is no crystal here.'],
+          ['pebble', 'And our hero looked down, and it was true. It came from inside.'],
+        ],
+        after: ['pebble', 'The night the Everdrop was stolen, one last drop had fallen on it. YOU. A piece of it never left the town at all.'],
+      }),
+    ],
+  },
+  {
+    id: 'd', name: 'The Last Rain', about: 'Everyone who fought each other fights together', stops: [
+      stop('d1', 'Everybody Up', 'grey', { kind: 'valves', n: 3, secs: 6, thing: 'friend', joins: ['pebble', 'twig'] }, {
+        waves: ['husk*2 drip', 'husk*2 popper*2', 'husk*3 captain'], crowd: 4,
+        says: [['pebble', 'I am up! I was up the whole time. I was resting my eyes.'], ['twig', 'Five more minutes. …Fine. FINE.'], ['crumb', 'I bring the lemonade.']],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 90 }],
+        scene: [
+          ['pebble', 'We sat in the dust, and nobody said anything. That is the end, I thought.'],
+          ['pebble', 'And then somebody hummed. Badly. A little too high. And went from door to door.'],
+        ],
+        after: ['dot', 'I hummed too! From inside the bucket!'],
+      }),
+      stop('d2', 'The Dust Storm', 'corn', { kind: 'stay', secs: 70 }, {
+        waves: ['sneak*2 husk*2', 'sneak*2 husk popper*2', 'sneak*3 husk*2'], crowd: 4,
+        events: [{ kind: 'wind', wave: 1, after: 8, lasts: 14 }, { kind: 'rain', wave: 2, after: 6, lasts: 14 }, { kind: 'wind', wave: 3, after: 8, lasts: 16, way: 4 }],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'kos', n: 9 }],
+        scene: [
+          ['pebble', 'It blew. Not air. It blew NOTHING, and the nothing carried us sideways.'],
+          ['granny', 'Do not stand against the wind, child. Lean on it.'],
+          ['dot', 'But Granny was behind the gate!'],
+          ['pebble', 'She said it before. I only remembered it then. That is how it works with grannies.'],
+        ],
+        after: ['pebble', 'When it was over, the corn stood up again. Every stalk. So we did too.'],
+      }),
+      stop('d3', 'The Baron Walks on Water', 'ice', { kind: 'walk', who: 'baron', n: 4 }, {
+        waves: ['popper drip', 'husk popper', 'frosty husk popper'],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 60 }],
+        scene: [
+          ['baron', 'That is a lake. That is a lake with a LID. I do not walk on lids.'],
+          ['pebble', 'We need everyone, Baron. Even the beige ones.'],
+          ['baron', 'Stay beside me. Not in front. BESIDE. And do not let anything drip.'],
+        ],
+        after: ['baron', 'Something dripped. I have decided that I will live.'],
+      }),
+      stop('d4', 'A Gift for Nimbus', 'cloud', { kind: 'fetch', n: 5, thing: 'bucket' }, {
+        waves: ['husk*2 cloudling', 'husk*2 snatcher', 'husk*2 snatcher popper', 'husk*3 snatcher'], floor: 'cloud', pals: ['crumb'], crowd: 4,
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 140 }],
+        scene: [
+          ['pebble', 'The Baron’s bathtub makes five buckets. We could have kept them.'],
+          ['crumb', 'We carried water UP to somebody. It felt strange. Nobody chased us for it.'],
+          ['twig', 'Something is chasing us.'],
+          ['crumb', 'Nobody we KNOW.'],
+        ],
+        after: ['mirage', 'You bring it back? After everything? …Forty years. That is all I ever wanted to hear somebody ask.'],
+      }),
+      stop('d5', 'The Swift Ones', 'market', { kind: 'hunt', n: 8, secs: 100 }, {
+        waves: ['husk*2', 'husk*2 cloudling', 'husk*3'], pals: ['twig'],
+        events: [{ kind: 'wind', wave: 1, after: 12, lasts: 14 }],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 55 }],
+        scene: [
+          ['mirage', 'My runners are so frightened that they run from everyone. I cannot make them stop.'],
+          ['pebble', 'So we had to catch eight people to tell them that nobody was after them.'],
+          ['twig', 'I know how THAT feels.'],
+        ],
+        after: ['mirage', 'They will stand with you. We will all stand with you.'],
+      }),
+      stop('d6', 'The Mother Nest', 'works', { kind: 'smash', n: 6, what: 'nest' }, {
+        waves: ['husk*2 lobber', 'husk*2 mender lobber', 'husk*3 mender captain'], pals: ['pebble'], crowd: 4,
+        events: [{ kind: 'dark', wave: 1, after: 12, lasts: 16 }, { kind: 'rain', wave: 2, after: 8, lasts: 10 }],
+        stars: [{ kind: 'safe', n: 4 }, { kind: 'fast', n: 130 }],
+        scene: [
+          ['pebble', 'It had moved into our old pumps. Of course it had. We had built it the perfect straw.'],
+          ['baron', 'I built that straw. I would like to be the one who apologizes to it. With a mortar.'],
+        ],
+        after: ['baron', 'Neat. Dry. And, for once, exactly the right things broken.'],
+      }),
+      stop('d7', 'The Parade of the Soaked', 'hall', { kind: 'clear' }, {
+        waves: ['twig^5 crumb^6', 'boss^9', 'mirage^8', 'boss^7 twig^5'], crowd: 5, pals: ['crumb'],
+        stars: [{ kind: 'safe', n: 4 }, { kind: 'fast', n: 170 }],
+        scene: [
+          ['pebble', 'It had drunk so many colors that it could paint with them. It painted everyone we ever fought.'],
+          ['twig', 'That one is ME. I do not look like that. Do I look like that?'],
+          ['crumb', 'Hit yours. I hit mine. This will be good for us.'],
+        ],
+        after: ['crumb', 'I feel much better about myself.'],
+      }),
+      stop('d8', 'Hold the Fountain', 'square', { kind: 'guard', who: 'fountain', hearts: 20 }, {
+        waves: ['husk*3 popper', 'captain husk popper*3', 'tank husk*2 popper', 'captain husk*3 popper*2'], crowd: 4, pals: ['mirage'],
+        stars: [{ kind: 'safe', n: 4 }, { kind: 'fast', n: 150 }],
+        scene: [
+          ['pebble', 'The fountain was dry. But it was OUR fountain, and it was the only place it could still come from.'],
+          ['mirage', 'I have wanted to see it all my life. I had pictured it bigger.'],
+          ['pebble', 'So had we, when we were small. Then it WAS bigger.'],
+        ],
+        after: ['pebble', 'It held. One drop hung on the spout. It hummed, very quietly. The same note as you.'],
+      }),
+      stop('d9', 'The Crack', 'hollow', { kind: 'stay', secs: 60 }, {
+        waves: ['husk*3', 'husk*2 popper*2', 'husk*3 sneak*2'], crowd: 5,
+        events: [{ kind: 'drink', wave: 1, after: 16, rings: 4 }, { kind: 'help', wave: 2, after: 3, who: ['granny'] }],
+        stars: [{ kind: 'safe', n: 4 }, { kind: 'kos', n: 8 }],
+        scene: [
+          ['pebble', 'We climbed down into the crack, to call it out. It drank the edges of the world behind us.'],
+          ['thirst', 'Come closer. I was a river once.'],
+          ['pebble', 'And then, in the dark, somebody bowled.'],
+        ],
+        after: ['granny', 'Who has moved my crown?'],
+      }),
+      stop('d10', 'The Thirst', 'square', { kind: 'clear' }, {
+        waves: ['thirst^26'], crowd: 5, feed: 16,
+        stages: [
+          { at: 0.7, call: 'husk*2', event: { kind: 'drink', rings: 2 } },
+          { at: 0.45, call: 'husk*2 popper*2', event: { kind: 'help', who: ['granny', 'baron'] } },
+          { at: 0.25, call: 'husk*2', event: { kind: 'hum' } },
+        ],
+        stars: [{ kind: 'safe', n: 4 }, { kind: 'fast', n: 150 }],
+        scene: [
+          ['thirst', 'I have no hearts for you to take. Throw. I will drink it.'],
+          ['granny', 'Then let it drink, child! Until it cannot move!'],
+          ['pebble', 'And they all stood at the edge of the square. Everybody. The gang, the clouds, the town. And our hero in the middle, humming.'],
+        ],
+        after: [
+          'pebble', 'And you let go. The Everdrop burst into rain, over Puddleton and over Nimbus, and it rained for three days. There is no crystal any more, so there is nothing left to steal. Everybody carries a drop of it. The Baron stood in the rain without an umbrella. He hated it. He stayed.',
+        ],
+      }),
+    ],
+  },
+];
+
+/** What happens in the middle of a stop. `name` is called out, `about` explains it. */
+export const EVENTS = {
+  dry: { name: 'The fountain stops!', about: 'Their bombs go pfft. Yours do not!' },
+  quarrel: { name: 'Twig and Crumb quarrel!', about: 'Their water hits everyone. Keep away!' },
+  dark: { name: 'Lights out!', about: 'You only see what is near, and what is wet' },
+  flood: { name: 'The water tank bursts!', about: 'Water cuts the map in two. There are two ways across' },
+  rain: { name: 'Look up!', about: 'It comes down on everyone. Watch the rings' },
+  wind: { name: 'The wind rises!', about: 'It carries everyone along. Lean on it' },
+  help: { name: 'Your friends are here!', about: 'They fight on your side now' },
+  drink: { name: 'It drinks the edges!', about: 'Get to the middle' },
+  hum: { name: 'You hum!', about: 'You ARE the last piece of the Everdrop' },
+};
+
+export const STOPS = TALE.flatMap((c, i) => c.stops.map((s, n) => ({ ...s, chapter: i, no: n + 1, last: n === c.stops.length - 1 })));
+export const stopOf = (id) => STOPS.find((s) => s.id === id) ?? null;
+export const nextStop = (id) => STOPS[STOPS.findIndex((s) => s.id === id) + 1] ?? null;
+/** The first stop is open, and every other one once the one before is done. `story` holds the stars by level, as for the other levels. */
+export function stopOpen(story, id) {
+  const i = STOPS.findIndex((s) => s.id === id);
+  return i === 0 || (i > 0 && (story[STOPS[i - 1].id] ?? 0) > 0);
+}
+export const starsOfTale = (story, chapter) => STOPS.reduce((sum, s) => sum + (chapter === undefined || s.chapter === chapter ? story[s.id] ?? 0 : 0), 0);
+/** What was found at the stops of this chapter before this one. It is yours until the chapter ends. */
+export const foundBefore = (found, id) => { const now = stopOf(id); return STOPS.filter((s) => s.chapter === now.chapter && s.no < now.no && found[s.id]).map((s) => found[s.id]); };
+
+const WHO = { pebble: 'Pebble', twig: 'Twig', baron: 'the Baron', tub: 'the bathtub', fountain: 'the fountain' };
+const many = (n, thing) => `${n} ${thing}s`;
+const BOSSES = { boss: 'Baron Parch', mirage: 'Mirage', king: 'the Dry King', thirst: 'the Thirst' };
+/** What you have to do, in one line. */
+export function goalOf({ goal: g, waves }) {
+  if (g.kind === 'stay') return `Stay dry for ${g.secs} seconds`;
+  if (g.kind === 'fetch') return `Bring ${many(g.n, g.thing)} home`;
+  if (g.kind === 'valves') return { cradle: `Look into the ${g.n} cradles`, lamp: `Light ${g.n} lamps`, friend: `Wake ${g.n} friends` }[g.thing] ?? `Turn off ${g.n} valves`;
+  if (g.kind === 'hold') return g.moves ? 'Stay in the ring, it moves' : 'Stand in the ring and hum';
+  if (g.kind === 'walk') return `Bring ${WHO[g.who]} to ${g.n} flags`;
+  if (g.kind === 'guard') return `Keep ${WHO[g.who]} safe from ${waves.length} waves`;
+  if (g.kind === 'smash') return `Break ${many(g.n, g.what)}`;
+  if (g.kind === 'hunt') return `Catch ${g.n} runaways in time`;
+  const boss = waves.length === 1 && Object.keys(BOSSES).find((id) => waves[0].startsWith(id));
+  return boss ? `Beat ${BOSSES[boss]}` : `Soak ${waves.length === 2 ? 'both' : `all ${waves.length}`} waves`;
+}
+/** How it is done, for the first time somebody sees it. */
+export const HOW = {
+  fetch: 'Walk over one to carry it. You cannot shoot then: tap to put it down',
+  valves: 'Stand on it until the ring is full',
+  hold: 'It only counts while you stand inside',
+  walk: 'They only walk while you are close',
+  guard: 'When all its hearts are gone, it is over',
+  smash: 'They do not run away, but they spit',
+  hunt: 'They run from you, so cut them off in a corner',
+};

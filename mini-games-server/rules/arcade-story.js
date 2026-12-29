@@ -12,6 +12,9 @@ export const CAST = {
   crumb: { name: 'Crumb', seat: 3 },
   baron: { name: 'Baron Parch', seat: 4, hat: 'baron' },
   twig: { name: 'Twig', seat: 5 },
+  dot: { name: 'Dot', seat: 2 }, // listens to the tale, and has questions
+  mirage: { name: 'Mirage', seat: 4, kind: 'mirage' },
+  thirst: { name: 'The Thirst', seat: 5, kind: 'thirst' },
 };
 
 export const CHAPTERS = [{ id: 'dry', name: 'The Big Dry', about: 'Every puddle in town is gone, and somebody took them' }];

@@ -77,15 +77,14 @@ export function walkPick(list, p, last, x, y, again = false) {
 /** Where to shoot to hit the pick, or null when that would come back to us. `paces` has the speed of every seat in cells a second. */
 export const shotOn = (w, seat, id, paces = []) => (w.players[id]?.alive ? shotAt(w, w.players[seat], w.players[id], paces[id] ?? STILL, paces[seat] ?? STILL) : null);
 
-/** With nobody to pick: a box or wall we face, or just ahead, or to another side when we face the edge. Null: every shot would come back to us. */
+/** With nobody to pick: a box we face, or just ahead, or to another side when we face the edge. Null: every shot would come back to us. */
 export function shotAhead(w, seat, paces = []) {
   const p = w.players[seat];
   const own = paces[seat] ?? STILL;
   const things = [];
   for (let i = 0; i < w.grid.length; i += 1) {
     const spot = { x: i % w.wide, y: Math.floor(i / w.wide) };
-    const wall = w.walls.get(i);
-    if ((isBox(w.grid[i]) || (wall && wall.owner !== seat)) && far(p, spot) <= PISTOL.range + PISTOL.splash && front(p, spot) > AHEAD) things.push({ spot, cost: far(p, spot) * (2 - front(p, spot)) });
+    if (isBox(w.grid[i]) && far(p, spot) <= PISTOL.range + PISTOL.splash && front(p, spot) > AHEAD) things.push({ spot, cost: far(p, spot) * (2 - front(p, spot)) });
   }
   for (const { spot } of things.sort((a, b) => a.cost - b.cost)) {
     const to = reachOf(w, p, spot, ownWay(w, p, own, timeTo(p, spot)));

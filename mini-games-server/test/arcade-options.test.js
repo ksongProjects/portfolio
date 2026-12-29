@@ -10,7 +10,7 @@ const { ACTIONS, TRACKS, actionOf, bind, clean, keyName, keysOf, options, reset,
 test('settings start with sensible keys, and every key does one thing', () => {
   const codes = Object.values(options.keys).flat().filter(Boolean);
   assert.equal(new Set(codes).size, codes.length);
-  assert.deepEqual(['ArrowUp', 'KeyW', 'Space', 'KeyE', 'KeyQ', 'ShiftLeft', 'KeyZ'].map(actionOf), ['up', 'up', 'fire', 'wall', 'roof', 'dash', undefined]);
+  assert.deepEqual(['ArrowUp', 'KeyW', 'Space', 'KeyM', 'ShiftLeft', 'KeyZ'].map(actionOf), ['up', 'up', 'fire', 'sound', 'dash', undefined]);
   assert.equal(keysOf('up'), 'W or ↑');
 });
 
@@ -33,8 +33,8 @@ test('a key can be changed, is taken from what it did before, and is kept', () =
 });
 
 test('keys that someone chose stay theirs when a new action wants the same one', () => {
-  const o = clean({ keys: { sound: ['KeyE', ''] } });
-  assert.deepEqual([o.keys.sound, o.keys.wall, o.keys.roof], [['KeyE', ''], ['', ''], ['KeyQ', '']]);
+  const o = clean({ keys: { sound: ['KeyF', ''] } });
+  assert.deepEqual([o.keys.sound, o.keys.full], [['KeyF', ''], ['', '']]);
 });
 
 test('music and effects can be muted on their own, and the slider keeps its place', () => {

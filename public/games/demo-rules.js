@@ -11,14 +11,6 @@ export const HEARTS = 4;
 export const PISTOL = { name: 'Splash Pistol', about: 'Two water bombs, one right after the other', range: 6, mag: 2, gap: 0.3, reload: 1.5, flight: [0.24, 0.04], splash: 1 };
 /** A short run that no water hurts. time: ticks it takes, speed: cells a second, cool: ticks until the next. */
 export const DASH = { time: ticks(0.18), speed: 14, cool: ticks(3), safe: ticks(0.25) };
-/** Bricks lie where boxes broke. */
-export const BRICKS = { most: 6 };
-export const BUILDS = {
-  wall: { name: 'Wall', cost: 1, hits: 2 },
-  roof: { name: 'Roof', cost: 3, hits: 1 },
-  turret: { name: 'Turret', cost: 5, hits: 2 },
-};
-const ARM = 2; // cells; how far away you can build
 export const TIDE = { start: 90, every: 6, warn: 3, island: 1, end: 20 }; // seconds; the island is 3 by 3 cells
 
 const FRONT = 0.5; // from the middle of a player to the front, in cells: against a wall you stand right in the middle of your cell
@@ -28,19 +20,14 @@ const EDGE = 1e-3; // so touching a wall does not count as being in it
 export const COLORS = ['#ff5a5f', '#3fa7ff', '#ffd23f', '#4ccf6b'];
 export const DIRS = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]]; // still, up, right, down, left
 
-// ---------- the board: # wall   x box   1 2 3 tough box   . floor   b brick   ~ water ----------
+// ---------- the board: # wall   x box   1 2 3 tough box   . floor   h heart   ~ water ----------
 
 export const seconds = (w) => w.tick * DT;
 const inside = (w, x, y) => x >= 0 && y >= 0 && x < w.wide && y < w.tall;
 const at = (w, x, y) => (inside(w, x, y) ? w.grid[y * w.wide + x] : '#');
 export const isBox = (c) => 'x123'.includes(c);
-const wallAt = (w, x, y) => (inside(w, x, y) ? w.walls.get(y * w.wide + x) : undefined);
-/** Can this player walk into this cell? Your own walls let you through. */
-export function isFree(w, x, y, p) {
-  if ('#x123~'.includes(at(w, x, y))) return false;
-  const wall = wallAt(w, x, y);
-  return !wall || wall.owner === p.seat;
-}
+/** Can anybody walk into this cell? */
+export const isFree = (w, x, y) => !'#x123~'.includes(at(w, x, y));
 
 /** How far the tide has come in: whole rings under water, and whether the next one is about to go. */
 export function tideOf(t, wide) {
@@ -64,7 +51,7 @@ export function ringOf(x, y, { wide, tall }) {
  */
 function slide(w, p, axis, sign, dist) {
   const across = axis === 'x' ? 'y' : 'x';
-  const open = (a, c) => (axis === 'x' ? isFree(w, a, c, p) : isFree(w, c, a, p));
+  const open = (a, c) => (axis === 'x' ? isFree(w, a, c) : isFree(w, c, a));
   const from = p[axis];
   let most = dist;
   const next = Math.round(from + sign * (dist + FRONT - EDGE));
@@ -87,7 +74,7 @@ function centre(w, p, axis, most) {
 /** Stopped by a corner only? Then slip sideways towards the opening. */
 function roundCorner(w, p, axis, sign, dist) {
   const across = axis === 'x' ? 'y' : 'x';
-  const open = (a, c) => (axis === 'x' ? isFree(w, a, c, p) : isFree(w, c, a, p));
+  const open = (a, c) => (axis === 'x' ? isFree(w, a, c) : isFree(w, c, a));
   const here = Math.round(p[axis]);
   const line = Math.round(p[across]);
   const off = p[across] - line;
@@ -164,13 +151,10 @@ export function move(w, p, dir, also = 0, dash = 0) {
   if (a <= tiny && b <= tiny) { if (!corner(dir, dist)) corner(also, dist); } else straight(a > tiny ? dir : also, dist);
 }
 
-// ---------- shooting and building ----------
+// ---------- shooting ----------
 
 /** Every cell that a shot makes wet, with the sides where the water goes on (1 up, 2 right, 4 down, 8 left). */
 export function splashOf(w, { x: bx, y: by, splash }) {
-  const i = by * w.wide + bx;
-  if (w.roofs.has(i)) return []; // it takes all of it
-  if (w.walls.has(i)) return [{ x: bx, y: by, sides: 0 }];
   const cells = [{ x: bx, y: by, sides: 15 }];
   if (at(w, bx, by) === '~') return cells;
   for (let d = 1; d <= 4; d += 1) {
@@ -185,7 +169,7 @@ export function splashOf(w, { x: bx, y: by, splash }) {
         if (n > 1) cells.at(-1).sides = back; // the water ends against a wall
         break;
       }
-      const last = n === splash || isBox(c) || !!wallAt(w, x, y); // these stop the water
+      const last = n === splash || isBox(c); // these stop the water
       cells.push({ x, y, sides: last ? back : back | forward });
       if (last) break;
     }
@@ -208,32 +192,15 @@ export function landingOf(w, p, to) {
 }
 export const angleTo = (p, to) => Math.atan2(to.y - p.y, to.x - p.x);
 
-/** The cell where this player would build when they point at `to`: there, or as near to it as they reach. Without a place: a wall or a turret ahead, a roof over themselves. */
-export function buildCell(p, what, to) {
-  if (!to) { const [dx, dy] = what === 'roof' ? DIRS[0] : DIRS[p.dir]; return [Math.round(p.x) + dx, Math.round(p.y) + dy]; }
-  const far = Math.hypot(to.x - p.x, to.y - p.y);
-  const k = Math.min(1, ARM / (far || 1));
-  return [Math.round(p.x + (to.x - p.x) * k), Math.round(p.y + (to.y - p.y) * k)];
-}
-export function canBuild(w, seat, what, x, y) {
-  const p = w.players[seat];
-  const i = y * w.wide + x;
-  if (!p.alive || p.bricks < BUILDS[what].cost || !'.b'.includes(at(w, x, y)) || w.walls.has(i)) return false;
-  if (what === 'turret' && [...w.walls.values()].some((b) => b.turret && b.owner === seat)) return false;
-  if (what === 'roof') return !w.roofs.has(i);
-  return !w.players.some((o, n) => o?.alive && n !== seat && Math.round(o.x) === x && Math.round(o.y) === y);
-}
-
 // ---------- over the wire: what the server sends, see `pack` and `packBoard` there ----------
 
 export function unpack(s) {
   return {
     tick: s.tick,
     over: s.over,
-    players: s.players.map((p, seat) => p && { seat, alive: !!p[0], x: p[1], y: p[2], dir: p[3], moving: !!p[4], hearts: p[7], aim: p[8], load: p[9], safe: p[10], by: p[12], kos: p[13], bricks: p[14], most: p[16] ?? HEARTS, rounds: p[17] ?? 0, wind: p[19] ?? 0, rush: p[20] ?? 0, way: p[21] ?? 0 }),
-    shots: s.shots.map(([id, owner, , fx, fy, x, y, left, time, splash, , , , turret]) => ({ id, owner, fx, fy, x, y, left, time, splash, turret: !!turret })),
+    players: s.players.map((p, seat) => p && { seat, alive: !!p[0], x: p[1], y: p[2], dir: p[3], moving: !!p[4], hearts: p[7], aim: p[8], load: p[9], safe: p[10], by: p[12], kos: p[13], most: p[16] ?? HEARTS, rounds: p[17] ?? 0, wind: p[19] ?? 0, rush: p[20] ?? 0, way: p[21] ?? 0 }),
+    shots: s.shots.map(([id, owner, , fx, fy, x, y, left, time, splash]) => ({ id, owner, fx, fy, x, y, left, time, splash })),
     blasts: s.blasts.map(([i, sides, left]) => ({ i, sides, left })),
   };
 }
-const builds = (list) => new Map(list.map(([i, owner, hits, turret]) => [i, { owner, hits, ...(turret && { turret: true }) }]));
-export const unpackBoard = ({ wide, tall, grid, walls, roofs }) => ({ wide, tall, grid, walls: builds(walls), roofs: builds(roofs) });
+export const unpackBoard = ({ wide, tall, grid }) => ({ wide, tall, grid });

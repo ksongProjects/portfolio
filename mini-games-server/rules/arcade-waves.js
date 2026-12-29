@@ -27,7 +27,30 @@ export const KINDS = {
   lobber: { name: 'Lobber', gun: 'mortar', ammo: [], hearts: 1, cost: 2, from: 5, skill: 0.2, rest: 3.6, pace: 0.6, points: 25 },
   tank: { name: 'Tank', gun: 'bazooka', ammo: [], hearts: 4, cost: 4, from: 7, skill: 0.3, rest: 3.4, pace: 0.55, points: 50 },
   boss: { name: 'Baron Parch', gun: 'blaster', ammo: [], hearts: 4, cost: 0, from: 1, skill: 0.25, pace: 0.7, points: 150 },
+  // From here on they are only in the story, see arcade-tale.js.
+  snatcher: { name: 'Snatcher', gun: 'pistol', ammo: [], hearts: 1, skill: 0, pace: 0.86, points: 20, climbs: true },
+  sneak: { name: 'Sneak', gun: 'pistol', ammo: [], hearts: 1, skill: 0.2, rest: 3, pace: 0.7, points: 25 },
+  umbrella: { name: 'Umbrella', gun: 'pistol', ammo: [], hearts: 2, skill: 0.2, rest: 3.4, pace: 0.55, points: 35 },
+  mender: { name: 'Mender', gun: 'pistol', ammo: [], hearts: 1, skill: 0, pace: 0.7, points: 30 },
+  captain: { name: 'Captain', gun: 'blaster', ammo: [], hearts: 3, skill: 0.3, rest: 3, pace: 0.7, points: 60 },
+  cloudling: { name: 'Cloudling', gun: 'pistol', ammo: [], hearts: 1, skill: 0.25, rest: 3, pace: 0.7, points: 25, climbs: true },
+  husk: { name: 'Husk', gun: 'pistol', ammo: [], hearts: 1, skill: 0.15, rest: 3.2, pace: 0.65, points: 30 },
+  runner: { name: 'Runaway', gun: 'pistol', ammo: [], hearts: 2, skill: 0, pace: 0.92, points: 40, climbs: true },
+  pump: { name: 'Pump', gun: 'pistol', ammo: [], hearts: 3, skill: 0, pace: 0, points: 40 },
+  nest: { name: 'Nest', gun: 'pistol', ammo: [], hearts: 4, skill: 0, pace: 0, points: 40 },
+  twig: { name: 'Twig', gun: 'pistol', ammo: [], hearts: 6, skill: 0.35, rest: 2, pace: 0.85, points: 100 },
+  crumb: { name: 'Crumb', gun: 'blaster', ammo: [], hearts: 7, skill: 0.3, rest: 2.8, pace: 0.65, points: 100 },
+  mirage: { name: 'Mirage', gun: 'pistol', ammo: ['ice'], hearts: 12, skill: 0.5, rest: 2, pace: 0.85, points: 200 },
+  copy: { name: 'Mirage', gun: 'pistol', ammo: [], hearts: 1, skill: 0.1, rest: 3.6, pace: 0.8, points: 5 },
+  king: { name: 'The Dry King', gun: 'pistol', ammo: [], hearts: 12, skill: 0.3, rest: 3, pace: 0.75, points: 250 },
+  thirst: { name: 'The Thirst', gun: 'mortar', ammo: [], hearts: 14, skill: 0.3, rest: 4, pace: 0.5, points: 400 },
+  pebble: { name: 'Pebble', gun: 'pistol', ammo: [], hearts: 6, skill: 0.4, rest: 1.6, pace: 0.8, points: 0 },
+  granny: { name: 'Granny Gush', gun: 'bowler', ammo: [], hearts: 6, skill: 0.7, rest: 1.8, pace: 0.75, points: 0 },
+  baron: { name: 'Baron Parch', gun: 'blaster', ammo: [], hearts: 9, skill: 0.6, rest: 2, pace: 0.7, points: 0 },
+  fountain: { name: 'The Fountain', gun: 'pistol', ammo: [], hearts: 10, skill: 0, pace: 0, points: 0 },
 };
+/** Everyone who can come in the endless modes. */
+export const GANG_IDS = Object.keys(KINDS).filter((id) => KINDS[id].from);
 export const kindOf = (p) => Object.keys(KINDS)[p.kind - 1];
 
 /** Rewards that are neither a weapon nor ammo. */

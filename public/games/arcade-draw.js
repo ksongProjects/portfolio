@@ -38,10 +38,6 @@ const ICONS = {
     c.save(); c.translate(0.1, 0.04); c.scale(1.1, 1.1); c.beginPath(); c.moveTo(-0.16, -0.36); c.lineTo(0.06, -0.36); c.lineTo(0.06, -0.1); c.quadraticCurveTo(0.34, -0.08, 0.32, 0.14); c.lineTo(-0.16, 0.14); c.closePath(); line(c, INK, 0.1); fill(c, '#ffd23f'); c.beginPath(); c.moveTo(-0.17, 0.2); c.lineTo(0.33, 0.2); line(c, INK, 0.12); line(c, '#ffffff', 0.06); c.restore();
   },
   pistol: (c) => { c.rotate(-0.32); c.scale(1.18, 1.18); c.translate(-0.06, 0); pistol(c); },
-  turret: (c) => { c.scale(0.86, 0.86); c.translate(-0.5, -0.3); turret(c, '#ffb52e', 2, 0); },
-  wall: (c) => { c.scale(0.8, 0.8); c.translate(-0.5, -0.42); brickWall(c, '#ffb52e', 2); },
-  roof: (c) => { c.scale(0.84, 0.84); c.translate(-0.5, 0.14); canopy(c, '#ffb52e'); },
-  brick: (c) => { c.save(); c.scale(1.7, 1.7); c.translate(-0.5, -0.58); bricks(c); c.restore(); },
 };
 
 /** Fills a small canvas with one icon. */
@@ -55,42 +51,6 @@ export function drawIcon(canvas, icon) {
 }
 
 function heartShape(c, x, y) { c.beginPath(); c.moveTo(x, y + 0.1); c.bezierCurveTo(x - 0.2, y - 0.04, x - 0.1, y - 0.17, x, y - 0.06); c.bezierCurveTo(x + 0.1, y - 0.17, x + 0.2, y - 0.04, x, y + 0.1); c.closePath(); }
-// ---------- what players build ----------
-
-/** A few loose bricks to pick up. */
-function bricks(c) {
-  disc(c, 0.5, 0.76, 0.27, 0.09); fill(c, '#12305a40');
-  for (const [x, y] of [[0.24, 0.56], [0.52, 0.58], [0.38, 0.4]]) {
-    card(c, x, y, 0.27, 0.19, 0.04, '#b34b2c'); line(c, INK, 0.03);
-    card(c, x + 0.02, y + 0.02, 0.23, 0.08, 0.03, '#f08a5c');
-  }
-}
-/** Lower than a box, with a rail in the colour of its team. */
-function brickWall(c, color, hits) {
-  card(c, 0.03, -0.02, 0.94, 0.98, 0.08, '#8f3d25'); line(c, INK, 0.035);
-  c.beginPath(); for (const y of [0.55, 0.75]) { c.moveTo(0.05, y); c.lineTo(0.95, y); }
-  for (const [x, y] of [[0.35, 0.36], [0.7, 0.36], [0.2, 0.56], [0.52, 0.56], [0.82, 0.56], [0.35, 0.76], [0.7, 0.76]]) { c.moveTo(x, y); c.lineTo(x, y + 0.18); }
-  line(c, '#e58a63', 0.035);
-  card(c, 0.03, -0.02, 0.94, 0.38, 0.08, '#d9704a'); line(c, INK, 0.035);
-  card(c, 0.13, 0.07, 0.74, 0.2, 0.06, color); line(c, INK, 0.03);
-  if (hits < 2) cracks(c, 0.1, 2);
-}
-/** A water gun on a brick stand. */
-function turret(c, color, hits, angle) {
-  c.save(); c.translate(0, 0.28); c.scale(1, 0.72); brickWall(c, color, hits); c.restore();
-  c.save(); c.translate(0.5, 0.1); c.rotate(angle); if (Math.cos(angle) < -0.01) c.scale(1, -1);
-  card(c, 0.1, -0.08, 0.42, 0.16, 0.05, '#f4f8ff'); line(c, INK, 0.035);
-  c.restore();
-  disc(c, 0.5, 0.1, 0.25, 0.23); fill(c, color); line(c, INK, 0.045);
-  disc(c, 0.44, 0.02, 0.08, 0.05); fill(c, '#ffffffb0');
-}
-/** A little roof on posts. */
-function canopy(c, color) {
-  c.beginPath(); for (const x of [0.12, 0.88]) { c.moveTo(x, -0.2); c.lineTo(x, 0.72); } line(c, INK, 0.12); line(c, '#c98649', 0.06);
-  c.beginPath(); c.moveTo(0.16, -0.66); c.lineTo(0.84, -0.66); c.lineTo(1.02, -0.12); c.lineTo(-0.02, -0.12); c.closePath(); fill(c, color); line(c, INK, 0.05);
-  c.beginPath(); for (const [a, b] of [[0.33, 0.24], [0.5, 0.5], [0.67, 0.76]]) { c.moveTo(a, -0.63); c.lineTo(b, -0.16); } line(c, '#ffffff99', 0.06);
-  card(c, -0.03, -0.15, 1.06, 0.13, 0.04, '#e5aa6d'); line(c, INK, 0.035);
-}
 function cracks(c, y, count) {
   c.beginPath();
   if (count > 0) { c.moveTo(0.3, y - 0.08); c.lineTo(0.42, y + 0.1); c.lineTo(0.34, y + 0.24); c.lineTo(0.48, y + 0.46); }
@@ -138,10 +98,10 @@ function sprites(px) {
   };
   return {
     x: paint((c) => brickBox(c, THEME.block)),
+    h: paint((c) => { disc(c, 0.5, 0.82, 0.24, 0.08); fill(c, '#12305a50'); c.translate(0.5, 0.5); c.scale(2.5, 2.5); heartShape(c, 0, 0); line(c, INK, 0.05); fill(c, '#ff5a6e'); }),
     3: paint(tough(0)),
     2: paint(tough(1)),
     1: paint(tough(2)),
-    b: paint(bricks),
     '#': paint((c) => pillar(c, THEME.wall)),
   };
 }
@@ -208,7 +168,7 @@ function wetSoon(c, scene, place, color, strong) {
   c.fillStyle = color;
   for (const { x, y } of splashOf(scene, place)) {
     const i = y * scene.wide + x;
-    const lift = isBox(scene.grid[i]) ? 0.22 : scene.walls.has(i) ? 0.1 : 0;
+    const lift = isBox(scene.grid[i]) ? 0.22 : 0;
     c.globalAlpha = strong * (x === place.x && y === place.y ? 1.3 : 1);
     c.beginPath(); c.roundRect(x + 0.07, y + 0.07 - lift, 0.86, 0.86, 0.18); c.fill();
   }
@@ -422,12 +382,12 @@ function pitShade(c, wide, tall) {
 
 /**
  * Paints the whole board with its top left corner at 0,0. `px` is how many real pixels one cell takes.
- * scene: wide, tall, grid, walls, roofs, t, shots, blasts, players, names, seat, gone, rings, warn, effects,
+ * scene: wide, tall, grid, t, shots, blasts, players, names, seat, gone, rings, warn, effects,
  * your own `aim`, `loaded` from 0 to 1, `kicks` of the weapons that just went off,
  * whether to `point` out your own player, and `calm` for less movement
  */
 export function drawBoard(c, scene, px) {
-  const { wide, tall, grid, t, shots, blasts, players, names, seat, gone, rings, warn, effects, aim, loaded, kicks, point, calm, walls, roofs } = scene;
+  const { wide, tall, grid, t, shots, blasts, players, names, seat, gone, rings, warn, effects, aim, loaded, kicks, point, calm } = scene;
   const art = look(wide, tall, px);
   pit(c, wide, tall);
   c.drawImage(art.floor, 0, 0, wide, tall);
@@ -459,32 +419,12 @@ export function drawBoard(c, scene, px) {
     }
     if (p && (p.alive || gone[i] < 1)) rows[Math.max(0, Math.min(tall - 1, Math.round(p.y)))].push(() => person(c, { ...p, armed: true }, i, { t, mine: i === seat, gone: p.alive ? 0 : gone[i], size: GROWN, kick: kicks[i] ?? 0, loaded }));
   });
-  for (const [i, { owner, hits, turret: gun }] of walls) {
-    const [x, y] = [i % wide, Math.floor(i / wide)];
-    rows[y].unshift(() => {
-      c.save(); c.translate(x, y);
-      if (gun) {
-        const last = shots.find((s) => s.turret && s.fx === x && s.fy === y);
-        const foe = last ?? players.filter((p, n) => p?.alive && n !== owner).sort((p, q) => Math.hypot(p.x - x, p.y - y) - Math.hypot(q.x - x, q.y - y))[0];
-        turret(c, COLORS[owner], hits, foe ? Math.atan2(foe.y - y, foe.x - x) : 0);
-      } else brickWall(c, COLORS[owner], hits);
-      c.restore();
-    });
-  }
   for (let y = 0; y < tall; y += 1) {
     for (let x = 0; x < wide; x += 1) {
       const block = art.sprites[grid[y * wide + x]];
       if (block) c.drawImage(block, x, y - 0.75, 1, 1.75);
     }
     rows[y].forEach((draw) => draw());
-  }
-  for (const [i, { owner }] of roofs) { // above everyone, but whoever is under it still shows
-    const [x, y] = [i % wide, Math.floor(i / wide)];
-    c.save();
-    c.globalAlpha = players.some((p) => p?.alive && Math.hypot(p.x - x, p.y - y) < 0.8) ? 0.55 : 1;
-    c.translate(x, y);
-    canopy(c, COLORS[owner]);
-    c.restore();
   }
   if (aim && players[seat]?.alive) aiming(c, scene, players[seat], aim, COLORS[seat], calm ? 0 : t);
   for (const s of shots) mark(c, s, COLORS[s.owner]);
