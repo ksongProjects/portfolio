@@ -20,7 +20,7 @@ export default function TermsRoute() {
       <Part title="1. These terms">
         <p>
           They are an agreement between you and ksongProjects (&ldquo;we&rdquo;, &ldquo;us&rdquo;) about the game Puddle Kings: the app, its demo in the browser and the server behind them (&ldquo;the
-          game&rdquo;). By playing you accept them. If you do not accept them, please do not play.
+          game&rdquo;). The app asks you to agree to them before you play for the first time. By playing you accept them. If you do not accept them, please do not play.
         </p>
       </Part>
 

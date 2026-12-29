@@ -5,7 +5,7 @@ import { createBrowserSignIn } from './browser-sign-in.js';
 
 /** The weekly challenge as the players see it, and their accounts. */
 export class Weekly {
-  constructor({ accounts, profiles, records, signIn, browser = createBrowserSignIn(), clock = Date.now }) { Object.assign(this, { accounts, profiles, records, signIn, browser, clock }); }
+  constructor({ accounts, profiles, records, signIn, stats = null, browser = createBrowserSignIn(), clock = Date.now }) { Object.assign(this, { accounts, profiles, records, signIn, stats, browser, clock }); }
 
   /** Is there a way to sign in at all? Until then everybody is on the list. */
   get signs() { return !!(this.signIn.ways.google || this.signIn.ways.apple || this.browser.ways.length); }
@@ -60,6 +60,7 @@ export class Weekly {
     if (!mine.length) {
       await profiles.merge(player, owner);
       await accounts.moveRuns(player, owner);
+      await this.stats?.move(player, owner).catch((error) => console.error('Play data:', error.message)); // signing in matters more
     }
     await accounts.point(own, owner);
     profiles.moved(own);
@@ -71,6 +72,7 @@ export class Weekly {
   async remove(key) {
     const player = await this.accounts.playerOf(fingerprint(key));
     await this.records.forget(player);
+    await this.stats?.forget(player);
     await this.accounts.forget(player);
     this.profiles.moved();
     await this.profiles.remove(player);
