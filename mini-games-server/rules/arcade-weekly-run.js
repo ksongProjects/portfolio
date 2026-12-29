@@ -97,8 +97,8 @@ function seeded(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-export function createStage(stage, random = Math.random) {
-  const w = createTale(stage, {}, random);
+export function createStage(stage, random = Math.random, duels = false) {
+  const w = createTale(stage, { duels }, random);
   w.wave.luck = seeded(stage.week * 10 + stage.no); // everybody is dealt the same rewards
   return w;
 }

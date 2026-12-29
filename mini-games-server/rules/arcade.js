@@ -9,6 +9,7 @@ export const BLAST = ticks(0.45);
 export const COUNTDOWN = ticks(3.5);
 export const SAFE = ticks(1.1); // after a hit nothing hurts for a moment
 const KIND_SAFE = ticks(0.5); // the ones that come in waves recover sooner, but the same water never hits twice
+const BIG_SAFE = ticks(0.75); // a boss in a duel
 export const COLD = ticks(2.5);
 const HOP = { cells: 2, time: ticks(0.4) };
 const STAGGER = ticks(0.09); // between the bombs of one shot
@@ -574,7 +575,7 @@ function shuffle(list, random) {
 export const newPlayer = (kit, seat, x, y) => ({
   seat, home: [x, y], alive: true, x, y, dir: 3, moving: false, gun: kit.gun, ammo: [...kit.ammo], traits: [...kit.traits ?? []], hearts: heartsOf(kit), most: heartsOf(kit), lost: 0, aim: null, wish: null,
   load: 0, fill: 0, rounds: statsOf(kit).mag, rush: 0, way: 0, wind: 0, safe: 0, cold: 0, by: -1, kos: 0, outAt: null, back: 0,
-  lives: 0, bubble: 0, perk: null, // from boxes, see DROPS; `perk` is { id, left } while its ammo is loaded
+  lives: 0, bubble: kit.traits?.includes('pocket') ? 1 : 0, perk: null, // from boxes, see DROPS; `perk` is { id, left } while its ammo is loaded
 });
 
 const heartsOf = ({ hearts = HEARTS, traits }) => hearts + (traits?.includes('brave') ? 1 : 0);
@@ -612,6 +613,8 @@ export function createWorld({ map, kits, teams = false, gang = false, until = 0,
 const safeFor = (p) => (knows(p, 'slip') ? Math.round(SAFE * 1.5) : SAFE);
 const coldFor = (p) => (knows(p, 'socks') ? Math.round(COLD / 2) : COLD);
 export const seconds = (w) => w.tick * DT;
+/** Against a boss everybody shoots further, see arcade-duel.js. */
+export const rangeOf = (w, p) => statsOf(p).range + (w.wave?.duel && !p.kind ? 5 : 0);
 export const speedOf = (p) => WALK * (p.pace ?? 1) * (knows(p, 'feet') ? 1.06 : 1) * (p.cold ? 0.55 : 1);
 export const cellOf = (p) => [Math.round(p.x), Math.round(p.y)];
 const inside = (w, x, y) => x >= 0 && y >= 0 && x < w.wide && y < w.tall;
@@ -830,7 +833,8 @@ function rollEnd(w, p, ux, uy, far) {
 
 /** Where the bombs of a player come down when they point at `to`: { x, y, time, wait }, times in ticks. */
 export function landings(w, p, to) {
-  const { range, near = 0, drops, flight, roll } = statsOf(p);
+  const { near = 0, drops, flight, roll } = statsOf(p);
+  const range = rangeOf(w, p);
   const far = Math.hypot(to.x - p.x, to.y - p.y);
   const [ux, uy] = far > 0.05 ? [(to.x - p.x) / far, (to.y - p.y) / far] : DIRS[p.dir];
   const list = [];
@@ -909,7 +913,7 @@ function pickUp(w, p) {
   const [x, y] = cellOf(p);
   const sign = at(w, x, y);
   if (!isDrop(sign) || !wantsDrop(p, sign)) return;
-  if (sign === 'h') p.hearts += 1;
+  if (sign === 'h') p.hearts = Math.min(p.most, p.hearts + (knows(p, 'pockets') ? 2 : 1));
   if (sign === 'o') p.bubble = 1;
   if (sign === 'l') p.lives = 1;
   if (sign === 'p') {
@@ -1054,6 +1058,30 @@ function covers(w, p, { owner }) {
   return (by.x - p.x) * dx + (by.y - p.y) * dy > Math.hypot(by.x - p.x, by.y - p.y) * 0.25;
 }
 
+/** The cells where water reaches this player: their own, and for a boss as big as in a duel also those beside it. */
+function under(w, p) {
+  const [x, y] = cellOf(p);
+  return p.big ? DIRS.flatMap(([dx, dy]) => (inside(w, x + dx, y + dy) ? [(y + dy) * w.wide + x + dx] : [])) : [y * w.wide + x];
+}
+/** Somebody loses hearts: `hit` is { owner, damage, cold, safe }. */
+export function hurt(w, seat, hit) {
+  const p = w.players[seat];
+  if (p.bubble) { Object.assign(p, { bubble: 0, safe: safeFor(p) }); return; }
+  p.lost += Math.min(p.hearts, hit.damage);
+  p.hearts -= hit.damage;
+  p.safe = hit.safe ?? (p.big ? BIG_SAFE : p.kind ? KIND_SAFE : safeFor(p));
+  if (hit.cold) p.cold = coldFor(p);
+  if (p.hearts > 0 || standsUp(p)) return;
+  knockOut(w, p, hit.owner);
+  if (hit.owner === seat || hit.owner < 0) return;
+  const by = w.players[hit.owner];
+  if (!by) return;
+  by.kos += 1;
+  if (by.alive && by.hearts > 0 && statsOf(by).heals) by.hearts = Math.min(by.most, by.hearts + 1);
+}
+/** Puts something to find on the floor. */
+export function lay(w, i, sign) { change(w, i, sign); w.lying.set(i, DROP_TIME); }
+
 /**
  * One tick. Each input is { dir, also, dash, aim, target, fire }, a list of them to catch up after a delay, or null
  * when nothing has arrived, which leaves that player where they are. `aim` is the place they point at,
@@ -1098,26 +1126,11 @@ export function step(w, inputs) {
     // Look at everyone before anyone is out, so two players can go in the same moment.
     const hits = w.players.map((p, seat) => {
       if (!p?.alive || p.safe) return null;
-      const wet = w.blasts.get(Math.round(p.y) * w.wide + Math.round(p.x))?.wet.filter((o) => (o.wild || !mates(w, o.owner, seat)) && o.spare !== seat && !covers(w, p, o)); // water from a mate is harmless
-      if (wet?.length) return wet.reduce((a, b) => (b.damage > a.damage ? b : a));
+      const wet = under(w, p).flatMap((i) => w.blasts.get(i)?.wet ?? []).filter((o) => (o.wild || !mates(w, o.owner, seat)) && o.spare !== seat && !covers(w, p, o)); // water from a mate is harmless
+      if (wet.length) return wet.reduce((a, b) => (b.damage > a.damage ? b : a));
       return isFlooded(w, Math.round(p.y) * w.wide + Math.round(p.x)) ? { owner: -1, damage: 1, safe: SOAK } : null;
     });
-    hits.forEach((hit, seat) => {
-      if (!hit) return;
-      const p = w.players[seat];
-      if (p.bubble) { Object.assign(p, { bubble: 0, safe: safeFor(p) }); return; }
-      p.lost += Math.min(p.hearts, hit.damage);
-      p.hearts -= hit.damage;
-      p.safe = hit.safe ?? (p.kind ? KIND_SAFE : safeFor(p));
-      if (hit.cold) p.cold = coldFor(p);
-      if (p.hearts > 0 || standsUp(p)) return;
-      knockOut(w, p, hit.owner);
-      if (hit.owner === seat || hit.owner < 0) return;
-      const by = w.players[hit.owner];
-      if (!by) return;
-      by.kos += 1;
-      if (by.alive && by.hearts > 0 && statsOf(by).heals) by.hearts = Math.min(by.most, by.hearts + 1);
-    });
+    hits.forEach((hit, seat) => { if (hit) hurt(w, seat, hit); });
     flood(w);
     changeMap(w);
     growBox(w);
@@ -1264,6 +1277,7 @@ export function pack(w) {
     chests: w.chests,
     shots: w.shots.map((s) => [s.id, s.owner, KINDS.findIndex((kind) => s[kind]), round(s.fx), round(s.fy), s.x, s.y, s.left, s.time, s.splash, s.round ? 1 : 0, s.cold ? 1 : 0, s.hop ? 1 : 0, s.handless ? 1 : 0, ...(s.target >= 0 ? [round(s.gx), round(s.gy), s.target] : [])]),
     wave: w.wave ? packWave(w) : null,
+    ...(w.wave?.bullets?.length && { bullets: w.wave.bullets.map((b) => [Math.round(b.x * 100), Math.round(b.y * 100), Math.round(b.vx * 100), Math.round(b.vy * 100), b.wait]) }),
     blasts: [...w.blasts].map(([i, b]) => [i, b.sides, b.left, b.wet[0].cold ? 1 : 0]),
   };
 }
@@ -1282,11 +1296,12 @@ export function unpack(s) {
     chests: s.chests,
     shots: s.shots.map(([id, owner, kind, fx, fy, x, y, left, time, splash, wide, cold, hop, handless, gx, gy, target = -1]) => ({ id, owner, rocket: kind === 0, roll: kind === 1, pierce: kind === 2, fx, fy, x, y, left, time, splash, round: !!wide, cold: !!cold, hop: !!hop, handless: !!handless, gx, gy, target })),
     wave: s.wave ?? null,
+    bullets: (s.bullets ?? []).map(([x, y, vx, vy, wait]) => ({ x: x / 100, y: y / 100, vx: vx / 100, vy: vy / 100, wait })), // cells, and cells a second
     blasts: s.blasts.map(([i, sides, left, cold]) => ({ i, sides, left, cold: !!cold })),
   };
 }
 /** Which wave it is, how many are still to come or standing, and the rewards to choose from. */
-const packWave = ({ wave: v, players }) => ({ variant: v.variant, n: v.n, phase: v.phase, left: v.list.length + players.filter((p, seat) => p?.alive && teamOf(seat) === 1).length, cards: v.cards, cleared: v.cleared, kos: v.kos, points: v.points, time: v.time, ...(v.gust && { gust: v.gust }), ...(v.tide && { tide: v.tide }), ...(v.tale && { tale: v.tale }) });
+const packWave = ({ wave: v, players }) => ({ variant: v.variant, n: v.n, phase: v.phase, left: v.list.length + players.filter((p, seat) => p?.alive && teamOf(seat) === 1).length, cards: v.cards, cleared: v.cleared, kos: v.kos, points: v.points, time: v.time, ...(v.gust && { gust: v.gust }), ...(v.tide && { tide: v.tide }), ...(v.tale && { tale: v.tale }), ...(v.duel && { duel: 1 }) });
 /** What only changes now and then: the grid. Older apps still expect lists of what players built, and a number of bricks for each player above. */
 export const packBoard = (w) => ({ map: w.map, wide: w.wide, tall: w.tall, left: w.left, grid: w.grid.join(''), walls: [], roofs: [] });
 export const unpackBoard = ({ map, wide, tall, left, grid }) => ({ map, wide, tall, left, grid });

@@ -49,8 +49,8 @@ export class Profiles {
   }
 
   save(profile) {
-    const { id, xp, gold, owned, gun, ammo, traits, story, found } = profile;
-    this.store.save({ id, xp, gold, owned: [...owned], gun, ammo: [...ammo], traits: [...traits], story: { ...story }, found: { ...found } });
+    const { id, xp, gold, owned, gun, ammo, traits, story, found, loads } = profile;
+    this.store.save({ id, xp, gold, owned: [...owned], gun, ammo: [...ammo], traits: [...traits], story: { ...story }, found: { ...found }, loads: { ...loads } });
   }
 
   /** Adds what one player has to another: the higher number of both, and all of the gear. */
@@ -109,6 +109,7 @@ function clean(saved) {
   p.traits = [];
   for (const id of chosen) learn(p, id); // only what the points still allow
   p.ammo = p.ammo.filter((id) => isAmmo(id) && p.owned.includes(id)).slice(0, slotsOf(p));
+  p.loads = Object.fromEntries(Object.entries(p.loads ?? {}).flatMap(([gun, ammo]) => (isGun(gun) && p.owned.includes(gun) && Array.isArray(ammo) ? [[gun, ammo.filter((id) => isAmmo(id) && p.owned.includes(id)).slice(0, slotsOf({ gun }))]] : [])));
   p.story = Object.fromEntries([...STORY, ...STOPS].flatMap(({ id }) => (p.story[id] >= 1 ? [[id, Math.min(3, Math.floor(p.story[id]))]] : [])));
   p.found = Object.fromEntries(STOPS.flatMap(({ id }) => (cardOf(p.found?.[id]) ? [[id, p.found[id]]] : [])));
   return p;
@@ -147,6 +148,7 @@ const TABLE = `
   alter table arcade_players add column if not exists story jsonb not null default '{}'; -- stars by level
   alter table arcade_players add column if not exists found jsonb not null default '{}'; -- what was found at each stop of the tale
   alter table arcade_players add column if not exists traits text[] not null default '{}'; -- passive traits, in the order they were learned
+  alter table arcade_players add column if not exists loads jsonb not null default '{}'; -- the upgrades in each weapon that is not in hand
   alter table arcade_players enable row level security -- only this server reads it, never a website`;
 
 /** Makes its own table the first time it is used. */
@@ -169,7 +171,7 @@ class DatabaseStore {
   async load(id) {
     if (this.waiting.has(id)) return this.waiting.get(id);
     await this.ready();
-    const [row] = await this.sql`select xp, gold, owned, gun, ammo, traits, story, found from arcade_players where id = ${id}`;
+    const [row] = await this.sql`select xp, gold, owned, gun, ammo, traits, story, found, loads from arcade_players where id = ${id}`;
     return row ? { ...row } : null;
   }
 
@@ -196,10 +198,10 @@ class DatabaseStore {
   async saveAll() {
     await this.ready();
     for (const row of this.waiting.values()) { // what is saved while it runs comes last, so it is seen too
-      const { id, xp, gold, owned, gun, ammo, traits, story, found } = row;
+      const { id, xp, gold, owned, gun, ammo, traits, story, found, loads } = row;
       await this.sql`
-        insert into arcade_players (id, xp, gold, owned, gun, ammo, traits, story, found) values (${id}, ${xp}, ${gold}, ${owned}, ${gun}, ${ammo}, ${traits}, ${this.sql.json(story)}, ${this.sql.json(found)})
-        on conflict (id) do update set xp = excluded.xp, gold = excluded.gold, owned = excluded.owned, gun = excluded.gun, ammo = excluded.ammo, traits = excluded.traits, story = excluded.story, found = excluded.found, updated_at = now()`;
+        insert into arcade_players (id, xp, gold, owned, gun, ammo, traits, story, found, loads) values (${id}, ${xp}, ${gold}, ${owned}, ${gun}, ${ammo}, ${traits}, ${this.sql.json(story)}, ${this.sql.json(found)}, ${this.sql.json(loads)})
+        on conflict (id) do update set xp = excluded.xp, gold = excluded.gold, owned = excluded.owned, gun = excluded.gun, ammo = excluded.ammo, traits = excluded.traits, story = excluded.story, found = excluded.found, loads = excluded.loads, updated_at = now()`;
       if (this.waiting.get(id) === row) this.waiting.delete(id);
     }
   }
