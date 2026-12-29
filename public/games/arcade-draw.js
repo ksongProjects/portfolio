@@ -356,6 +356,19 @@ function effect(c, e) {
 }
 export const debris = THEME.block;
 
+/** Four corners around the rival that a tap would shoot at now, yellow once the weapon is ready. */
+export function lockOn(c, { x, y }, ready, t) {
+  const half = 0.62 + Math.sin(t * 7) * 0.03;
+  const arm = 0.24;
+  c.beginPath();
+  for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const [cx, cy] = [x + 0.5 + sx * half, y + 0.42 + sy * half];
+    c.moveTo(cx - sx * arm, cy); c.lineTo(cx, cy); c.lineTo(cx, cy - sy * arm);
+  }
+  line(c, INK, 0.17);
+  line(c, ready ? '#ffd23f' : '#c9d3e6', 0.09);
+}
+
 /** One player for lists and results, on a canvas of its own. */
 export function drawAvatar(canvas, seat) {
   const c = canvas.getContext('2d');

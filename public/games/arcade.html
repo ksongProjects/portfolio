@@ -43,7 +43,7 @@
 
 <div id="touch" hidden>
   <span id="stick" hidden><i></i></span>
-  <div id="aimPad" role="button" aria-label="Drag, aim, let go"><i><canvas width="96" height="96"></canvas></i></div>
+  <div id="aimPad" role="button" aria-label="Tap to shoot the nearest rival, or drag to aim"><i><canvas width="96" height="96"></canvas></i></div>
 </div>
 
 <section id="turn" role="alert">
@@ -62,12 +62,16 @@
   <div id="demo">
     <div>
       <h2>Try the demo</h2>
-      <p>One map, one weapon and three easy bots. No account, no download.</p>
+      <p>One map, one weapon and three easy bots, with the controls of the app. No account, no download.</p>
       <button id="playDemo" class="main">Play the demo</button>
     </div>
     <div>
       <h2>The full game is an app for Android and iPhone</h2>
-      <ul id="fullGame"><li>Online matches and rooms with friends</li><li>A story with its own levels and a boss</li><li>Teams, Crown Hill, many maps, weapons and kinds of ammo</li></ul>
+      <ul id="fullGame">
+        <li><img src="./app-story.jpg" alt="" width="640" height="340"><span>A story with a boss, and long levels where the water chases you</span></li>
+        <li><img src="./app-flood.jpg" alt="" width="640" height="340"><span>Maps that flood, crack, turn their belts and shut their gates</span></li>
+        <li><img src="./app-teams.jpg" alt="" width="640" height="340"><span>Online matches with friends: alone, in teams or for the crown</span></li>
+      </ul>
       <div class="stores"></div>
     </div>
   </div>
@@ -79,7 +83,7 @@
     <ol id="podium"></ol>
     <ol id="resultList"></ol>
   </div>
-  <div class="more"><p><b>That was the demo.</b> The app has your friends, a story, teams and far more maps and weapons in it.</p><div class="stores"></div></div>
+  <div class="more"><p><b>That was the demo.</b> The app has your friends, a story with long levels, teams, maps that change while you play, and more weapons.</p><div class="stores"></div></div>
   <div class="row"><button id="rematch" class="main">Play again</button><button class="leave">Leave</button></div>
 </section>
 
@@ -91,8 +95,8 @@
 <dialog id="howto" class="sheet" aria-labelledby="howtoTitle">
   <header><h2 id="howtoTitle">How to play</h2><button class="closeSheet main">Got it</button></header>
   <ul id="lessons">
-    <li><canvas data-scene="aim"></canvas><p class="mouse">Hold, aim, let go</p><p class="thumb">Drag, aim, let go</p></li>
-    <li><canvas data-scene="cancel"></canvas><p class="mouse">Right click cancels</p><p class="thumb">Middle cancels</p></li>
+    <li><canvas data-scene="tap"></canvas><p class="mouse"><b class="fireKey"></b> aims for you</p><p class="thumb">Tap aims for you</p></li>
+    <li><canvas data-scene="aim"></canvas><p class="mouse">Hold to aim, let go</p><p class="thumb">Drag to aim, let go</p></li>
     <li><canvas data-scene="rings"></canvas><p>Stay off all rings</p></li>
     <li><canvas data-scene="boxes"></canvas><p>Boxes hide bricks</p></li>
     <li data-price="wall"><canvas data-scene="wall"></canvas><p><b>Wall</b> stops water</p></li>

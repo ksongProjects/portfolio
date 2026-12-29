@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { dragAt, tapAt } from '../../public/games/demo-aim.js';
 import * as demo from '../../public/games/demo-rules.js';
 import { botKit, createArcadeBot } from '../rules/arcade-bot.js';
 import { GUNS, HEARTS, STARTER, statsOf } from '../rules/arcade-gear.js';
@@ -63,6 +64,39 @@ test('in whole games the page walks, aims and builds like the server', () => {
     }
   }
   assert.ok(compared > 500, `${compared}`);
+});
+
+test('a tap in the demo hits whoever stands still and never the one who taps', () => {
+  let shots = 0;
+  let hits = 0;
+  let trades = 0;
+  for (let game = 0; game < 6; game += 1) {
+    const random = seeded(game + 20);
+    const w = full.createWorld({ map: 'town', kits: [kit(), kit(), kit(), kit()], random });
+    const bots = w.players.map(() => createArcadeBot(0.3, random));
+    while (w.over === null && w.tick < 80 * 60) {
+      full.step(w, w.players.map((p, seat) => (p.alive ? bots[seat](w, seat) : null)));
+      if (w.tick < 0 || w.tick % 97) continue;
+      const page = onPage(w);
+      page.players.forEach((p, seat) => {
+        const shot = p.alive && tapAt(page, seat);
+        if (!shot) return;
+        shots += 1;
+        const wet = demo.splashOf(page, { ...demo.landingOf(page, p, shot.to), splash: demo.PISTOL.splash });
+        const isWet = (o) => wet.some((c) => c.x === Math.round(o.x) && c.y === Math.round(o.y));
+        assert.ok(!isWet(p), 'our own water stays away from us');
+        if (shot.foe < 0) return;
+        const foe = page.players[shot.foe];
+        assert.ok(foe.alive && shot.foe !== seat);
+        assert.ok(isWet(foe), 'the rival gets wet');
+        hits += 1;
+        const drag = dragAt(page, seat, { x: foe.x + 0.5, y: foe.y - 0.5 });
+        if (drag.foe !== shot.foe) trades += 1; // someone else stands even closer to where the drag ends
+        else assert.ok(Math.hypot(drag.to.x - foe.x, drag.to.y - foe.y) <= 1.01);
+      });
+    }
+  }
+  assert.ok(shots > 100 && hits > 40 && trades < hits / 4, `${shots} shots, ${hits} at rivals, ${trades} at another`);
 });
 
 test('the website has nothing of the full game', async () => {
