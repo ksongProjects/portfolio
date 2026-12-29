@@ -80,6 +80,21 @@ body { --side: 188px; }
 #big.small { width: max-content; max-width: 92vw; font-size: clamp(1.8rem, 6vw, 3.2rem); -webkit-text-stroke-width: 8px; }
 #tip { top: calc(var(--y) + var(--h) * .64); width: max-content; max-width: min(92vw, calc(var(--w) - 16px)); padding: 8px 16px; text-align: center; white-space: pre-line; background: linear-gradient(#22365f, #14223f); border-radius: 14px; box-shadow: inset 0 2px 0 #ffffff2e, 0 5px 0 #0a1224, 0 10px 20px #00000080; }
 #tip:empty { display: none; }
+/* A low board, in a narrow or low window: the same things beside it, closer together. */
+body.short #left, body.short #right { gap: 9px; padding-block: 6px; }
+body.short #mine { gap: 8px; }
+body.short #weapon { grid-template-columns: 44px 1fr; gap: 2px 8px; align-items: center; padding: 4px 10px; font-size: .85rem; line-height: 1.15; text-align: left; }
+body.short #weapon canvas { grid-row: 1 / 3; width: 44px; height: 44px; }
+body.short #hearts { font-size: 1.25rem; }
+body.short #builds { gap: 5px 6px; }
+body.short #bricks canvas { width: 22px; height: 22px; }
+body.short #builds button canvas { width: 30px; height: 30px; }
+body.short #builds button span { display: none; }
+body.short #tools { flex-wrap: nowrap; }
+body.short #tools button { flex: 1 1 0; }
+body.short #tools #quit { flex: 1.8 1 0; }
+body.short #fighters li { min-height: 30px; }
+body.short #fighters .avatar { width: 28px; height: 28px; }
 
 /* ---------- menus ---------- */
 .menu { width: min(1040px, calc(100vw - 24px)); grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px 28px; padding: 18px 24px 28px; }

@@ -673,6 +673,7 @@ function frameAround(hole, dpr, layout) {
   if (framed === key) return;
   framed = key;
   for (const name of ['tight', 'flat']) document.body.classList.toggle(name, name === layout);
+  document.body.classList.toggle('short', !layout && box[3] < 440); // less than what stands beside the board needs
   document.body.style.setProperty('--side', layout === 'flat' ? `${box[0]}px` : '');
   ['--x', '--y', '--w', '--h'].forEach((name, i) => document.body.style.setProperty(name, `${box[i]}px`));
 }
