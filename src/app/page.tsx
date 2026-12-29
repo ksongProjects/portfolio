@@ -8,7 +8,7 @@ import { profile, socialLinks } from '@/lib/portfolio-content'
 import { getPortfolioGitHubData } from '@/server/github/repository'
 
 export const metadata: Metadata = {
-  title: 'Portfolio',
+  title: 'ksongProjects | Portfolio',
   description: 'Portfolio landing page and entry point into the demo app collection.',
 }
 

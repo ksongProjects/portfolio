@@ -1,10 +1,12 @@
 import type { SkyFocus } from '@/lib/types'
 import { anonymousProFontFamily } from '@/lib/fonts'
+import type { SkyPalette } from './palette'
 import type { SkyScene, SkySurface } from './types'
 
 type DrawSkySceneOptions = {
   scene: SkyScene
   surface: SkySurface
+  palette: SkyPalette
   selectedSignKey: string
   focus: SkyFocus
   showGuide: boolean
@@ -49,6 +51,7 @@ export function drawSkyScene(
   const {
     scene,
     surface,
+    palette,
     selectedSignKey,
     focus,
     showGuide,
@@ -61,28 +64,29 @@ export function drawSkyScene(
   ctx.clearRect(0, 0, canvas.width, canvas.height)
   ctx.scale(surface.dpr, surface.dpr)
 
-  drawSkyBackground(ctx, surface.width, surface.height)
+  drawSkyBackground(ctx, surface.width, surface.height, palette)
 
   if (showGuide) {
-    drawSkyGuideOverlay(ctx, scene, surface.width, surface.height)
+    drawSkyGuideOverlay(ctx, scene, surface.width, surface.height, palette)
   }
 
-  drawMoon(ctx, scene.moon)
+  drawMoon(ctx, scene.moon, palette)
   drawSkyField(ctx, scene.visibleFieldStars, showFieldHalos)
   drawReferenceStars(ctx, scene.visibleReferenceStars, focus, showReferenceLabels)
   drawConstellations(ctx, scene.visibleConstellations, selectedSignKey, focus, constellationLabelMode)
-  drawHorizon(ctx, scene)
+  drawHorizon(ctx, scene, palette)
 }
 
 function drawSkyBackground(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
+  palette: SkyPalette,
 ): void {
   const gradient = ctx.createLinearGradient(0, 0, 0, height)
-  gradient.addColorStop(0, '#081121')
-  gradient.addColorStop(0.52, '#101d38')
-  gradient.addColorStop(1, '#1a2c48')
+  gradient.addColorStop(0, palette.top)
+  gradient.addColorStop(0.52, palette.middle)
+  gradient.addColorStop(1, palette.bottom)
   ctx.fillStyle = gradient
   ctx.fillRect(0, 0, width, height)
 
@@ -94,7 +98,7 @@ function drawSkyBackground(
     height * 0.18,
     width * 0.72,
   )
-  haze.addColorStop(0, 'rgba(149, 171, 255, 0.16)')
+  haze.addColorStop(0, palette.haze)
   haze.addColorStop(1, 'rgba(255,255,255,0)')
   ctx.fillStyle = haze
   ctx.fillRect(0, 0, width, height)
@@ -105,6 +109,7 @@ function drawSkyGuideOverlay(
   scene: SkyScene,
   width: number,
   height: number,
+  palette: SkyPalette,
 ): void {
   ctx.save()
   ctx.globalAlpha = 0.72
@@ -119,8 +124,8 @@ function drawSkyGuideOverlay(
     ctx.save()
     ctx.setLineDash([])
     ctx.textAlign = 'center'
-    ctx.fillStyle = 'rgba(238, 244, 255, 0.78)'
-    ctx.shadowColor = 'rgba(8, 17, 34, 0.55)'
+    ctx.fillStyle = palette.label
+    ctx.shadowColor = palette.labelShadow
     ctx.shadowBlur = 6
     ctx.shadowOffsetY = 1
     const x = Math.max(18, Math.min(width - 18, point.x))
@@ -133,8 +138,8 @@ function drawSkyGuideOverlay(
     ctx.strokeStyle =
       altitude < 0
         ? major
-          ? 'rgba(133, 163, 228, 0.2)'
-          : 'rgba(118, 150, 220, 0.12)'
+          ? palette.guideMajor
+          : palette.guideMinor
         : major
           ? 'rgba(255,255,255,0.18)'
           : 'rgba(255,255,255,0.1)'
@@ -212,6 +217,7 @@ function drawSkyField(
 function drawMoon(
   ctx: CanvasRenderingContext2D,
   moon: SkyScene['moon'],
+  palette: SkyPalette,
 ): void {
   if (!moon || !moon.visible) {
     return
@@ -240,7 +246,7 @@ function drawMoon(
   ctx.translate(moon.x, moon.y)
   ctx.rotate(-moon.brightLimbAngle)
 
-  ctx.fillStyle = '#2c374e'
+  ctx.fillStyle = palette.moonShade
   ctx.beginPath()
   ctx.arc(0, 0, radius, 0, Math.PI * 2)
   ctx.fill()
@@ -514,6 +520,7 @@ function drawReferenceStars(
 function drawHorizon(
   ctx: CanvasRenderingContext2D,
   scene: SkyScene,
+  palette: SkyPalette,
 ): void {
   if (!scene.horizon) {
     return
@@ -536,7 +543,7 @@ function drawHorizon(
 
   if (scene.horizon.labelPoint) {
     ctx.fillStyle = 'rgba(255,255,255,0.72)'
-    ctx.shadowColor = 'rgba(8, 17, 34, 0.55)'
+    ctx.shadowColor = palette.labelShadow
     ctx.shadowBlur = 6
     ctx.shadowOffsetY = 1
     ctx.font = `12px ${anonymousProFontFamily}`

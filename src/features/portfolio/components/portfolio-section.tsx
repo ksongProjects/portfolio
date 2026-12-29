@@ -3,6 +3,7 @@
 import { forwardRef, type ReactNode } from 'react'
 import type { Profile, SocialLink } from '@/lib/types'
 import { PageMobileNav } from '@/components/site-nav'
+import { ReleasedProjects } from '@/features/portfolio/components/released-projects'
 
 type PortfolioSectionProps = {
   profile: Profile
@@ -33,7 +34,10 @@ export const PortfolioSection = forwardRef<HTMLElement, PortfolioSectionProps>(
               {introFooter}
             </div>
 
-            {children}
+            <div className="monograph-main">
+              <ReleasedProjects />
+              {children}
+            </div>
           </div>
         </div>
       </section>

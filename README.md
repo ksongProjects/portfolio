@@ -44,6 +44,13 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
+## Look and released projects
+
+- There are two themes. Black is the default and has the greys of the ksongProjects logo, with no colours of any one game. Blue is chosen with the switch in the navigation and kept in the visitor's browser (`src/lib/theme.ts`).
+- The colours of both are variables at the top of `src/app/globals.css`, and for the sky of Night Sky in `src/lib/sky/palette.ts`. Stars, the moon and the Mini Games demo look the same in both.
+- The logo is `public/brand/ksongprojects.svg`, the mark alone `ksongprojects-mark.svg`. Its light letters need a dark background. The tab icons in `src/app` (`icon.svg`, `favicon.ico`, `apple-icon.png`) show the mark.
+- `releasedProjects` in `src/lib/portfolio-content.ts` is the list of released projects with their links. `isComingSoon` marks one that only has a demo so far. Their repositories, named in `repos`, are left out of the list that comes from GitHub.
+
 ## Mini games
 
 - Puddle Kings is a phone game. The full game is a React Native app in its own private repo, `insane-arcade-mobile`. The website only has a demo: one map, the first weapon and three easy bots. `public/games` holds nothing of the full game except three pictures of it, `app-*.jpg`, because everything there can be read by anyone who opens the page.
