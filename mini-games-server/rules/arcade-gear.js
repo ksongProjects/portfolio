@@ -103,7 +103,7 @@ export function statsOf({ gun, ammo, traits = [] }) {
 export const xpFor = (level) => 50 * level * (level - 1);
 export const levelOf = (xp) => Math.floor((1 + Math.sqrt(1 + (4 * Math.max(0, xp)) / 50)) / 2);
 
-export const newProfile = () => ({ xp: 0, gold: 0, owned: [STARTER], gun: STARTER, ammo: [], traits: [], story: {}, found: {}, loads: {} });
+export const newProfile = () => ({ xp: 0, gold: 0, owned: [STARTER], gun: STARTER, ammo: [], traits: [], story: {}, found: {}, loads: {}, gems: 0, looks: [], hat: '' });
 /** What a player brings into a game. Only the story takes the traits and more than two upgrades. */
 export const kitOf = ({ gun, ammo, traits = [] }, story = false) => (story ? { gun, ammo, traits } : { gun, ammo: ammo.slice(0, FAIR_SLOTS) });
 

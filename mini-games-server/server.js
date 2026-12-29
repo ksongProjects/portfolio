@@ -10,6 +10,7 @@ import { createTowers, readRecord } from './towers.js';
 import { createWaveRecords } from './wave-records.js';
 import { createAccounts } from './accounts.js';
 import { createBrowserSignIn, pageBack } from './browser-sign-in.js';
+import { GIFTS, newsFor } from './news.js';
 import { createSignIn } from './sign-in.js';
 import { createSupport } from './support.js';
 import { Weekly } from './weekly.js';
@@ -30,7 +31,7 @@ const APP_ORIGIN = 'puddlekings://app';
 const isApp = (origin) => origin === undefined || origin === APP_ORIGIN;
 const MAX_WAITING_BYTES = 64 * 1024; // a slow connection skips snapshots instead of piling them up
 
-export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = [], pingMs = 10_000, accounts = createAccounts(), profiles = createProfiles(undefined, accounts), signIn = createSignIn(), publicUrl = '', clients = {}, clock = Date.now, towers = createTowers(), records = createWaveRecords(), support = createSupport(), queueMs } = {}) {
+export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = [], pingMs = 10_000, accounts = createAccounts(), profiles = createProfiles(undefined, accounts), signIn = createSignIn(), publicUrl = '', clients = {}, clock = Date.now, towers = createTowers(), records = createWaveRecords(), support = createSupport(), gifts = [], queueMs } = {}) {
   const rooms = new Map();
   const browser = createBrowserSignIn({ signIn, publicUrl, clients, clock });
   const weekly = new Weekly({ accounts, profiles, records, signIn, browser, clock });
@@ -41,6 +42,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
     if (req.url === '/health') res.writeHead(200).end('ok');
     else if (req.url === '/arcade') res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(arcadeNow()));
     else if (req.url === '/arcade/me') answerPost(req, res, arcadeMe);
+    else if (req.url === '/arcade/news') answerPost(req, res, news);
     else if (req.url === '/arcade/waves') answerPost(req, res, waveRecords);
     else if (req.url === '/arcade/weekly') answerPost(req, res, challenge);
     else if (req.url === '/arcade/account') answerPost(req, res, account);
@@ -63,12 +65,21 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
     };
   }
 
-  /** The gold and gear of one player, and the shop. POST { key } with `buy`, `equip`, `learn` or `forget: true`. */
+  /** The gold and gear of one player, and the shop. POST { key } with a wish, see `change` of the profiles. */
   async function arcadeMe(wish) {
     const profile = await profiles.get(wish.key);
     if (!profile) return null;
+    profiles.give(profile, gifts, clock());
     const no = profiles.change(profile, wish);
     return { ...showProfile(profile), no };
+  }
+
+  /** What is new for this player. POST { key, language }. */
+  async function news({ key, language }) {
+    const profile = await profiles.get(key);
+    if (!profile) return null;
+    profiles.give(profile, gifts, clock());
+    return { news: newsFor(profile, language, clock()) };
   }
 
   /** The best runs of wave mode. POST { key, wave }. */
@@ -308,6 +319,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     towers: createTowers(process.env.DATABASE_URL),
     records: createWaveRecords(process.env.DATABASE_URL),
     support: createSupport({ key: process.env.RESEND_API_KEY?.trim(), to: process.env.SUPPORT_EMAIL?.trim(), from: process.env.SUPPORT_FROM?.trim() || undefined }),
+    gifts: GIFTS,
     allowedOrigins: (process.env.ALLOWED_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean),
   });
   console.log(`Mini games server is running on port ${port}`);

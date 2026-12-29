@@ -7,10 +7,10 @@ import { kindOf } from './arcade-waves.js';
 
 const DAY = 86_400_000;
 const FIRST_MONDAY = 4 * DAY; // 5 January 1970
-const WEEK = 7 * DAY;
+export const WEEK_MS = 7 * DAY;
 /** Weeks begin on Monday at midnight UTC, for everybody at the same moment. */
-export const weekOf = (now = Date.now()) => Math.floor((now - FIRST_MONDAY) / WEEK);
-export const weekEnds = (week) => FIRST_MONDAY + (week + 1) * WEEK;
+export const weekOf = (now = Date.now()) => Math.floor((now - FIRST_MONDAY) / WEEK_MS);
+export const weekEnds = (week) => FIRST_MONDAY + (week + 1) * WEEK_MS;
 const NUMBER_ONE = weekOf(Date.UTC(2026, 11, 28)); // what the app calls week 1
 export const numberOf = (week) => week - NUMBER_ONE + 1;
 

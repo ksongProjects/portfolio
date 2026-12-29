@@ -31,7 +31,7 @@ export default function PrivacyRoute() {
             <strong>A player number.</strong> Your phone makes a random key the first time you play. Our server keeps only a fingerprint of it, so that your progress stays yours.
           </li>
           <li>
-            <strong>Your progress.</strong> Experience, gold, gear, traits, stars, and your results in the weekly challenge and other modes, with dates.
+            <strong>Your progress.</strong> Experience, gold, crystals, gear, hats, traits, stars, gifts you got, and your results in the weekly challenge and other modes, with dates.
           </li>
           <li>
             <strong>The name you choose in the game.</strong> Other players see it in a room, in a match and on the lists. Please do not use your real name.

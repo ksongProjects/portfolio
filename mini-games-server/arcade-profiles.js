@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
 import postgres from 'postgres';
 import { buy, equip, forget, isAmmo, isGun, learn, newProfile, slotsOf, STARTER } from './rules/arcade-gear.js';
+import { buyLook, buyWithGems, hasLook, isLook, levelUp, wear } from './rules/arcade-looks.js';
 import { STORY } from './rules/arcade-story.js';
 import { STOPS } from './rules/arcade-tale.js';
 import { cardOf } from './rules/arcade-waves.js';
+import { GIFTS } from './news.js';
 
 const KEEP_MS = 10 * 60_000; // how long a profile nobody uses stays in memory
 const MAX_KEPT = 5000;
@@ -12,7 +14,7 @@ export const isKey = (key) => typeof key === 'string' && KEY.test(key);
 export const fingerprint = (text) => createHash('sha256').update(text).digest('hex');
 
 /**
- * Gold, experience and gear of every Puddle Kings player. A player is a random key kept in their browser;
+ * Gold, crystals, experience and gear of every Puddle Kings player. A player is a random key kept in their browser;
  * only a fingerprint of it is stored. Everyone who uses the same key shares one profile object.
  * `accounts` knows the keys of phones that have signed in and belong to a player from another phone, see accounts.js.
  */
@@ -49,19 +51,27 @@ export class Profiles {
   }
 
   save(profile) {
-    const { id, xp, gold, owned, gun, ammo, traits, story, found, loads } = profile;
-    this.store.save({ id, xp, gold, owned: [...owned], gun, ammo: [...ammo], traits: [...traits], story: { ...story }, found: { ...found }, loads: { ...loads } });
+    const { id, xp, gold, owned, gun, ammo, traits, story, found, loads, gifts, gems, looks, hat } = profile;
+    this.store.save({ id, xp, gold, owned: [...owned], gun, ammo: [...ammo], traits: [...traits], story: { ...story }, found: { ...found }, loads: { ...loads }, gifts: [...gifts], gems, looks: [...looks], hat });
   }
 
-  /** Adds what one player has to another: the higher number of both, and all of the gear. */
+  /** Adds what one player has to another: the higher number of both, all of the crystals, because they may be paid for, and all of the gear. A gift both have had counts once. */
   async merge(from, to) {
     const [guest, owner] = await Promise.all([this.load(from), this.load(to)]);
-    for (const key of ['xp', 'gold']) owner[key] = Math.max(owner[key], guest[key]);
+    const twice = (what) => GIFTS.reduce((sum, g) => sum + (guest.gifts.includes(g.id) && owner.gifts.includes(g.id) ? g[what] ?? 0 : 0), 0);
+    owner.xp = Math.max(owner.xp, guest.xp);
+    owner.gold = Math.max(owner.gold, guest.gold - twice('gold')); // or a new guest could fill up what the owner has spent
+    owner.gems += Math.max(0, guest.gems - twice('gems'));
+    guest.gems = 0; // if this fails halfway and is tried again, they do not count twice
+    owner.looks = [...new Set([...owner.looks, ...guest.looks])];
+    owner.hat ||= guest.hat;
+    owner.gifts = [...new Set([...owner.gifts, ...guest.gifts])];
     owner.owned = [...new Set([...owner.owned, ...guest.owned])];
     for (const [id, stars] of Object.entries(guest.story)) owner.story[id] = Math.max(owner.story[id] ?? 0, stars);
     owner.found = { ...guest.found, ...owner.found };
     if (!owner.traits.length) owner.traits = [...guest.traits]; // they can choose again for free
     this.save(owner);
+    this.save(guest);
   }
 
   /** Deletes a player for good. */
@@ -70,12 +80,15 @@ export class Profiles {
     await this.store.remove(id);
   }
 
-  /** Buys or takes something, learns a trait, or gives all points back with `forget: true`. Returns why not, or ''. */
-  change(profile, { buy: wish, equip: take, learn: trait, forget: anew }) {
+  /** Buys or takes something, learns a trait, or gives all points back with `forget: true`. `gems: true` pays with crystals, `look` buys a hat, `wear` puts one on, and `level` buys that one. Returns why not, or ''. */
+  change(profile, { buy: wish, equip: take, learn: trait, forget: anew, gems, look, wear: hat, level }) {
     let no = '';
-    if (wish !== undefined) no = buy(profile, wish);
+    if (wish !== undefined) no = gems === true ? buyWithGems(profile, wish) : buy(profile, wish);
     else if (take !== undefined) no = equip(profile, take) ? '' : 'unknown';
     else if (trait !== undefined) no = learn(profile, trait);
+    else if (look !== undefined) no = buyLook(profile, look);
+    else if (hat !== undefined) no = wear(profile, hat) ? '' : 'unknown';
+    else if (level !== undefined) no = levelUp(profile, level);
     else if (anew === true) forget(profile);
     else return '';
     if (!no) this.save(profile);
@@ -88,6 +101,14 @@ export class Profiles {
     this.save(profile);
   }
 
+  /** Gives the presents this player has not had yet, each only until its time is over. */
+  give(profile, gifts, now = Date.now()) {
+    const fresh = gifts.filter((g) => !(now >= g.until) && !profile.gifts.includes(g.id));
+    if (!fresh.length) return;
+    for (const { id, gold = 0, gems = 0 } of fresh) { profile.gifts.push(id); profile.gold += gold; profile.gems += gems; }
+    this.save(profile);
+  }
+
   /** Forgets who has not been here for a while, and tries again to save what could not be saved. `inUse` holds the profiles of people in a room. */
   sweep(inUse = new Set(), now = Date.now()) {
     for (const [id, entry] of this.kept) if (now - entry.usedAt > KEEP_MS && !inUse.has(id) && !this.store.waits(id)) this.kept.delete(id);
@@ -97,11 +118,11 @@ export class Profiles {
 }
 
 /** What the browser may know about its own player. */
-export const showProfile = ({ xp, gold, owned, gun, ammo, traits, story, found }) => ({ xp, gold, owned, gun, ammo, traits, story, found });
+export const showProfile = ({ xp, gold, owned, gun, ammo, traits, story, found, gems, looks, hat }) => ({ xp, gold, owned, gun, ammo, traits, story, found, gems, looks, hat });
 
 /** Leaves out gear and levels that do not exist any more. */
 function clean(saved) {
-  const p = { ...newProfile(), ...saved };
+  const p = { ...newProfile(), ...saved, gifts: [...(saved?.gifts ?? [])] };
   if (p.owned.includes('lucky')) p.gold += 200; // this ammo is gone, so its price comes back
   p.owned = [...new Set([STARTER, ...p.owned])].filter((id) => isGun(id) || isAmmo(id));
   if (!isGun(p.gun) || !p.owned.includes(p.gun)) p.gun = STARTER;
@@ -112,6 +133,8 @@ function clean(saved) {
   p.loads = Object.fromEntries(Object.entries(p.loads ?? {}).flatMap(([gun, ammo]) => (isGun(gun) && p.owned.includes(gun) && Array.isArray(ammo) ? [[gun, ammo.filter((id) => isAmmo(id) && p.owned.includes(id)).slice(0, slotsOf({ gun }))]] : [])));
   p.story = Object.fromEntries([...STORY, ...STOPS].flatMap(({ id }) => (p.story[id] >= 1 ? [[id, Math.min(3, Math.floor(p.story[id]))]] : [])));
   p.found = Object.fromEntries(STOPS.flatMap(({ id }) => (cardOf(p.found?.[id]) ? [[id, p.found[id]]] : [])));
+  p.looks = [...new Set(p.looks)].filter(isLook);
+  if (!hasLook(p, p.hat)) p.hat = '';
   return p;
 }
 
@@ -149,6 +172,10 @@ const TABLE = `
   alter table arcade_players add column if not exists found jsonb not null default '{}'; -- what was found at each stop of the tale
   alter table arcade_players add column if not exists traits text[] not null default '{}'; -- passive traits, in the order they were learned
   alter table arcade_players add column if not exists loads jsonb not null default '{}'; -- the upgrades in each weapon that is not in hand
+  alter table arcade_players add column if not exists gifts text[] not null default '{}'; -- presents this player has had
+  alter table arcade_players add column if not exists gems integer not null default 0 check (gems >= 0); -- crystals
+  alter table arcade_players add column if not exists looks text[] not null default '{}'; -- hats
+  alter table arcade_players add column if not exists hat text not null default ''; -- the one they wear
   alter table arcade_players enable row level security -- only this server reads it, never a website`;
 
 /** Makes its own table the first time it is used. */
@@ -171,7 +198,7 @@ class DatabaseStore {
   async load(id) {
     if (this.waiting.has(id)) return this.waiting.get(id);
     await this.ready();
-    const [row] = await this.sql`select xp, gold, owned, gun, ammo, traits, story, found, loads from arcade_players where id = ${id}`;
+    const [row] = await this.sql`select xp, gold, owned, gun, ammo, traits, story, found, loads, gifts, gems, looks, hat from arcade_players where id = ${id}`;
     return row ? { ...row } : null;
   }
 
@@ -198,10 +225,10 @@ class DatabaseStore {
   async saveAll() {
     await this.ready();
     for (const row of this.waiting.values()) { // what is saved while it runs comes last, so it is seen too
-      const { id, xp, gold, owned, gun, ammo, traits, story, found, loads } = row;
+      const { id, xp, gold, owned, gun, ammo, traits, story, found, loads, gifts, gems, looks, hat } = row;
       await this.sql`
-        insert into arcade_players (id, xp, gold, owned, gun, ammo, traits, story, found, loads) values (${id}, ${xp}, ${gold}, ${owned}, ${gun}, ${ammo}, ${traits}, ${this.sql.json(story)}, ${this.sql.json(found)}, ${this.sql.json(loads)})
-        on conflict (id) do update set xp = excluded.xp, gold = excluded.gold, owned = excluded.owned, gun = excluded.gun, ammo = excluded.ammo, traits = excluded.traits, story = excluded.story, found = excluded.found, loads = excluded.loads, updated_at = now()`;
+        insert into arcade_players (id, xp, gold, owned, gun, ammo, traits, story, found, loads, gifts, gems, looks, hat) values (${id}, ${xp}, ${gold}, ${owned}, ${gun}, ${ammo}, ${traits}, ${this.sql.json(story)}, ${this.sql.json(found)}, ${this.sql.json(loads)}, ${gifts}, ${gems}, ${looks}, ${hat})
+        on conflict (id) do update set xp = excluded.xp, gold = excluded.gold, owned = excluded.owned, gun = excluded.gun, ammo = excluded.ammo, traits = excluded.traits, story = excluded.story, found = excluded.found, loads = excluded.loads, gifts = excluded.gifts, gems = excluded.gems, looks = excluded.looks, hat = excluded.hat, updated_at = now()`;
       if (this.waiting.get(id) === row) this.waiting.delete(id);
     }
   }
