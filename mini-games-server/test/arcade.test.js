@@ -6,7 +6,7 @@ import {
   DASH, CHEST, CROWN, DROPS, isCrown, isDrop, isFloor, pointsOf, seatsOf,  BLAST, COLD, COUNTDOWN, DT, LEVELS, MAPS, SAFE, SEATS, TIDE, at, beltAt, canSee, createWorld, groundOf, isBox, isFlooded, isFree, isGate, isSiege, landings, mapsFor, move, pack, packBoard, ranking, reach, seconds, sidesLeft, sizeOf, spawnsOf, speedOf, step, surpriseCells, surpriseNow, surpriseOf, teamOf, tideNow, towerAt, unpack, unpackBoard, SIEGE,
 } from '../rules/arcade.js';
 import { AMMO, GUNS, HEARTS, statsOf } from '../rules/arcade-gear.js';
-import { ArcadeRoom, cleanChat, readAct } from '../arcade-room.js';
+import { ArcadeRoom, readAct } from '../arcade-room.js';
 import { startServer } from '../server.js';
 import { seeded } from './seeded.js';
 
@@ -652,11 +652,7 @@ test('moves that arrive late all count once, and nobody walks faster by sending 
   assert.ok(p.x - start <= far(60 + 15) + 1e-6, `${p.x - start}`);
 });
 
-test('chat and moves are cleaned', () => {
-  assert.equal(cleanChat('  hi\n\u0000there\u202e  <b>you</b> '), 'hi there <b>you</b>');
-  assert.equal(cleanChat(' \n '), '');
-  assert.equal(cleanChat({}), '');
-  assert.equal([...cleanChat('😀'.repeat(300))].length, 140);
+test('moves are cleaned', () => {
   assert.equal(readAct({ n: 1, d: 5, b: 0 }), null);
   assert.equal(readAct({ n: 1, d: 1.5, b: 0 }), null);
   assert.equal(readAct({ n: -1, d: 1, b: 0 }), null);
@@ -888,12 +884,10 @@ after(() => server.close());
 async function player(first) {
   const ws = new WebSocket(`ws://127.0.0.1:${server.port}/ws`);
   const last = {};
-  const lines = [];
   const waiting = new Set();
   ws.on('message', (raw) => {
     const m = JSON.parse(raw);
     last[m.t] = m;
-    if (m.t === 'arcadeChat') { if (m.all) lines.length = 0; lines.push(...m.lines); }
     waiting.forEach((f) => f());
   });
   await new Promise((ok, fail) => { ws.on('open', ok); ws.on('error', fail); });
@@ -901,35 +895,29 @@ async function player(first) {
   say(first);
   const until = (check) => new Promise((ok, fail) => {
     const timer = setTimeout(() => fail(new Error(`Timed out: ${check}`)), 5000);
-    const f = () => { if (check(last, lines)) { clearTimeout(timer); waiting.delete(f); ok(last); } };
+    const f = () => { if (check(last)) { clearTimeout(timer); waiting.delete(f); ok(last); } };
     waiting.add(f);
     f();
   });
-  return { ws, last, lines, say, until };
+  return { ws, last, say, until };
 }
 
-test('lobby: only the host picks map and bots, everyone can chat', async () => {
+test('lobby: only the host picks map and bots', async () => {
   const ann = await player({ t: 'arcade', name: 'Ann' });
   const { code } = (await ann.until((l) => l.arcadeRoom)).arcadeRoom;
-  ann.say({ t: 'chat', text: 'anyone here?' });
-  await ann.until((_, lines) => lines.some((l) => l.text === 'anyone here?'));
   const bob = await player({ t: 'arcadeJoin', code, name: 'Bob', key: 'nonsense' });
-  await bob.until((l, lines) => l.arcadeLobby && lines.some((x) => x.name === 'Ann' && x.text === 'anyone here?')); // older lines too
+  await bob.until((l) => l.arcadeLobby);
 
   bob.say({ t: 'map', map: 'ice' });
   bob.say({ t: 'slot', seat: 3 });
   bob.say({ t: 'start' });
-  bob.say({ t: 'chat', text: '<img src=x> yes' });
-  await ann.until((l, lines) => l.arcadeLobby.players[1]?.gun === 'pistol' && lines.some((x) => x.name === 'Bob' && x.text === '<img src=x> yes'));
+  bob.say({ t: 'name', name: 'Bobby' }); // comes after the three above
+  await ann.until((l) => l.arcadeLobby.players[1]?.gun === 'pistol' && l.arcadeLobby.players[1].name === 'Bobby');
   assert.deepEqual([ann.last.arcadeLobby.map, ann.last.arcadeLobby.players.filter(Boolean).length, ann.last.arcadeLobby.phase], ['town', 2, 'lobby']);
 
   ann.say({ t: 'map', map: 'constructor' });
   ann.say({ t: 'map', map: 'forest' });
   await bob.until((l) => l.arcadeLobby.map === 'forest' && l.arcadeLobby.players.filter(Boolean).length === 2);
-
-  for (let i = 0; i < 8; i += 1) bob.say({ t: 'chat', text: `spam ${i}` });
-  await bob.until((_, lines) => lines.some((l) => /too fast/.test(l.text)));
-  assert.ok(!ann.lines.some((l) => l.text === 'spam 7'));
 
   ann.say({ t: 'start' });
   await bob.until((l) => l.arcadeState && l.arcadeGrid && l.arcadeLobby.phase === 'play');
@@ -938,21 +926,21 @@ test('lobby: only the host picks map and bots, everyone can chat', async () => {
   [ann, bob].forEach((p) => p.ws.close());
 });
 
-test('players say they are ready, others see who is typing, and lines carry a time', async () => {
+test('players say they are ready, and nobody can send a text', async () => {
   const ann = await player({ t: 'arcade', name: 'Ann' });
   const { code } = (await ann.until((l) => l.arcadeRoom)).arcadeRoom;
   const bob = await player({ t: 'arcadeJoin', code, name: 'Bob' });
   await bob.until((l) => l.arcadeLobby);
-  bob.say({ t: 'typing' });
+  bob.say({ t: 'typing' }); // apps up to version 1.1.0 still send these two
+  bob.say({ t: 'chat', text: 'hello' });
   bob.say({ t: 'ready', on: true });
-  await ann.until((l) => l.arcadeTyping?.seat === 1 && l.arcadeLobby.players[1]?.ready);
-  assert.equal(bob.last.arcadeTyping, undefined);
+  await ann.until((l) => l.arcadeLobby.players[1]?.ready);
+  assert.deepEqual([ann.last.arcadeChat, ann.last.arcadeTyping], [undefined, undefined]);
+  assert.ok(!JSON.stringify(ann.last).includes('hello'));
   bob.say({ t: 'ready', on: 'no' });
   await ann.until((l) => l.arcadeLobby.players[1].ready === false);
   bob.say({ t: 'ready', on: true });
-  bob.say({ t: 'chat', text: 'go' });
-  await ann.until((_, lines) => lines.some((l) => l.text === 'go'));
-  assert.ok(Math.abs(ann.lines.at(-1).at - Date.now()) < 5000);
+  await ann.until((l) => l.arcadeLobby.players[1].ready);
   ann.say({ t: 'start' });
   await ann.until((l) => l.arcadeLobby.phase === 'play' && l.arcadeLobby.players[1].ready === false);
   [ann, bob].forEach((p) => p.ws.close());
@@ -973,8 +961,8 @@ test('a random map and emotes', async () => {
   ann.say({ t: 'emote', i: 9 });
   ann.say({ t: 'emote', i: 2 });
   ann.say({ t: 'emote', i: 3 }); // too soon after the last one
-  ann.say({ t: 'chat', text: 'done' });
-  await bob.until((_, lines) => lines.some((l) => l.text === 'done'));
+  ann.say({ t: 'name', name: 'Done' });
+  await bob.until((l) => l.arcadeLobby.players[0].name === 'Done');
   assert.deepEqual(bob.last.arcadeEmote, { t: 'arcadeEmote', seat: 0, i: 2 });
   [ann, bob].forEach((p) => p.ws.close());
 });

@@ -165,7 +165,7 @@ test('only a team game has six seats: people move down when it shrinks, bots go,
   all.slice(1).forEach((s) => r.join(s, {}));
   r.onMessage(all[0], { t: 'mode', mode: 'crown' });
   assert.deepEqual([r.mode, r.people], ['teams', 5]);
-  assert.match(news.arcadeChat.lines[0].text, /up to 4/);
+  assert.match(news.arcadeNote.text, /up to 4/);
   const last = all.find((s) => s.seat === 4);
   const { token } = r.seats[4];
   r.leave(all.find((s) => s.seat === 1));

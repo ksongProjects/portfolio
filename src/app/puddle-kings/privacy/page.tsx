@@ -1,0 +1,115 @@
+import type { Metadata } from 'next'
+import { Contact, LegalPage, Part } from '@/features/puddle-kings/components/legal-page'
+
+export const metadata: Metadata = {
+  title: { absolute: 'Privacy policy | Puddle Kings' },
+  description: 'What Puddle Kings keeps about its players, why, for how long, and how to delete it.',
+}
+
+// It has to say what the game really does. Compare it with mini-games-server (accounts.js, arcade-profiles.js, wave-records.js) when that changes.
+export default function PrivacyRoute() {
+  return (
+    <LegalPage
+      page="privacy"
+      short={
+        <p>
+          <strong>In short:</strong> we keep your progress and the name you choose in the game. We do not ask for your real name or your email address. There are no ads, no tracking in
+          the app, and we never sell data. You can delete everything in the app.
+        </p>
+      }
+    >
+      <Part title="Who we are">
+        <p>
+          Puddle Kings (&ldquo;the game&rdquo;) is made by ksongProjects (&ldquo;we&rdquo;, &ldquo;us&rdquo;), and we are responsible for the data below. You can write to us at <Contact />.
+        </p>
+      </Part>
+
+      <Part title="What we keep, and why">
+        <ul>
+          <li>
+            <strong>A player number.</strong> Your phone makes a random key the first time you play. Our server keeps only a fingerprint of it, so that your progress stays yours.
+          </li>
+          <li>
+            <strong>Your progress.</strong> Experience, gold, gear, traits, stars, and your results in the weekly challenge and other modes, with dates.
+          </li>
+          <li>
+            <strong>The name you choose in the game.</strong> Other players see it in a room, in a match and on the lists. Please do not use your real name.
+          </li>
+          <li>
+            <strong>Signing in, if you want to.</strong> Google or Apple tells us an id that stands for you. We keep a fingerprint of that id and which of the two it was. We do not ask them for
+            your name or email address, and we never see your password.
+          </li>
+        </ul>
+        <p>We need this to run the game you asked for. Without it there would be no progress, no lists and no second phone.</p>
+      </Part>
+
+      <Part title="What we use for a moment only">
+        <ul>
+          <li>
+            <strong>Emojis.</strong> The emoji you pick in a match is shown to the others in it, and is not kept. There is no text or voice chat.
+          </li>
+          <li>
+            <strong>Your IP address.</strong> The server needs it to answer you, and counts connections and requests from it to keep the game safe from misuse. We do not store it with your
+            progress. The companies that host the game may keep it in their own technical logs for a while.
+          </li>
+        </ul>
+      </Part>
+
+      <Part title="What stays on your phone">
+        <p>
+          Your settings and the random key. On an iPhone the key can outlast the app, so your progress may come back when you install the game again. The game does not use your location, contacts,
+          camera or microphone.
+        </p>
+      </Part>
+
+      <Part title="Who else is involved">
+        <ul>
+          <li>Companies that host the game server, its database and this website for us. They handle the data only on our behalf. Their computers may stand in another country than yours.</li>
+          <li>Google or Apple, if you sign in with them, and the store you got the game from. Their own privacy policies apply to what they do.</li>
+        </ul>
+        <p>We do not sell data or share it for advertising. We would only hand it to authorities if the law makes us.</p>
+      </Part>
+
+      <Part title="The demo and this website">
+        <p>
+          The demo in the browser keeps your settings in that browser and no progress. This website counts visits and measures how fast its pages load with Vercel Analytics and Speed Insights, which
+          use no cookies.
+        </p>
+      </Part>
+
+      <Part title="For how long">
+        <p>We keep your progress until you delete it, so that it is still there after a long break.</p>
+      </Part>
+
+      <Part id="delete" title="How to delete your data">
+        <ol style={{ paddingLeft: '1.3em', margin: '0 0 10px', listStyle: 'decimal' }}>
+          <li>Open Puddle Kings and tap your level at the top of the main page.</li>
+          <li>Under &ldquo;Account&rdquo;, tap &ldquo;Delete my data&rdquo; and confirm.</li>
+        </ol>
+        <p>
+          That deletes your progress, your results, your place on the lists and the link to Google or Apple, at once and on every phone. It cannot be undone. Backups of the database may hold a copy
+          until they are replaced. If you no longer have the app, write to us at <Contact />. As a guest you are only known by the key on your phone, so without it we may not be able to tell which
+          progress is yours.
+        </p>
+      </Part>
+
+      <Part title="Your rights">
+        <p>
+          Depending on where you live, you may ask what we have about you, get a copy of it, have it corrected or deleted, or object to how we use it. Write to us and we will answer. You may also
+          complain to the data protection authority where you live.
+        </p>
+      </Part>
+
+      <Part title="Children">
+        <p>
+          Puddle Kings is for players aged 13 and over, because they play online with others and we keep their progress under a player number. We do not knowingly keep data of younger children. If you think a child under 13 plays, write to us and we will
+          delete the data.
+        </p>
+      </Part>
+
+      <Part title="Changes">
+        <p>If the game starts to handle data in another way, we change this page and the date at the top.</p>
+      </Part>
+    </LegalPage>
+  )
+}
