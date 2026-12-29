@@ -502,6 +502,7 @@ export function goalOf({ goal: g, waves }) {
   if (g.kind === 'smash') return `Break ${many(g.n, g.what)}`;
   if (g.kind === 'hunt') return `Catch ${g.n} runaways in time`;
   const boss = waves.length === 1 && Object.keys(BOSSES).find((id) => waves[0].startsWith(id));
+  if (waves.length === 1 && !boss) return 'Soak everybody';
   return boss ? `Beat ${BOSSES[boss]}` : `Soak ${waves.length === 2 ? 'both' : `all ${waves.length}`} waves`;
 }
 /** How it is done, for the first time somebody sees it. */
