@@ -1,6 +1,6 @@
 // Rules of Puddle Kings. The server runs them; the browser uses `move` to show your own steps at once.
 // Places are measured in cells. A player is in the cell that holds the middle of their body.
-import { GUNS, AMMO, HEARTS, PERKS, statsOf } from './arcade-gear.js';
+import { GUNS, AMMO, HEARTS, PERKS, TRAITS, statsOf } from './arcade-gear.js';
 
 export const DT = 1 / 60;
 export const SEATS = 6;
@@ -572,12 +572,15 @@ function shuffle(list, random) {
  * `rush` is the rest of a dash, `way` where it goes, and `wind` the time until the next one.
  */
 export const newPlayer = (kit, seat, x, y) => ({
-  seat, home: [x, y], alive: true, x, y, dir: 3, moving: false, gun: kit.gun, ammo: [...kit.ammo], hearts: kit.hearts ?? HEARTS, most: kit.hearts ?? HEARTS, lost: 0, aim: null, wish: null,
+  seat, home: [x, y], alive: true, x, y, dir: 3, moving: false, gun: kit.gun, ammo: [...kit.ammo], traits: [...kit.traits ?? []], hearts: heartsOf(kit), most: heartsOf(kit), lost: 0, aim: null, wish: null,
   load: 0, fill: 0, rounds: statsOf(kit).mag, rush: 0, way: 0, wind: 0, safe: 0, cold: 0, by: -1, kos: 0, outAt: null, back: 0,
   lives: 0, bubble: 0, perk: null, // from boxes, see DROPS; `perk` is { id, left } while its ammo is loaded
 });
 
-/** `kits` has one entry per seat: { gun, ammo }, or null for an empty seat. */
+const heartsOf = ({ hearts = HEARTS, traits }) => hearts + (traits?.includes('brave') ? 1 : 0);
+const knows = (p, id) => !!p.traits?.includes(id); // a trait, see TRAITS
+
+/** `kits` has one entry per seat: { gun, ammo }, and in the story also `traits`, or null for an empty seat. */
 /** For the story: in a `gang` the seats of team 1 stand together, `until` ends the game after so many seconds, and a kit may bring its own `hearts`. `drops` says what boxes may leave behind. */
 export function createWorld({ map, kits, teams = false, gang = false, until = 0, drops = Object.keys(DROPS).join(''), random = Math.random }) {
   const { wide, tall } = sizeOf(map);
@@ -606,8 +609,10 @@ export function createWorld({ map, kits, teams = false, gang = false, until = 0,
   };
 }
 
+const safeFor = (p) => (knows(p, 'slip') ? Math.round(SAFE * 1.5) : SAFE);
+const coldFor = (p) => (knows(p, 'socks') ? Math.round(COLD / 2) : COLD);
 export const seconds = (w) => w.tick * DT;
-export const speedOf = (p) => WALK * (p.pace ?? 1) * (p.cold ? 0.55 : 1);
+export const speedOf = (p) => WALK * (p.pace ?? 1) * (knows(p, 'feet') ? 1.06 : 1) * (p.cold ? 0.55 : 1);
 export const cellOf = (p) => [Math.round(p.x), Math.round(p.y)];
 const inside = (w, x, y) => x >= 0 && y >= 0 && x < w.wide && y < w.tall;
 export const at = (w, x, y) => (inside(w, x, y) ? w.grid[y * w.wide + x] : '#');
@@ -891,7 +896,7 @@ function hitBox(w, i, { damage, crush = 0 }) {
   if (drop) w.lying.set(i, DROP_TIME);
 }
 function dropOf(w) {
-  let luck = w.random();
+  let luck = w.random() / (w.players.some((p) => p && knows(p, 'eye')) ? 1.35 : 1);
   for (const sign of w.drops) {
     if (sign === 'l' && comesBack(w.map)) continue; // everyone stands up again there anyway
     if ((luck -= DROPS[sign].chance) < 0) return sign;
@@ -909,7 +914,7 @@ function pickUp(w, p) {
   if (sign === 'l') p.lives = 1;
   if (sign === 'p') {
     const fresh = SURPRISES.filter((id) => !p.ammo.includes(id));
-    p.perk = { id: fresh[Math.floor(w.random() * fresh.length)] ?? 'power', left: PERK_TIME };
+    p.perk = { id: fresh[Math.floor(w.random() * fresh.length)] ?? 'power', left: PERK_TIME * (knows(p, 'stretch') ? 1.5 : 1) };
     p.ammo.push(p.perk.id);
   }
   change(w, y * w.wide + x, '.');
@@ -1100,11 +1105,11 @@ export function step(w, inputs) {
     hits.forEach((hit, seat) => {
       if (!hit) return;
       const p = w.players[seat];
-      if (p.bubble) { Object.assign(p, { bubble: 0, safe: SAFE }); return; }
+      if (p.bubble) { Object.assign(p, { bubble: 0, safe: safeFor(p) }); return; }
       p.lost += Math.min(p.hearts, hit.damage);
       p.hearts -= hit.damage;
-      p.safe = hit.safe ?? (p.kind ? KIND_SAFE : SAFE);
-      if (hit.cold) p.cold = COLD;
+      p.safe = hit.safe ?? (p.kind ? KIND_SAFE : safeFor(p));
+      if (hit.cold) p.cold = coldFor(p);
       if (p.hearts > 0 || standsUp(p)) return;
       knockOut(w, p, hit.owner);
       if (hit.owner === seat || hit.owner < 0) return;
@@ -1170,7 +1175,7 @@ export function fallIn(w, p) {
   if (!p.safe) {
     p.lost += 1;
     p.hearts -= 1;
-    Object.assign(p, { safe: SAFE, cold: w.trip ? 0 : COLD }); // nobody runs from the water with cold feet
+    Object.assign(p, { safe: safeFor(p), cold: w.trip ? 0 : coldFor(p) }); // nobody runs from the water with cold feet
     if (p.hearts <= 0 && !standsUp(p)) { knockOut(w, p, -1); return; }
   }
   const far = (i) => Math.hypot(p.x - (i % w.wide), p.y - Math.floor(i / w.wide));
@@ -1236,12 +1241,21 @@ const round = (n) => Math.round(n * 1e4) / 1e4;
 const GUN_IDS = Object.keys(GUNS);
 const AMMO_IDS = [...Object.keys(AMMO), ...Object.keys(PERKS)].toSpliced(2, 0, 'lucky'); // an ammo that is gone: older apps still count it
 const KINDS = ['rocket', 'roll', 'pierce']; // or none of them
+const TRAIT_IDS = Object.keys(TRAITS);
+/** One bit for each trait. */
+const packTraits = (p) => (p.traits ?? []).reduce((sum, id) => sum + 2 ** TRAIT_IDS.indexOf(id), 0);
+/** What few players have, at the end of their list. */
+function packExtras(p) {
+  const traits = packTraits(p);
+  const found = p.lives || p.bubble || p.perk || traits;
+  return [...(p.kind || found ? [p.kind ?? 0, p.fuse ?? 0, p.cover ?? 0] : []), ...(found ? [p.lives, p.bubble, p.perk?.left ?? 0] : []), ...(traits ? [traits] : [])];
+}
 export function pack(w) {
   return {
     tick: w.tick,
     over: w.over,
     players: w.players.map((p) => p && [
-      p.alive ? 1 : 0, round(p.x), round(p.y), p.dir, p.moving ? 1 : 0, GUN_IDS.indexOf(p.gun), p.ammo.map((a) => AMMO_IDS.indexOf(a)), p.hearts, p.aim === null ? null : Math.round(p.aim * 100) / 100, p.load, p.safe, p.cold, p.by, p.kos, 0, p.back, p.most, p.rounds, p.fill, p.wind, p.rush, p.way, ...(p.kind || p.lives || p.bubble || p.perk ? [p.kind ?? 0, p.fuse ?? 0, p.cover ?? 0] : []), ...(p.lives || p.bubble || p.perk ? [p.lives, p.bubble, p.perk?.left ?? 0] : []),
+      p.alive ? 1 : 0, round(p.x), round(p.y), p.dir, p.moving ? 1 : 0, GUN_IDS.indexOf(p.gun), p.ammo.map((a) => AMMO_IDS.indexOf(a)), p.hearts, p.aim === null ? null : Math.round(p.aim * 100) / 100, p.load, p.safe, p.cold, p.by, p.kos, 0, p.back, p.most, p.rounds, p.fill, p.wind, p.rush, p.way, ...packExtras(p),
     ]),
     cores: w.cores?.map((core) => core.hearts) ?? null,
     crown: w.crown && [w.crown.king, ...w.crown.points],
@@ -1259,7 +1273,7 @@ export function unpack(s) {
     over: s.over,
     players: s.players.map((p, seat) => p && {
       seat,
-      alive: !!p[0], x: p[1], y: p[2], dir: p[3], moving: !!p[4], gun: GUN_IDS[p[5]], ammo: p[6].map((a) => AMMO_IDS[a]), hearts: p[7], aim: p[8], load: p[9], safe: p[10], cold: p[11], by: p[12], kos: p[13], back: p[15], most: p[16] ?? HEARTS, rounds: p[17] ?? 1, fill: p[18] ?? 0, wind: p[19] ?? 0, rush: p[20] ?? 0, way: p[21] ?? 0, kind: p[22], fuse: p[23] ?? 0, cover: p[24] ?? 0, lives: p[25] ?? 0, bubble: p[26] ?? 0, perk: p[27] ?? 0,
+      alive: !!p[0], x: p[1], y: p[2], dir: p[3], moving: !!p[4], gun: GUN_IDS[p[5]], ammo: p[6].map((a) => AMMO_IDS[a]), hearts: p[7], aim: p[8], load: p[9], safe: p[10], cold: p[11], by: p[12], kos: p[13], back: p[15], most: p[16] ?? HEARTS, rounds: p[17] ?? 1, fill: p[18] ?? 0, wind: p[19] ?? 0, rush: p[20] ?? 0, way: p[21] ?? 0, kind: p[22], fuse: p[23] ?? 0, cover: p[24] ?? 0, lives: p[25] ?? 0, bubble: p[26] ?? 0, perk: p[27] ?? 0, traits: p[28] ? TRAIT_IDS.filter((_, i) => p[28] & (1 << i)) : [],
     }),
     cores: s.cores?.map((hearts) => ({ hearts })) ?? null,
     crown: s.crown && { king: s.crown[0], points: s.crown.slice(1) },

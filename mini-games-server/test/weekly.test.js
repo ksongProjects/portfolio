@@ -14,6 +14,7 @@ import { createAccounts } from '../accounts.js';
 import { createProfiles, fingerprint } from '../arcade-profiles.js';
 import { ArcadeRoom } from '../arcade-room.js';
 import { startServer } from '../server.js';
+import { createBrowserSignIn } from '../browser-sign-in.js';
 import { createSignIn } from '../sign-in.js';
 import { createWaveRecords } from '../wave-records.js';
 import { Weekly } from '../weekly.js';
@@ -314,7 +315,7 @@ test('the app can ask for the challenge and sign in, a website cannot', async (t
   const page = await (await ask('weekly', { key: KEY })).json();
   assert.equal(page.stages.length, 5);
   assert.ok(page.left > 0 && page.stages.every((s) => s.goal && MAPS[s.map]));
-  assert.deepEqual(page.account, { providers: [], ways: { google: 'our-app', apple: true } });
+  assert.deepEqual(page.account, { providers: [], ways: { google: 'our-app', apple: true }, browser: [] });
   assert.equal((await ask('weekly', {})).status, 200, 'a stranger may look');
   for (const path of ['weekly', 'account']) assert.equal((await ask(path, { key: KEY }, { origin: 'https://site.test' })).status, 403);
   assert.equal((await ask('account', { key: 'short', remove: true })).status, 400);
@@ -340,4 +341,86 @@ test('the app can ask for the challenge and sign in, a website cannot', async (t
   server.rooms.clear();
   const gone = await (await ask('account', { key: KEY, remove: true })).json();
   assert.deepEqual([gone.no, gone.account.providers], ['', []]);
+});
+
+// ---------- signing in with the browser ----------
+
+const WEB = { publicUrl: 'https://play.test/', clients: { google: 'our-web', apple: 'our.service' } };
+/** Begins with this key and answers like Google does. */
+function through(browser, key, body = {}) {
+  const url = new URL(browser.begin(key, 'google'));
+  const { state, nonce } = Object.fromEntries(url.searchParams);
+  return browser.finish('google', { state, id_token: token({ aud: 'our-web', nonce, ...body }) });
+}
+const ticketOf = (address) => /^puddlekings:\/\/signed-in\?ticket=([\w-]+)$/.exec(address)?.[1];
+
+test('the browser goes to the page of the provider, with nothing about the player in the address', () => {
+  const browser = createBrowserSignIn({ signIn: signInHere(), ...WEB });
+  assert.deepEqual(browser.ways, ['google', 'apple']);
+  const url = new URL(browser.begin(KEY, 'google'));
+  assert.equal(url.origin + url.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
+  const { state, nonce, ...rest } = Object.fromEntries(url.searchParams);
+  assert.deepEqual(rest, { response_type: 'id_token', scope: 'openid', prompt: 'select_account', client_id: 'our-web', redirect_uri: 'https://play.test/arcade/sign-in/google', response_mode: 'form_post' });
+  assert.ok(state.length >= 32 && nonce.length >= 32 && state !== nonce);
+  assert.ok(![KEY, fingerprint(KEY)].some((it) => url.href.includes(it)));
+  assert.equal(new URL(browser.begin(KEY, 'apple')).searchParams.get('client_id'), 'our.service');
+  assert.equal(browser.begin(KEY, 'constructor'), null);
+  for (const less of [{}, { publicUrl: 'http://play.test' }, { clients: {} }]) assert.deepEqual(createBrowserSignIn({ signIn: signInHere(), ...(Object.keys(less).length ? { ...WEB, ...less } : {}) }).ways, []);
+});
+
+test('a ticket is good once, for a moment, and only for the phone that began', async () => {
+  let now = 1000;
+  const browser = createBrowserSignIn({ signIn: signInHere(), ...WEB, clock: () => now });
+  const ticket = ticketOf(await through(browser, KEY));
+  assert.deepEqual(browser.redeem(KEY, ticket), { provider: 'google', sub: 'person-1' });
+  assert.equal(browser.redeem(KEY, ticket), null, 'only once');
+  const stolen = ticketOf(await through(browser, KEY));
+  assert.equal(browser.redeem(OTHER, stolen), null, 'not on another phone');
+  assert.equal(browser.redeem(KEY, stolen), null, 'and then it is gone');
+  const late = ticketOf(await through(browser, KEY));
+  now += 3 * 60_000;
+  assert.equal(browser.redeem(KEY, late), null, 'too late');
+  for (const no of [undefined, 'x', {}]) assert.equal(browser.redeem(KEY, no), null);
+});
+
+test('only the answer to our own question makes a ticket', async () => {
+  let now = 1000;
+  const browser = createBrowserSignIn({ signIn: signInHere(), ...WEB, clock: () => now });
+  const no = 'puddlekings://signed-in?no=1';
+  assert.equal(await through(browser, KEY, { nonce: 'another' }), no, 'a token from another sign-in');
+  assert.equal(await through(browser, KEY, { nonce: undefined }), no, 'a token without our question');
+  assert.equal(await through(browser, KEY, { aud: 'our-app' }), no, 'a token for another client');
+  assert.equal(await browser.finish('google', { state: 'made-up', id_token: token({ aud: 'our-web' }) }), no);
+  assert.equal(await browser.finish('google', {}), no);
+  const begin = () => Object.fromEntries(new URL(browser.begin(KEY, 'google')).searchParams);
+  assert.equal(await browser.finish('google', { state: begin().state, error: 'access_denied' }), no, 'they changed their mind');
+  const twice = begin();
+  const good = { state: twice.state, id_token: token({ aud: 'our-web', nonce: twice.nonce }) };
+  assert.equal(await browser.finish('apple', good), no, 'the wrong provider');
+  assert.equal(await browser.finish('google', good), no, 'an answer counts only once');
+  const slow = begin();
+  now += 11 * 60_000;
+  assert.equal(await browser.finish('google', { state: slow.state, id_token: token({ aud: 'our-web', nonce: slow.nonce }) }), no, 'too late');
+});
+
+test('the app signs in through the browser, from the first question to the account', async (t) => {
+  const accounts = createAccounts();
+  const server = await startServer({ port: 0, accounts, profiles: createProfiles(undefined, accounts), signIn: signInHere(), ...WEB });
+  t.after(() => server.close());
+  const account = async (body) => (await fetch(`http://127.0.0.1:${server.port}/arcade/account`, { method: 'POST', body: JSON.stringify({ key: KEY, ...body }) })).json();
+  const answer = (body, more) => fetch(`http://127.0.0.1:${server.port}/arcade/sign-in/google`, { method: 'POST', headers: { origin: 'https://accounts.google.com' }, body: new URLSearchParams(body), ...more });
+  const begun = await account({ begin: 'google' });
+  assert.deepEqual([begun.no, begun.account.browser, begun.account.providers], ['', ['google', 'apple'], []]);
+  const { state, nonce } = Object.fromEntries(new URL(begun.url).searchParams);
+  const res = await answer({ state, id_token: token({ aud: 'our-web', nonce }) });
+  const html = await res.text();
+  assert.deepEqual([res.status, res.headers.get('cache-control'), res.headers.get('referrer-policy')], [200, 'no-store', 'no-referrer']);
+  const ticket = /puddlekings:\/\/signed-in\?ticket=([\w-]+)/.exec(html)[1];
+  assert.equal((await account({ key: OTHER, ticket: 'made-up' })).no, 'token');
+  assert.deepEqual((await account({ ticket })).account.providers, ['google']);
+  assert.equal((await account({ ticket })).no, 'token');
+  assert.equal((await account({ begin: 'nobody' })).no, 'token');
+  const bad = await (await answer({ state: '"><script>', id_token: '<b>' })).text();
+  assert.ok(bad.includes('signed-in?no=1') && !bad.includes('script'), 'nothing of the answer is shown');
+  assert.equal((await answer(undefined, { method: 'GET', body: undefined })).status, 405);
 });

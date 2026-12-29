@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import postgres from 'postgres';
-import { buy, equip, isAmmo, isGun, newProfile, AMMO_SLOTS, STARTER } from './rules/arcade-gear.js';
+import { buy, equip, forget, isAmmo, isGun, learn, newProfile, slotsOf, STARTER } from './rules/arcade-gear.js';
 import { STORY } from './rules/arcade-story.js';
 import { STOPS } from './rules/arcade-tale.js';
 import { cardOf } from './rules/arcade-waves.js';
@@ -49,8 +49,8 @@ export class Profiles {
   }
 
   save(profile) {
-    const { id, xp, gold, owned, gun, ammo, story, found } = profile;
-    this.store.save({ id, xp, gold, owned: [...owned], gun, ammo: [...ammo], story: { ...story }, found: { ...found } });
+    const { id, xp, gold, owned, gun, ammo, traits, story, found } = profile;
+    this.store.save({ id, xp, gold, owned: [...owned], gun, ammo: [...ammo], traits: [...traits], story: { ...story }, found: { ...found } });
   }
 
   /** Adds what one player has to another: the higher number of both, and all of the gear. */
@@ -60,6 +60,7 @@ export class Profiles {
     owner.owned = [...new Set([...owner.owned, ...guest.owned])];
     for (const [id, stars] of Object.entries(guest.story)) owner.story[id] = Math.max(owner.story[id] ?? 0, stars);
     owner.found = { ...guest.found, ...owner.found };
+    if (!owner.traits.length) owner.traits = [...guest.traits]; // they can choose again for free
     this.save(owner);
   }
 
@@ -69,11 +70,13 @@ export class Profiles {
     await this.store.remove(id);
   }
 
-  /** Buys or takes something. Returns why not, or ''. */
-  change(profile, { buy: wish, equip: take }) {
+  /** Buys or takes something, learns a trait, or gives all points back with `forget: true`. Returns why not, or ''. */
+  change(profile, { buy: wish, equip: take, learn: trait, forget: anew }) {
     let no = '';
     if (wish !== undefined) no = buy(profile, wish);
     else if (take !== undefined) no = equip(profile, take) ? '' : 'unknown';
+    else if (trait !== undefined) no = learn(profile, trait);
+    else if (anew === true) forget(profile);
     else return '';
     if (!no) this.save(profile);
     return no;
@@ -94,7 +97,7 @@ export class Profiles {
 }
 
 /** What the browser may know about its own player. */
-export const showProfile = ({ xp, gold, owned, gun, ammo, story, found }) => ({ xp, gold, owned, gun, ammo, story, found });
+export const showProfile = ({ xp, gold, owned, gun, ammo, traits, story, found }) => ({ xp, gold, owned, gun, ammo, traits, story, found });
 
 /** Leaves out gear and levels that do not exist any more. */
 function clean(saved) {
@@ -102,7 +105,10 @@ function clean(saved) {
   if (p.owned.includes('lucky')) p.gold += 200; // this ammo is gone, so its price comes back
   p.owned = [...new Set([STARTER, ...p.owned])].filter((id) => isGun(id) || isAmmo(id));
   if (!isGun(p.gun) || !p.owned.includes(p.gun)) p.gun = STARTER;
-  p.ammo = p.ammo.filter((id) => isAmmo(id) && p.owned.includes(id)).slice(0, AMMO_SLOTS);
+  const chosen = p.traits ?? [];
+  p.traits = [];
+  for (const id of chosen) learn(p, id); // only what the points still allow
+  p.ammo = p.ammo.filter((id) => isAmmo(id) && p.owned.includes(id)).slice(0, slotsOf(p));
   p.story = Object.fromEntries([...STORY, ...STOPS].flatMap(({ id }) => (p.story[id] >= 1 ? [[id, Math.min(3, Math.floor(p.story[id]))]] : [])));
   p.found = Object.fromEntries(STOPS.flatMap(({ id }) => (cardOf(p.found?.[id]) ? [[id, p.found[id]]] : [])));
   return p;
@@ -140,6 +146,7 @@ const TABLE = `
   );
   alter table arcade_players add column if not exists story jsonb not null default '{}'; -- stars by level
   alter table arcade_players add column if not exists found jsonb not null default '{}'; -- what was found at each stop of the tale
+  alter table arcade_players add column if not exists traits text[] not null default '{}'; -- passive traits, in the order they were learned
   alter table arcade_players enable row level security -- only this server reads it, never a website`;
 
 /** Makes its own table the first time it is used. */
@@ -162,7 +169,7 @@ class DatabaseStore {
   async load(id) {
     if (this.waiting.has(id)) return this.waiting.get(id);
     await this.ready();
-    const [row] = await this.sql`select xp, gold, owned, gun, ammo, story, found from arcade_players where id = ${id}`;
+    const [row] = await this.sql`select xp, gold, owned, gun, ammo, traits, story, found from arcade_players where id = ${id}`;
     return row ? { ...row } : null;
   }
 
@@ -189,10 +196,10 @@ class DatabaseStore {
   async saveAll() {
     await this.ready();
     for (const row of this.waiting.values()) { // what is saved while it runs comes last, so it is seen too
-      const { id, xp, gold, owned, gun, ammo, story, found } = row;
+      const { id, xp, gold, owned, gun, ammo, traits, story, found } = row;
       await this.sql`
-        insert into arcade_players (id, xp, gold, owned, gun, ammo, story, found) values (${id}, ${xp}, ${gold}, ${owned}, ${gun}, ${ammo}, ${this.sql.json(story)}, ${this.sql.json(found)})
-        on conflict (id) do update set xp = excluded.xp, gold = excluded.gold, owned = excluded.owned, gun = excluded.gun, ammo = excluded.ammo, story = excluded.story, found = excluded.found, updated_at = now()`;
+        insert into arcade_players (id, xp, gold, owned, gun, ammo, traits, story, found) values (${id}, ${xp}, ${gold}, ${owned}, ${gun}, ${ammo}, ${traits}, ${this.sql.json(story)}, ${this.sql.json(found)})
+        on conflict (id) do update set xp = excluded.xp, gold = excluded.gold, owned = excluded.owned, gun = excluded.gun, ammo = excluded.ammo, traits = excluded.traits, story = excluded.story, found = excluded.found, updated_at = now()`;
       if (this.waiting.get(id) === row) this.waiting.delete(id);
     }
   }

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 const kept = new Map([['arcade:options', '{broken']]);
 globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
 globalThis.matchMedia = () => ({ matches: false });
-const { ACTIONS, TRACKS, actionOf, bind, clean, keyName, keysOf, options, reset, volume } = await import('../../public/games/arcade-options.js');
+const { ACTIONS, TRACKS, actionOf, bind, clean, drop, isChanged, keyName, keysOf, options, reset, save, volume } = await import('../../public/games/arcade-options.js');
 
 test('settings start with sensible keys, and every key does one thing', () => {
   const codes = Object.values(options.keys).flat().filter(Boolean);
@@ -26,8 +26,10 @@ test('a key can be changed, is taken from what it did before, and is kept', () =
   assert.equal(bind('fire', 1, 'KeyM'), '', 'the same action, other slot');
   assert.deepEqual(options.keys.fire, ['', 'KeyM']);
   for (const code of ['Escape', 'Tab', 'MetaLeft', 'AltLeft', 'F5', '']) assert.equal(bind('up', 0, code), null);
+  save();
   assert.deepEqual(JSON.parse(kept.get('arcade:options')).keys.fire, ['', 'KeyM']);
   reset();
+  save();
   assert.equal(actionOf('Space'), 'fire');
   assert.equal(keyName('Numpad4'), 'Num 4');
 });
@@ -45,6 +47,22 @@ test('music and effects can be muted on their own, and the slider keeps its plac
   assert.equal(volume('music'), 0.7);
   assert.deepEqual([clean({ effectsOn: false }).effectsOn, clean({ effectsOn: 'no', effects: 30 }).effectsOn], [false, true]);
   reset();
+});
+
+test('changes work at once, but only saving keeps them', () => {
+  assert.equal(isChanged(), false);
+  const before = kept.get('arcade:options');
+  options.music = 15;
+  bind('dash', 0, 'KeyC');
+  assert.deepEqual([isChanged(), kept.get('arcade:options')], [true, before]);
+  drop();
+  assert.deepEqual([isChanged(), options.music, options.keys.dash], [false, 40, ['ShiftLeft', 'ShiftRight']]);
+  options.music = 15;
+  save();
+  assert.deepEqual([isChanged(), JSON.parse(kept.get('arcade:options')).music], [false, 15]);
+  reset();
+  assert.equal(isChanged(), true, 'going back to the first settings is a change too');
+  save();
 });
 
 test('nonsense in storage is ignored', () => {
