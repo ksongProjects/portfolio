@@ -203,6 +203,8 @@ test('in the database: saved, moved, deleted, added up and shown', { skip: !DATA
     stats.add('p1', 'shop', 'buy/bowler', { no: 'gold' });
     stats.add('p1', 'wait', 'queue/solo', { secs: 9, got: true });
     stats.add('guest', 'page', '<b>', { secs: 1 });
+    stats.add('p1', 'army', 'cay/won', { rounds: 5, secs: 80, team: 'hoser medic' });
+    stats.add('p2', 'army', 'cay/lost', { rounds: 3, secs: 40, team: 'hoser' });
     await stats.move('guest', 'p2');
     now += 86_400_000 * 1.5;
     stats.add('p1', 'match', 'tale/a4', match(true));
@@ -215,11 +217,13 @@ test('in the database: saved, moved, deleted, added up and shown', { skip: !DATA
     assert.deepEqual(r.foes, [{ name: 'drip', count: 4, players: 2 }]);
     assert.equal(r.waves[0].best, 7);
     assert.equal(r.shop[0].poor, 2);
+    assert.deepEqual(r.jobs, [{ name: 'cay', tries: 2, players: 2, won: 0.5, rounds: 4, secs: 60 }]);
+    assert.deepEqual(r.units, [{ name: 'hoser', tries: 2, players: 2, won: 0.5 }, { name: 'medic', tries: 1, players: 1, won: 1 }]);
     assert.equal(r.pages.find((p) => p.name === '<b>').players, 1);
 
     await stats.sweep();
     const [all] = await sql`select count, players, wins from arcade_event_days where kind = '' and what = ''`;
-    assert.deepEqual({ ...all }, { count: 15, players: 2, wins: 1 });
+    assert.deepEqual({ ...all }, { count: 17, players: 2, wins: 1 });
     await stats.forget('p1');
     assert.deepEqual((await sql`select distinct player from arcade_events`).map((e) => e.player), ['p2']);
 
@@ -231,6 +235,8 @@ test('in the database: saved, moved, deleted, added up and shown', { skip: !DATA
       assert.match(text, /Story 1-3/);
       assert.match(text, /days=30" aria-current/);
       assert.match(text, /Players per day/);
+      assert.match(text, /Lantern Cay/);
+      assert.match(text, /<td>Hoser/);
       assert.doesNotMatch(text, /<b>:|<img|<td><b>/);
     } finally { await own.close(); }
 

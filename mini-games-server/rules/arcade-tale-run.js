@@ -7,6 +7,7 @@ import { FIRST_FOE, PICK, READY, bombAt, dealCards, enter, pickCard, popper, rai
 import { createArcadeBot, distances } from './arcade-bot.js';
 import { stopOf } from './arcade-tale.js';
 import { duelMind, openDuel, runDuel } from './arcade-duel.js';
+import { VOID_GIANTS } from './arcade-giants.js';
 
 const KIND_IDS = Object.keys(KINDS);
 const TOO_LONG = ticks(360); // nobody is that patient
@@ -17,7 +18,7 @@ const AWAY = ticks(9); // a friend who got soaked is back after this
 const HOLE = ticks(4.5); // a hole in the cloud
 const HOLES = 26; // at most, in cells
 const STILL = { dir: 0, also: 0, aim: null, fire: 0 };
-const BOSSES = new Set(['boss', 'mirage', 'king', 'thirst', 'twig', 'crumb']);
+const BOSSES = new Set(['boss', 'mirage', 'king', 'thirst', 'twig', 'crumb', ...VOID_GIANTS]);
 /** They count as the goal, not as part of a wave. */
 const GOALS = new Set(['pump', 'nest', 'runner']);
 
@@ -63,9 +64,10 @@ function places(w, n, from, { room = 5, middle = false } = {}) {
 
 // ---------- the start ----------
 
-/** `kit` is { gun, ammo, traits, found, duels }: your own gear and traits, what you found on the way here, and whether your app can show a duel with a boss. `id` may also be a stop of its own, as in the weekly challenge. */
+/** `kit` is { gun, ammo, traits, found, duels, grand }: your own gear and traits, what you found on the way here, whether your app can show a duel with a boss, and whether it can show the giants and their sweeps (`grand`). `id` may also be a stop of its own, as in the weekly challenge. */
 export function createTale(id, kit = {}, random = Math.random) {
-  const stop = typeof id === 'string' ? stopOf(id) : id;
+  let stop = typeof id === 'string' ? stopOf(id) : id;
+  if (!kit.grand) stop = { ...stop, waves: stop.waves.filter((text) => !VOID_GIANTS.some((giant) => text.startsWith(giant))) };
   const { goal } = stop;
   const own = { gun: STARTER, ammo: [], ...kit, ...stop.lend };
   const w = createWorld({ map: stop.map, kits: Array.from({ length: seatsOf('solo') }, (_, i) => (i ? null : { gun: own.gun, ammo: own.ammo, traits: own.traits })), random });
@@ -78,7 +80,7 @@ export function createTale(id, kit = {}, random = Math.random) {
   const tale = { stop: stop.id, done: 0, need: 1, left: 0, spots: [], event: null, won: false, why: '' };
   w.wave = {
     variant: 'tale', tale, stop, hard: hardOf(stop), n: 1, phase: 'ready', left: READY, list: [], next: 0, cards: [], picks: 0, cleared: 0, kos: 0, points: 0, time: 0, minds: [],
-    duels: !!kit.duels, duel: false, bullets: [],
+    duels: !!kit.duels, grand: !!kit.duels && !!kit.grand, duel: false, bullets: [], sweep: null,
     found: '', since: 0, fired: new Set(), stage: 0, holes: new Map(), wait: 0, gust: 0, tide: 0, carries: -1, back: [], fed: 0,
   };
   const start = { x: me.x, y: me.y };
@@ -286,7 +288,7 @@ const MINDS = {
   fountain: () => STILL,
   copy: (w, seat, mind) => mind.bot(w, seat),
 };
-for (const id of ['boss', 'mirage', 'king', 'thirst', 'twig', 'crumb']) MINDS[id] = (w, seat, mind) => { if (seat < FIRST_FOE) return mind.bot(w, seat); if (w.wave.duel) return duelMind(w, seat, mind, id, TRICKS); tricks(w, seat, mind, id); return mind.bot(w, seat); };
+for (const id of BOSSES) MINDS[id] = (w, seat, mind) => { if (seat < FIRST_FOE) return mind.bot(w, seat); if (w.wave.duel) return duelMind(w, seat, mind, id, TRICKS); tricks(w, seat, mind, id); return mind.bot(w, seat); };
 
 function think(w, seat) {
   const p = w.players[seat];
@@ -531,7 +533,7 @@ function win(w) {
   Object.assign(tale, { won: true, event: null });
   Object.assign(wave, { list: [], drinks: null, gust: 0, cleared: stop.waves.length });
   w.shots = [];
-  Object.assign(wave, { duel: false, bullets: [] });
+  Object.assign(wave, { duel: false, bullets: [], sweep: null });
   w.players.forEach((p, seat) => { if (seat >= FIRST_FOE && p?.alive) vanish(w, p); });
   if (stop.last) { w.over = w.tick; return; }
   Object.assign(wave, { phase: 'pick', left: PICK, cards: dealCards(w, stop.no + stop.chapter).filter((id) => id !== 'bath') });
@@ -629,7 +631,7 @@ export function stepTale(w, input) {
     const foes = w.players.filter((p, seat) => seat >= FIRST_FOE && p?.alive);
     if (foes.some((p) => p.big) || wave.list.some((o) => BOSSES.has(o.id))) runDuel(w);
     else { // it is beaten, so everybody who came to help runs away
-      Object.assign(wave, { duel: false, bullets: [], list: [] });
+      Object.assign(wave, { duel: false, bullets: [], sweep: null, list: [] });
       for (const p of foes) vanish(w, p);
     }
   }
