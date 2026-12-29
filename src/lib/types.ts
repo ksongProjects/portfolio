@@ -13,6 +13,8 @@ export type Profile = {
 export type ReleasedProject = {
   title: string
   strapline: string
+  /** For a project that is not out yet, but already has something to try. */
+  isComingSoon?: boolean
   links: Array<{ label: string; href: string }>
   repoHref?: string
   /** Its GitHub repositories, so the list from GitHub does not show it again. */

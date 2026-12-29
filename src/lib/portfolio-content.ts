@@ -19,7 +19,7 @@ export const socialLinks: SocialLink[] = [
   },
 ];
 
-// Only what everybody can open and use today. Check each link before adding it.
+// Only what everybody can open and use today, or at least try as a demo. Check each link before adding it.
 export const releasedProjects: ReleasedProject[] = [
   {
     title: "The Gladiator",
@@ -50,5 +50,12 @@ export const releasedProjects: ReleasedProject[] = [
       },
     ],
     repos: ["floor_os", "floor_os_android", "floor_os_landing"],
+  },
+  {
+    title: "Puddle Kings",
+    strapline: "Water fight for the App Store and Google Play",
+    isComingSoon: true,
+    links: [{ label: "Play the demo", href: "/mini-games" }],
+    repos: ["puddle-kings-mobile"],
   },
 ];

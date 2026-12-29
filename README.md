@@ -48,7 +48,7 @@ Open [http://localhost:3000](http://localhost:3000).
 
 - The site wears the ksongProjects logo: greys only, no colours of any one game. The greys are at the top of `src/app/globals.css`. Stars, the moon and the Mini Games demo keep their own colours.
 - The logo is `public/brand/ksongprojects.svg`, the mark alone `ksongprojects-mark.svg`. Its light letters need a dark background. The tab icons in `src/app` (`icon.svg`, `favicon.ico`, `apple-icon.png`) show the mark.
-- `releasedProjects` in `src/lib/portfolio-content.ts` is the list of released projects with their links. Their repositories, named in `repos`, are left out of the list that comes from GitHub.
+- `releasedProjects` in `src/lib/portfolio-content.ts` is the list of released projects with their links. `isComingSoon` marks one that only has a demo so far. Their repositories, named in `repos`, are left out of the list that comes from GitHub.
 
 ## Mini games
 
