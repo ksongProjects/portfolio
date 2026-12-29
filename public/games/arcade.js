@@ -22,7 +22,7 @@ const icon = (name, size = 96) => { const c = el('canvas', { width: size, height
 
 const avatar = (i, size = 64) => { const c = el('canvas', { width: size, height: size, className: 'avatar' }); c.setAttribute('aria-hidden', 'true'); drawAvatar(c, i); return c; };
 
-const shortHelp = () => (touch ? 'Tap the round button to shoot the nearest rival\nDrag it to aim yourself' : `${firstKey('fire')} shoots the nearest rival\nHold the mouse button to aim yourself`);
+const shortHelp = () => (touch ? 'Face a rival, and tap when the box is yellow\nOr drag towards a rival, and let go to shoot' : `Face a rival, and press ${firstKey('fire')} when the box is yellow\nOr hold the mouse button to aim, and let go to shoot`);
 
 let ws = null;
 let seat = -1;
@@ -237,7 +237,7 @@ function teach(now = 0) {
     const scene = SCENES[c.dataset.scene];
     const width = Math.round(lessons[0].clientWidth * Math.min(2, devicePixelRatio));
     if (c.width !== width) Object.assign(c, { width, height: Math.round((width * VIEW.h) / VIEW.w) });
-    paintScene(c.getContext('2d'), scene, calm ? scene.still : now / 1000, width, { drawBoard, splashOf, touch });
+    paintScene(c.getContext('2d'), scene, calm ? scene.still : now / 1000, width, { drawBoard, lockOn, splashOf, touch });
   }
   if (!calm) requestAnimationFrame(teach);
 }

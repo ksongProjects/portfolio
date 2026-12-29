@@ -36,10 +36,10 @@ export const SCENES = {
   tap: {
     long: 3, still: 1.3,
     at(t) {
-      const step = walk(t, 0.2, 1.5, 3, 1); // walks away, and still hits who is behind
+      const step = walk(t, 0.2, 0.9, 0.6, 1.4); // walks towards the rival, which is all the aiming a tap needs
       const press = t > 0.8 && t < 1.05;
       return {
-        grid: PILLARS, players: [hero(step.at, 3, 4, { moving: step.moving, aim: t > 0.8 && t < 1.3 ? 0 : null }), hero(5, 3, 4, { hearts: t < 1.6 ? 4 : 3 })], shots: fly(t, 1.05, 0.55, { fx: 1.7, fy: 3, x: 5, y: 3 }), splashes: wet(t, 1.6, 5, 3),
+        grid: PILLARS, lock: t < 1.05 || t > 2, players: [hero(step.at, 3, 2, { moving: step.moving, aim: t > 0.8 && t < 1.3 ? 0 : null }), hero(5, 3, 4, { hearts: t < 1.6 ? 4 : 3 })], shots: fly(t, 1.05, 0.55, { fx: 1.4, fy: 3, x: 5, y: 3 }), splashes: wet(t, 1.6, 5, 3),
         effects: pop(t, 1.6, '-1', 5.5, 2.3, '#ff8b98'), hand: { press, key: true },
       };
     },
@@ -115,8 +115,8 @@ function hand(c, { press = false, pull = 0, key = false }, touch) {
 }
 
 /** Paints a scene at a moment, `width` pixels wide. `drawBoard` paints it, `splashOf` knows what gets wet. */
-export function paintScene(c, scene, time, width, { drawBoard, splashOf, touch, more = {} }) {
-  const { grid, walls = [], roofs = [], players, shots = [], splashes = [], top = 0.95, hand: held, ...rest } = scene.at(time % scene.long);
+export function paintScene(c, scene, time, width, { drawBoard, lockOn, splashOf, touch, more = {} }) {
+  const { grid, walls = [], roofs = [], players, shots = [], splashes = [], top = 0.95, hand: held, lock, ...rest } = scene.at(time % scene.long);
   const world = { wide: SIZE, tall: SIZE, grid, walls: new Map(walls), roofs: new Map(roofs) };
   const blasts = splashes.flatMap(({ x, y, left }) => splashOf(world, { x, y, splash: 1 }).map((cell) => ({ i: cell.y * SIZE + cell.x, sides: cell.sides, left })));
   const px = width / VIEW.w;
@@ -124,6 +124,7 @@ export function paintScene(c, scene, time, width, { drawBoard, splashOf, touch, 
   c.scale(px, px);
   c.translate(-0.5, -top);
   drawBoard(c, { effects: [], kicks: [], gone: [], rings: 0, warn: false, aim: null, plan: null, point: false, calm: false, loaded: 1, names: [], ...more, ...world, ...rest, t: time, seat: 0, players, shots, blasts }, px);
+  if (lock !== undefined) lockOn(c, players[1], lock, time);
   if (held) hand(c, held, touch);
   c.restore();
 }

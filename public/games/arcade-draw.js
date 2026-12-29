@@ -356,7 +356,7 @@ function effect(c, e) {
 }
 export const debris = THEME.block;
 
-/** Four corners around the rival that a tap would shoot at now, yellow once the weapon is ready. */
+/** Four corners around the rival we aim at: yellow when a tap would shoot at them now, grey while the weapon still loads. */
 export function lockOn(c, { x, y }, ready, t) {
   const half = 0.62 + Math.sin(t * 7) * 0.03;
   const arm = 0.24;

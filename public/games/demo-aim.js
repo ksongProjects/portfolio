@@ -1,10 +1,13 @@
-// Where a shot goes when the game aims for you, as in the app but only for the one weapon of the demo.
+// Where a shot goes, as in the app but only for the one weapon of the demo. You aim towards a rival, by facing them or with a drag,
+// and the game does the rest.
 // It works on what the page knows. The server still decides what a shot does.
 import { BLAST, DIRS, DT, PISTOL, isBox, isFree, landingOf, splashOf } from './demo-rules.js';
 
 const LEAD = 0.4; // the part of their way we aim ahead: all of it only hits who never turns, none of it only who stands still
-const FAVOR = 0.85; // a rival in front of us counts as this much nearer, and the one we aimed at before as well
+const FAVOR = 0.85; // the rival we aimed at before counts as this much nearer
 const AHEAD = 0.7; // the cosine of 45 degrees: this far to the side still counts as in front of us
+const HOLD = 0.57; // and of 55 degrees: this far for the rival we aimed at before, so the box around them does not flicker
+const ALONG = 0.94; // the cosine of 20 degrees: a drag that points this close to a rival means that rival, however far it goes
 const PULL = 1.4; // cells; a drag that ends this close to a rival means that rival
 const STILL = { x: 0, y: 0 };
 const NEAR = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]]; // the splash goes one cell far
@@ -14,6 +17,9 @@ const cellAt = (w, p) => Math.round(p.y) * w.wide + Math.round(p.x);
 const timeTo = (p, to) => PISTOL.flight[0] + PISTOL.flight[1] * Math.min(PISTOL.range, far(p, to));
 /** How much somewhere lies in the direction we face: 1 straight ahead, -1 behind us. */
 const front = (p, to) => ((to.x - p.x) * DIRS[p.dir][0] + (to.y - p.y) * DIRS[p.dir][1]) / (far(p, to) || 1);
+
+/** How much two places lie in the same direction from us: 1 for the very same. */
+const along = (p, a, b) => ((a.x - p.x) * (b.x - p.x) + (a.y - p.y) * (b.y - p.y)) / (far(p, a) * far(p, b) || 1);
 
 /** Where someone is after so many seconds if they walk on like that, `v` in cells a second. Walls stop them. */
 function later(w, p, v, seconds) {
@@ -52,22 +58,23 @@ function shotAt(w, p, foe, v, own) {
   const to = reachOf(w, p, goal, ownWay(w, p, own, time));
   return to && { to, goal };
 }
-/** The rivals in reach, the one a tap means first: the nearest, but rather one in front of us, and rather the one it was before. */
+/** The rivals in reach, the nearest first, but rather the one it was before. */
 function rivals(w, seat, last) {
   const p = w.players[seat];
-  const cost = (o) => far(p, o.foe) * (front(p, o.foe) > AHEAD ? FAVOR : 1) * (o.seat === last ? FAVOR : 1);
+  const cost = (o) => far(p, o.foe) * (o.seat === last ? FAVOR : 1);
   return w.players.map((foe, i) => ({ foe, seat: i })).filter(({ foe, seat: i }) => foe?.alive && i !== seat && far(p, foe) < PISTOL.range + PISTOL.splash + 2).sort((a, b) => cost(a) - cost(b));
 }
 
 /**
- * What a tap shoots at: { to, foe }. A rival in any direction, so you can run one way and shoot the other. With no rival in reach
- * a box or wall in front of us, or just there. Null: every shot would come back to us.
+ * What a tap shoots at: { to, foe }. Only what we face counts: a rival first, then a box or wall, or just there.
+ * Null: every shot would come back to us.
  * `paces` has the speed of every seat in cells a second, `last` is the seat it was before.
  */
 export function tapAt(w, seat, paces = [], last = -1) {
   const p = w.players[seat];
   const own = paces[seat] ?? STILL;
   for (const { foe, seat: i } of rivals(w, seat, last)) {
+    if (front(p, foe) < (i === last ? HOLD : AHEAD)) continue;
     const shot = shotAt(w, p, foe, paces[i] ?? STILL, own);
     if (shot) return { to: shot.to, foe: i };
   }
@@ -92,12 +99,12 @@ export function tapAt(w, seat, paces = [], last = -1) {
   return close;
 }
 
-/** Where a drag shoots at that points at `to`: there, or at the rival who is close to it. */
+/** Where a drag shoots at that points at `to`: at the rival in that direction or close to it, or else just there. */
 export function dragAt(w, seat, to, paces = []) {
   const p = w.players[seat];
   for (const { foe, seat: i } of rivals(w, seat, -1).sort((a, b) => far(a.foe, to) - far(b.foe, to))) {
     const shot = shotAt(w, p, foe, paces[i] ?? STILL, paces[seat] ?? STILL);
-    if (shot && Math.min(far(to, foe), far(to, shot.goal)) < PULL) return { to: shot.to, foe: i };
+    if (shot && (along(p, to, foe) > ALONG || Math.min(far(to, foe), far(to, shot.goal)) < PULL)) return { to: shot.to, foe: i };
   }
   return { to, foe: -1 };
 }

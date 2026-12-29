@@ -66,7 +66,7 @@ test('in whole games the page walks, aims and builds like the server', () => {
   assert.ok(compared > 500, `${compared}`);
 });
 
-test('a tap in the demo hits whoever stands still and never the one who taps', () => {
+test('a tap in the demo hits the rival you face and never the one who taps', () => {
   let shots = 0;
   let hits = 0;
   let trades = 0;
@@ -88,6 +88,8 @@ test('a tap in the demo hits whoever stands still and never the one who taps', (
         if (shot.foe < 0) return;
         const foe = page.players[shot.foe];
         assert.ok(foe.alive && shot.foe !== seat);
+        const [dx, dy] = demo.DIRS[p.dir];
+        assert.ok(((foe.x - p.x) * dx + (foe.y - p.y) * dy) / Math.hypot(foe.x - p.x, foe.y - p.y) >= 0.7, 'the rival is in front of us');
         assert.ok(isWet(foe), 'the rival gets wet');
         hits += 1;
         const drag = dragAt(page, seat, { x: foe.x + 0.5, y: foe.y - 0.5 });
