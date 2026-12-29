@@ -11,6 +11,7 @@ import { createWaveRecords } from './wave-records.js';
 import { createAccounts } from './accounts.js';
 import { createBrowserSignIn, pageBack } from './browser-sign-in.js';
 import { createSignIn } from './sign-in.js';
+import { createSupport } from './support.js';
 import { Weekly } from './weekly.js';
 import { stopOf } from './rules/arcade-tale.js';
 import { VARIANTS } from './rules/arcade-waves.js';
@@ -22,13 +23,14 @@ const MAX_CONNECTIONS = 300;
 const MAX_CONNECTIONS_PER_IP = 12;
 const MAX_MESSAGES_PER_SECOND = 300; // a fast mouse sends about 60, plus one per key change
 const MAX_TOKEN = 6000; // letters in a question with a token of Google or Apple
+const MAX_LETTER = 7000; // letters in a message to us: 1000, and each may take six in JSON
 const MAX_ASKS_PER_SECOND = 10; // for the shop and the records, from one address
 /** How the phone app calls itself. A browser always tells the address of its page, so no website can pass as the app. */
 const APP_ORIGIN = 'puddlekings://app';
 const isApp = (origin) => origin === undefined || origin === APP_ORIGIN;
 const MAX_WAITING_BYTES = 64 * 1024; // a slow connection skips snapshots instead of piling them up
 
-export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = [], pingMs = 10_000, accounts = createAccounts(), profiles = createProfiles(undefined, accounts), signIn = createSignIn(), publicUrl = '', clients = {}, clock = Date.now, towers = createTowers(), records = createWaveRecords(), queueMs } = {}) {
+export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = [], pingMs = 10_000, accounts = createAccounts(), profiles = createProfiles(undefined, accounts), signIn = createSignIn(), publicUrl = '', clients = {}, clock = Date.now, towers = createTowers(), records = createWaveRecords(), support = createSupport(), queueMs } = {}) {
   const rooms = new Map();
   const browser = createBrowserSignIn({ signIn, publicUrl, clients, clock });
   const weekly = new Weekly({ accounts, profiles, records, signIn, browser, clock });
@@ -42,6 +44,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
     else if (req.url === '/arcade/waves') answerPost(req, res, waveRecords);
     else if (req.url === '/arcade/weekly') answerPost(req, res, challenge);
     else if (req.url === '/arcade/account') answerPost(req, res, account);
+    else if (req.url === '/arcade/support') answerPost(req, res, (wish) => support.write(wish, ipOf(req)));
     else if (req.url === '/arcade/sign-in/google' || req.url === '/arcade/sign-in/apple') signedIn(req, res, req.url.split('/').at(-1));
     else if (req.url === '/gladiator') answerPost(req, res, gladiator);
     else res.writeHead(404).end('Not found');
@@ -149,9 +152,10 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
     if (asks.get(ip) > MAX_ASKS_PER_SECOND) { answer(429, {}); return; }
     try {
       let text = '';
+      req.setEncoding('utf8'); // a letter may be split between two parts
       for await (const part of req) {
         text += part;
-        if (text.length > (req.url === '/arcade/account' ? MAX_TOKEN : 1024)) { answer(413, {}); return; }
+        if (text.length > ({ '/arcade/account': MAX_TOKEN, '/arcade/support': MAX_LETTER }[req.url] ?? 1024)) { answer(413, {}); return; }
       }
       let wish = null;
       try { wish = JSON.parse(text); } catch { /* no wish */ }
@@ -303,6 +307,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     clients: { google: google[0], apple: process.env.APPLE_SERVICE_ID?.trim() },
     towers: createTowers(process.env.DATABASE_URL),
     records: createWaveRecords(process.env.DATABASE_URL),
+    support: createSupport({ key: process.env.RESEND_API_KEY?.trim(), to: process.env.SUPPORT_EMAIL?.trim(), from: process.env.SUPPORT_FROM?.trim() || undefined }),
     allowedOrigins: (process.env.ALLOWED_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean),
   });
   console.log(`Mini games server is running on port ${port}`);

@@ -6,21 +6,22 @@ export const metadata: Metadata = {
   description: 'What Puddle Kings keeps about its players, why, for how long, and how to delete it.',
 }
 
-// It has to say what the game really does. Compare it with mini-games-server (accounts.js, arcade-profiles.js, wave-records.js) when that changes.
+// It has to say what the game really does. Compare it with mini-games-server (accounts.js, arcade-profiles.js, wave-records.js, support.js) when that changes.
 export default function PrivacyRoute() {
   return (
     <LegalPage
       page="privacy"
       short={
         <p>
-          <strong>In short:</strong> we keep your progress and the name you choose in the game. We do not ask for your real name or your email address. There are no ads, no tracking in
-          the app, and we never sell data. You can delete everything in the app.
+          <strong>In short:</strong> we keep your progress and the name you choose in the game. We do not ask for your real name, and you only give us an email address if you want an answer from support. There are no ads, no tracking in
+          the app, and we never sell data. You can delete your progress and your account in the app.
         </p>
       }
     >
       <Part title="Who we are">
         <p>
-          Puddle Kings (&ldquo;the game&rdquo;) is made by ksongProjects (&ldquo;we&rdquo;, &ldquo;us&rdquo;), and we are responsible for the data below. You can write to us at <Contact />.
+          Puddle Kings (&ldquo;the game&rdquo;) is made by ksongProjects (&ldquo;we&rdquo;, &ldquo;us&rdquo;), and we are responsible for the data below. You can write to us with &ldquo;Contact support&rdquo; in
+          the settings of the game, or at <Contact />.
         </p>
       </Part>
 
@@ -38,6 +39,10 @@ export default function PrivacyRoute() {
           <li>
             <strong>Signing in, if you want to.</strong> Google or Apple tells us an id that stands for you. We keep a fingerprint of that id and which of the two it was. We do not ask them for
             your name or email address, and we never see your password.
+          </li>
+          <li>
+            <strong>What you write to support.</strong> &ldquo;Contact support&rdquo; sends us your message, the version of the game, the system of your phone and its version, and your email
+            address if you enter one. It reaches us as an email. We use it to answer you and to make the game better.
           </li>
         </ul>
         <p>We need this to run the game you asked for. Without it there would be no progress, no lists and no second phone.</p>
@@ -65,6 +70,7 @@ export default function PrivacyRoute() {
       <Part title="Who else is involved">
         <ul>
           <li>Companies that host the game server, its database and this website for us. They handle the data only on our behalf. Their computers may stand in another country than yours.</li>
+          <li>Resend, which delivers your message to support to us, and the company that keeps our mailbox.</li>
           <li>Google or Apple, if you sign in with them, and the store you got the game from. Their own privacy policies apply to what they do.</li>
         </ul>
         <p>We do not sell data or share it for advertising. We would only hand it to authorities if the law makes us.</p>
@@ -78,7 +84,7 @@ export default function PrivacyRoute() {
       </Part>
 
       <Part title="For how long">
-        <p>We keep your progress until you delete it, so that it is still there after a long break.</p>
+        <p>We keep your progress until you delete it, so that it is still there after a long break. We keep messages to support for as long as we need them to help you and to improve the game.</p>
       </Part>
 
       <Part id="delete" title="How to delete your data">
@@ -88,7 +94,7 @@ export default function PrivacyRoute() {
         </ol>
         <p>
           That deletes your progress, your results, your place on the lists and the link to Google or Apple, at once and on every phone. It cannot be undone. Backups of the database may hold a copy
-          until they are replaced. If you no longer have the app, write to us at <Contact />. As a guest you are only known by the key on your phone, so without it we may not be able to tell which
+          until they are replaced. Messages you sent to support are not part of it: write to us, and we delete those too. If you no longer have the app, write to us at <Contact />. As a guest you are only known by the key on your phone, so without it we may not be able to tell which
           progress is yours.
         </p>
       </Part>
