@@ -212,7 +212,7 @@ test('gates shut like walls but never on somebody, and open again', () => {
   assert.deepEqual([w.grid[5 * w.wide + 6], w.grid[2 * w.wide + 9]], ['#', '.']);
 });
 
-test('bots mostly get out of the way of a surprise', () => {
+test('long: bots mostly get out of the way of a surprise', () => {
   let [stood, took] = [0, 0];
   for (const map of ['harbor', 'ice', 'frost']) {
     for (let n = 0; n < 6; n += 1) {
@@ -545,7 +545,7 @@ test('better bots bring more, and hit more', () => {
 });
 
 for (const map of Object.keys(MAPS).filter((m) => !MAPS[m].tale)) { // nobody plays a match on the others
-  test(`bots play whole games on ${map}`, () => {
+  test(`long: bots play whole games on ${map}`, () => {
     const seats = isSiege(map) ? SEATS : SOLO;
     const games = 5;
     let early = 0; // how many are still in after 12 seconds
@@ -869,7 +869,7 @@ test('boxes grow back, but never on someone or beyond their share', () => {
   for (const p of w.players) assert.ok(grown.every((i) => Math.hypot(p.x - (i % w.wide), p.y - Math.floor(i / w.wide)) >= 2.5));
 });
 
-test('bots win and lose a siege, and neither end of the map is better', () => {
+test('long: bots win and lose a siege, and neither end of the map is better', () => {
   let left = 0;
   const games = 16;
   for (let n = 0; n < games; n += 1) {
@@ -1001,7 +1001,7 @@ test('four people play; a fifth is refused; a lost player comes back; the host s
   [fifth, back, ...others].forEach((p) => p.ws.close());
 });
 
-test('after a game everyone is back in the lobby with a result and can start again', async () => {
+test('long: after a game everyone is back in the lobby with a result and can start again', async () => {
   const a = await player({ t: 'arcade', name: 'Ann' });
   const { code } = (await a.until((l) => l.arcadeRoom)).arcadeRoom;
   for (let seat = 1; seat < SOLO; seat += 1) a.say({ t: 'slot', seat });

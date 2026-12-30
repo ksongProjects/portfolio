@@ -286,7 +286,7 @@ test('on the night shift each valve opens its own gate, and only the last one le
   assert.deepEqual([belts(5), belts(2)], [[4, 2], [2, 4]], 'against you in the middle, then at the sides');
 });
 
-for (const level of STORY.filter((l) => l.trip)) test(`a bot of some skill gets through "${level.name}" more often than not`, () => {
+for (const level of STORY.filter((l) => l.trip)) test(`long: a bot of some skill gets through "${level.name}" more often than not`, () => {
   let won = 0;
   for (let n = 0; n < 40; n += 1) {
     const random = seeded(60 + n * 31);

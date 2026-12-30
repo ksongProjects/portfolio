@@ -24,7 +24,7 @@ test('the numbers are those of the server', () => {
   for (let n = 0; n < 50; n += 1) assert.deepEqual(botKit(full.LEVELS.easy.skill[1], seeded(n)), kit(), 'the bots of the demo only have the pistol too');
 });
 
-test('in whole games the page walks and aims like the server', () => {
+test('long: in whole games the page walks and aims like the server', () => {
   let compared = 0;
   for (let game = 0; game < 4; game += 1) {
     const random = seeded(game + 1);
