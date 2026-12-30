@@ -11,10 +11,10 @@ const played = (steps) => { let s = steps.next(); while (!s.done) s = steps.next
 const fight = (w) => { while (w.over === null) stepFight(w); return w; };
 const one = (kind, x, y, more) => ({ kind, x, y, star: 1, level: 1, ...more });
 
-test('24 units: eight for each role, four in each crew, and each has a special', () => {
-  assert.equal(Object.keys(UNITS).length, 24);
-  for (const role of Object.keys(ROLES)) assert.equal(Object.values(UNITS).filter((u) => u.role === role).length, 8, role);
-  for (const crew of Object.keys(CREWS)) assert.equal(Object.values(UNITS).filter((u) => u.crew === crew).length, 4, crew);
+test('29 units: eight or more for each role, five in each crew but the workshop, and each has a special', () => {
+  assert.equal(Object.keys(UNITS).length, 29);
+  assert.deepEqual(Object.keys(ROLES).map((role) => Object.values(UNITS).filter((u) => u.role === role).length), [10, 10, 9]);
+  assert.deepEqual(Object.keys(CREWS).map((crew) => Object.values(UNITS).filter((u) => u.crew === crew).length), [5, 5, 5, 5, 5, 4]);
   for (const [id, u] of Object.entries(UNITS)) assert.equal(u.does.length, 1, id);
   assert.equal(FIRST.length, LEAST);
 });
@@ -88,7 +88,7 @@ test('a fight always ends, also between two who cannot hurt each other much', ()
 
 test('each kind counts once for a combo, and the steps work', () => {
   assert.deepEqual(combosOf(['hoser', 'hoser', 'hoser']).find((c) => c.id === 'brigade'), { id: 'brigade', n: 1, step: 0, next: 2 });
-  const tanks = Object.keys(UNITS).filter((id) => UNITS[id].role === 'tank');
+  const tanks = Object.keys(UNITS).filter((id) => UNITS[id].role === 'tank').slice(0, 8);
   assert.deepEqual(combosOf(tanks)[0], { id: 'tank', n: 8, step: 4, next: 8 });
   assert.equal(modsOf(tanks, [], BOONS).guard, 0.34);
   assert.equal(modsOf(['hoser', 'hydrant'], ['bombs', 'bombs'], BOONS).dmg, 0.28);
@@ -262,4 +262,35 @@ test('a job goes on where it was, also when the app was closed in the middle of 
     assert.deepEqual(part.log, run.log.slice(0, i + 1));
   }
   assert.equal(played(again(how, run.log)).points, run.points);
+});
+
+test('an app that does not know the newest things never meets them', () => {
+  const army = { ...newArmy(), kinds: Object.fromEntries(Object.keys(UNITS).map((id) => [id, 1])) };
+  const fresh = [...Object.keys(UNITS), ...Object.keys(BOONS)].filter((id) => (UNITS[id] ?? BOONS[id]).since === RULES);
+  assert.equal(fresh.length, 11);
+  assert.ok(!Object.keys(goesOut(army, 2)).some((id) => fresh.includes(id)));
+  assert.equal(Object.keys(goesOut(army)).length, 29);
+  army.rests = Object.keys(UNITS).slice(4, 24); // only four of those left that an older app knows
+  assert.ok(Object.keys(goesOut(army, 2)).length >= LEAST);
+  for (let seed = 1; seed < 12; seed += 1) playJob('stormwell', seed, goesOut(army, 2), (w, run) => { for (const id of [...run.boons, ...(run.finds ?? []), ...run.units.map((u) => u.kind)]) assert.ok(!fresh.includes(id), id); }, true, 2);
+});
+
+test('an echo and a clock spring bring a special twice', () => {
+  const times = (twist, twice) => {
+    const w = createFight({ mine: [one('turtle', 5, 3, { star: 3 })], foes: [{ kind: 'hulk', x: 8, y: 3, power: 9 }], twist, mods: { ...modsOf([], [], BOONS), twice } });
+    const at = [];
+    while (w.tick < 20 * TPS && w.over === null) { w.units[0].hp = w.units[0].most; stepFight(w); for (const n of w.news.splice(0)) if (n.k === 'special' && n.id === 0) at.push(w.tick / TPS); }
+    return at;
+  };
+  const [plain, echo, spring] = [times('calm', 0), times('echo', 0), times('calm', 1)];
+  assert.ok(plain[1] - plain[0] > 8);
+  assert.ok(echo[1] - echo[0] < 5 && echo[2] - echo[1] > 8);
+  assert.ok(spring[1] - spring[0] < 5 && spring[2] - spring[1] > 8);
+});
+
+test('time stands still on one side after the other', () => {
+  const w = createFight({ mine: [one('obelisk', 2, 3)].map((m) => ({ ...m, kind: 'hydrant' })), foes: [{ kind: 'obelisk', x: 13, y: 3, power: 5 }], twist: 'tock' });
+  const stunned = [];
+  while (w.tick < 11 * TPS && w.over === null) { for (const u of w.units) u.hp = u.most; w.units[0].x = 2; stepFight(w); if (w.tick % (5 * TPS) === 1 && w.tick > 1) stunned.push(w.units.map((u) => u.stun > 0)); w.news.length = 0; }
+  assert.deepEqual(stunned, [[false, true], [true, false]]);
 });
