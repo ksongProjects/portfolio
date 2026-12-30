@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { LAST_STOP, UNITS, cleanArmy, goesOut, growPrice, isOpen, isUnit, joinPrice, jobOf, toggleRest, whyNotGrow } from './rules/arcade-army.js';
+import { LAST_STOP, RULES, UNITS, cleanArmy, goesOut, growPrice, isOpen, isUnit, joinPrice, jobOf, toggleRest, whyNotGrow } from './rules/arcade-army.js';
 import { payFor, replay, roundsWon } from './rules/arcade-army-run.js';
 
 const later = () => new Promise((done) => { setImmediate(done); });
@@ -44,10 +44,10 @@ export class Armies {
     return '';
   }
 
-  /** A new job, with a seed that nobody can choose. The one before is over then, also when it never came to an end. */
-  start(profile, job) {
+  /** A new job, with a seed that nobody can choose. The one before is over then, also when it never came to an end. `rules` are the newest numbers the app knows. */
+  start(profile, job, rules) {
     if (!jobOf(job) || !isOpen(profile.army, job)) return null;
-    const run = { id: randomUUID(), job, seed: randomInt(2 ** 31), army: goesOut(profile.army) };
+    const run = { id: randomUUID(), job, seed: randomInt(2 ** 31), army: goesOut(profile.army), rules: Number.isInteger(rules) ? Math.max(1, Math.min(RULES, rules)) : 1 };
     profile.army.run = run;
     this.profiles.save(profile);
     return run;
@@ -90,6 +90,7 @@ export class Armies {
       army.run = null;
       const xp = profile.xp;
       this.profiles.pay(profile, pay);
+      this.profiles.remember(profile, { what: `army/${job}`, won: run.won, rounds: result.rounds, points: run.points, secs: run.ticks / 20, gold: pay.gold, xp: pay.xp, finds: run.boons, units: run.units.filter((u) => u.x >= 0).map(({ kind, star }) => ({ kind, star, level: known.army[kind] })) });
       if (share) this.stats.add(profile.id, 'army', `${job}/${run.won ? 'won' : 'lost'}`, { rounds: result.rounds, points: run.points, secs: Math.round(run.ticks / 20), units: Object.keys(known.army).length, team: [...new Set(run.units.filter((u) => u.x >= 0).map((u) => u.kind))].sort().join(' '), finds: run.boons.join(' ') });
       return { ...result, pay, xp: [xp, profile.xp] };
     } finally { this.ending.delete(profile.id); }

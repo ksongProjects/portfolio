@@ -38,24 +38,24 @@ export const UNITS = {
   medic: { name: 'Towel Medic', role: 'support', crew: 'brigade', cost: 1, hp: 420, hit: 20, every: 1, reach: 3.5, speed: 1.4, armor: 5, about: 'Throws a warm towel to the friend who needs it most, every 4 seconds', does: [{ do: 'heal', wait: 4, first: 3, n: 1, heal: 190 }] },
   boiler: { name: 'Boiler', role: 'tank', crew: 'brigade', cost: 3, hp: 1150, hit: 46, every: 1.2, reach: 1.1, speed: 1.1, armor: 40, about: 'Lets off steam for 4 seconds: it scalds and slows everyone around', does: [{ do: 'aura', wait: 8, first: 2, long: 4, reach: 2.2, dps: 85, slow: 0.35, look: 'steam' }] },
   anchor: { name: 'Anchor', role: 'tank', crew: 'harbor', cost: 2, hp: 960, hit: 44, every: 1.3, reach: 1.3, speed: 1.2, armor: 35, about: 'Swings the anchor around and stuns everyone it hits', does: [{ do: 'nova', wait: 7, first: 2.5, reach: 2, dmg: 120, stun: 1.2, look: 'slam' }] },
-  harpoon: { name: 'Harpooner', role: 'damage', crew: 'harbor', cost: 2, hp: 470, hit: 64, every: 1.1, reach: 4.5, speed: 1.3, armor: 5, about: 'Pulls the farthest enemy over to your side', does: [{ do: 'pull', wait: 7, first: 1.5, far: 11, dmg: 240, stun: 1.2 }] },
-  bosun: { name: 'Bosun', role: 'support', crew: 'harbor', cost: 2, hp: 520, hit: 34, every: 1, reach: 3.5, speed: 1.4, armor: 10, about: 'Blows the whistle: friends near hit much faster for 4 seconds', does: [{ do: 'rally', wait: 8, first: 2, long: 4, reach: 3.5, haste: 0.6 }] },
-  crab: { name: 'Crab Captain', role: 'tank', crew: 'harbor', cost: 3, hp: 1250, hit: 68, every: 1.1, reach: 1.2, speed: 1.4, armor: 45, about: 'Grabs somebody with both claws and does not let go for 3 seconds', does: [{ do: 'hold', wait: 7, first: 1.5, long: 3, reach: 1.7, dps: 130 }] },
+  harpoon: { name: 'Harpooner', role: 'damage', crew: 'harbor', cost: 2, hp: 470, hit: 56, every: 1.1, reach: 4.5, speed: 1.3, armor: 5, about: 'Pulls the farthest enemy over to your side', does: [{ do: 'pull', wait: 7, first: 1.5, far: 11, dmg: 190, stun: 1.2 }] },
+  bosun: { name: 'Bosun', role: 'support', crew: 'harbor', cost: 2, hp: 600, hit: 34, every: 1, reach: 3.5, speed: 1.4, armor: 10, about: 'Blows the whistle: friends near hit much faster for 4 seconds', does: [{ do: 'rally', wait: 8, first: 2, long: 4, reach: 3.5, haste: 0.75 }] },
+  crab: { name: 'Crab Captain', role: 'tank', crew: 'harbor', cost: 3, hp: 1180, hit: 68, every: 1.1, reach: 1.2, speed: 1.4, armor: 45, about: 'Grabs somebody with both claws and does not let go for 3 seconds', does: [{ do: 'hold', wait: 7, first: 1.5, long: 3, reach: 1.7, dps: 130 }] },
   snowman: { name: 'Snowman', role: 'tank', crew: 'frost', cost: 1, hp: 820, hit: 34, every: 1.2, reach: 1.1, speed: 1.1, armor: 25, about: 'Turns to ice for 2 seconds. Nothing hurts it then, and it heals', does: [{ do: 'shell', wait: 9, first: 4, long: 2, below: 0.75, heal: 0.24, safe: true, look: 'ice', then: { reach: 2, dmg: 70, slow: 0.4 } }] },
   icicle: { name: 'Icicle', role: 'damage', crew: 'frost', cost: 2, hp: 400, hit: 56, every: 1.1, reach: 5.5, speed: 1.2, armor: 0, about: 'Fires an icicle through everyone in a line', does: [{ do: 'pierce', wait: 6, first: 3, reach: 11, wide: 0.55, dmg: 205, slow: 0.35 }] },
   cocoa: { name: 'Cocoa', role: 'support', crew: 'frost', cost: 1, hp: 450, hit: 20, every: 1, reach: 3, speed: 1.4, armor: 5, about: 'Serves hot chocolate: friends around get health back for 4 seconds', does: [{ do: 'zone', wait: 8, first: 3.5, at: 'friends', r: 2.2, long: 4, heal: 34, look: 'cocoa' }] },
-  skater: { name: 'Skater', role: 'damage', crew: 'frost', cost: 3, hp: 620, hit: 72, every: 0.7, reach: 1.2, speed: 2.4, armor: 15, about: 'Slides right through them to whoever stands farthest back', does: [{ do: 'leap', wait: 6, first: 0.8, at: 'back', dmg: 210, wide: 0.8, slow: 0.4 }] },
-  thunder: { name: 'Thunderhead', role: 'damage', crew: 'storm', cost: 3, hp: 540, hit: 62, every: 1, reach: 4.5, speed: 1.3, armor: 5, about: 'Lightning jumps from one to the next, up to 6 of them', does: [{ do: 'chain', wait: 6, first: 2.5, n: 6, reach: 3, dmg: 210, stun: 0.4 }] },
+  skater: { name: 'Skater', role: 'damage', crew: 'frost', cost: 3, hp: 680, hit: 72, every: 0.7, reach: 1.2, speed: 2.4, armor: 15, about: 'Slides right through them to whoever stands farthest back', does: [{ do: 'leap', wait: 6, first: 0.8, at: 'back', dmg: 250, wide: 0.8, slow: 0.4 }] },
+  thunder: { name: 'Thunderhead', role: 'damage', crew: 'storm', cost: 3, hp: 540, hit: 56, every: 1, reach: 4.5, speed: 1.3, armor: 5, about: 'Lightning jumps from one to the next, up to 6 of them', does: [{ do: 'chain', wait: 6, first: 2.5, n: 6, reach: 3, dmg: 135, stun: 0.4 }] },
   cloudlet: { name: 'Cloudlet', role: 'support', crew: 'storm', cost: 2, hp: 430, hit: 28, every: 1, reach: 4, speed: 1.5, armor: 0, fly: true, about: 'Rains where it is worst: friends heal, and enemies get soaked', does: [{ do: 'zone', wait: 7, first: 3, at: 'hurt', r: 1.9, long: 5, heal: 40, soak: 0.25, look: 'rain' }] },
   gust: { name: 'Gust', role: 'support', crew: 'storm', cost: 1, hp: 480, hit: 32, every: 1, reach: 3.5, speed: 1.5, armor: 5, about: 'Blows everyone in front away, and what they have shot too', does: [{ do: 'gust', wait: 7, first: 3, reach: 3.6, wide: 0.5, push: 2.4, dmg: 75, stun: 0.9 }] },
-  rainmaker: { name: 'Rainmaker', role: 'damage', crew: 'storm', cost: 2, hp: 420, hit: 42, every: 1.1, reach: 5, speed: 1.2, armor: 0, about: 'Lets 7 water bombs fall out of the sky', does: [{ do: 'barrage', wait: 7, first: 3, n: 7, r: 1.1, dmg: 80, delay: 0.8 }] },
-  gardener: { name: 'Gardener', role: 'support', crew: 'garden', cost: 2, hp: 500, hit: 24, every: 1, reach: 3, speed: 1.4, armor: 10, about: 'Plants a flower. Friends near it get health back while it stands', does: [{ do: 'summon', wait: 8, first: 1.5, kind: 'flower', n: 1, most: 2 }] },
+  rainmaker: { name: 'Rainmaker', role: 'damage', crew: 'storm', cost: 2, hp: 420, hit: 42, every: 1.1, reach: 5, speed: 1.2, armor: 0, about: 'Lets 7 water bombs fall out of the sky', does: [{ do: 'barrage', wait: 7, first: 3, n: 7, r: 1.1, dmg: 68, delay: 0.8 }] },
+  gardener: { name: 'Gardener', role: 'support', crew: 'garden', cost: 2, hp: 620, hit: 32, every: 1, reach: 3, speed: 1.4, armor: 10, about: 'Plants a flower. Friends near it get health back while it stands', does: [{ do: 'summon', wait: 8, first: 1.5, kind: 'flower', n: 1, most: 2 }] },
   frog: { name: 'Big Frog', role: 'tank', crew: 'garden', cost: 2, hp: 980, hit: 42, every: 1.2, reach: 1.3, speed: 1.4, armor: 25, about: 'Swallows somebody, and spits them out at the others', does: [{ do: 'swallow', wait: 8, first: 2, long: 2, reach: 2.4, dps: 60, dmg: 150, r: 1.6 }] },
   turtle: { name: 'Old Turtle', role: 'tank', crew: 'garden', cost: 1, hp: 920, hit: 30, every: 1.3, reach: 1.1, speed: 0.9, armor: 40, about: 'Hides in its shell for 3 seconds, and half of every hit goes back', does: [{ do: 'shell', wait: 8, first: 2, long: 3, below: 1, armor: 80, back: 0.5, look: 'shell' }] },
-  sprinkler: { name: 'Sprinkler', role: 'damage', crew: 'garden', cost: 1, hp: 410, hit: 34, every: 0.9, reach: 3.5, speed: 1.2, armor: 5, about: 'Turns around and splashes in every direction for 2 seconds', does: [{ do: 'spin', wait: 6, first: 2, long: 2, reach: 3.2, dmg: 70 }] },
+  sprinkler: { name: 'Sprinkler', role: 'damage', crew: 'garden', cost: 1, hp: 480, hit: 40, every: 0.9, reach: 3.5, speed: 1.2, armor: 5, about: 'Turns around and splashes in every direction for 2 seconds', does: [{ do: 'spin', wait: 6, first: 2, long: 2, reach: 3.2, dmg: 88 }] },
   bubbler: { name: 'Bubbler', role: 'support', crew: 'workshop', cost: 3, hp: 580, hit: 34, every: 1, reach: 4, speed: 1.4, armor: 10, about: 'Puts the 3 weakest friends into bubbles that take a lot', does: [{ do: 'shield', wait: 7, first: 1.5, n: 3, amount: 260, long: 6 }] },
-  tinker: { name: 'Tinker', role: 'support', crew: 'workshop', cost: 3, hp: 560, hit: 34, every: 1, reach: 3.5, speed: 1.3, armor: 10, about: 'Builds rubber ducks that shoot, 3 at most', does: [{ do: 'summon', wait: 6, first: 1, kind: 'duck', n: 1, most: 3 }] },
-  tub: { name: 'Tub Tank', role: 'tank', crew: 'workshop', cost: 2, hp: 1020, hit: 46, every: 1.2, reach: 1.2, speed: 1.6, armor: 30, about: 'Rolls through the crowd and knocks everyone aside', does: [{ do: 'leap', wait: 7, first: 0.6, at: 'crowd', dmg: 110, wide: 1.1, push: 1.4, stun: 0.9 }] },
+  tinker: { name: 'Tinker', role: 'support', crew: 'workshop', cost: 3, hp: 660, hit: 34, every: 1, reach: 3.5, speed: 1.3, armor: 10, about: 'Builds rubber ducks that shoot, 3 at most', does: [{ do: 'summon', wait: 5, first: 1, kind: 'duck', n: 1, most: 3 }] },
+  tub: { name: 'Tub Tank', role: 'tank', crew: 'workshop', cost: 2, hp: 930, hit: 46, every: 1.2, reach: 1.2, speed: 1.6, armor: 30, about: 'Rolls through the crowd and knocks everyone aside', does: [{ do: 'leap', wait: 7, first: 0.6, at: 'crowd', dmg: 110, wide: 1.1, push: 1.4, stun: 0.9 }] },
   bombardier: { name: 'Bombardier', role: 'damage', crew: 'workshop', cost: 1, hp: 380, hit: 36, every: 1.4, reach: 6, speed: 1.1, armor: 0, about: 'Drops one very big bomb where most of them stand', does: [{ do: 'bomb', wait: 7, first: 2.5, r: 1.8, dmg: 145, delay: 1 }] },
 };
 /** With whom everybody starts. */
@@ -117,6 +117,21 @@ export const SWEEPS = {
   end: { name: 'The End of Everything', about: 'Go where the light is!', one: ['lee', 'near', 'rows', 'spots'], r: { lee: 1.5, near: 3, rows: 0.75, spots: 1.6 }, part: 0.95 },
 };
 export const BEINGS = { ...UNITS, ...HELPERS, ...VOID, ...BOSSES };
+
+/**
+ * The numbers were balanced once more. A phone and the server have to play a job with the same ones, so each job says which it began with:
+ * 2 for those above, and none for the first ones, which older apps still have. Both can go when nobody plays version 1.5.1 any more.
+ */
+export const RULES = 2;
+const change = (kind, what, does) => ({ ...UNITS[kind], ...what, does: UNITS[kind].does.map((d) => ({ ...d, ...does })) });
+const FIRST_UNITS = {
+  thunder: change('thunder', { hit: 62 }, { dmg: 210 }), harpoon: change('harpoon', { hit: 64 }, { dmg: 240 }), rainmaker: change('rainmaker', {}, { dmg: 80 }),
+  tub: change('tub', { hp: 1020 }), crab: change('crab', { hp: 1250 }), sprinkler: change('sprinkler', { hp: 410, hit: 34 }, { dmg: 70 }), bosun: change('bosun', { hp: 520 }, { haste: 0.6 }),
+  gardener: change('gardener', { hp: 500, hit: 24 }), tinker: change('tinker', { hp: 560 }, { wait: 6 }), skater: change('skater', { hp: 620 }, { dmg: 210 }),
+};
+export const beingOf = (kind, rules = RULES) => (rules < RULES && FIRST_UNITS[kind]) || BEINGS[kind];
+/** What the boons do, by the numbers of a job. */
+export const boonsOf = (rules = RULES) => (rules < RULES ? { ...BOONS, hero: { mods: { hero: 0.6 } }, helmets: { mods: { tough: 0.5 } }, hoses: { mods: { reach: 1 } }, socks: { mods: { warm: 1 } } } : BOONS);
 export const isBoss = (kind) => Object.hasOwn(BOSSES, kind);
 
 /** What is special about a round, for both sides. The first round of a job is always calm. */
@@ -142,9 +157,9 @@ export const BOONS = {
   coats: { name: 'Thick coats', about: 'Your units have 16% more health', mods: { hp: 0.16 }, most: 3 },
   hands: { name: 'Quick fingers', about: 'Your units hit 14% faster', mods: { rate: 0.14 }, most: 3 },
   batteries: { name: 'Full batteries', about: 'Your specials come 16% sooner', mods: { charge: 0.16 }, most: 3 },
-  hoses: { name: 'Longer hoses', about: 'Whoever hits from afar reaches one cell farther', mods: { reach: 1 }, most: 1 },
-  socks: { name: 'Dry socks', about: 'Nothing makes your units slow any more', mods: { warm: 1 }, most: 1 },
-  helmets: { name: 'Helmets', about: 'Your units are stunned half as long', mods: { tough: 0.5 }, most: 1 },
+  hoses: { name: 'Longer hoses', about: 'Whoever hits from afar reaches one cell farther, and all deal 6% more damage', mods: { reach: 1, dmg: 0.06 }, most: 1 },
+  socks: { name: 'Dry socks', about: 'Nothing makes your units slow any more, and they hit 8% faster', mods: { warm: 1, rate: 0.08 }, most: 1 },
+  helmets: { name: 'Helmets', about: 'Your units are stunned half as long, and have 8% more health', mods: { tough: 0.5, hp: 0.08 }, most: 1 },
   wind: { name: 'Fresh start', about: 'Your first unit that falls stands up again with half its health', mods: { again: 1 }, most: 2 },
   welcome: { name: 'Warm welcome', about: 'Every fight starts with a splash on everyone of the void', mods: { splash: 90 }, most: 2 },
   ambush: { name: 'Ambush', about: 'The void stands still for the first 2 seconds', mods: { ambush: 2 }, most: 1 },
@@ -152,7 +167,7 @@ export const BOONS = {
   snack: { name: 'Snack break', about: 'When one of the void falls, all of yours get 5% health back', mods: { snack: 0.05 }, most: 2 },
   front: { name: 'Shield wall', about: 'Tankers take 18% less damage', mods: { wall: 0.18 }, most: 1 },
   team: { name: 'Good mix', about: '3% more damage for every different kind you place', mods: { mix: 0.03 }, most: 1 },
-  hero: { name: 'Hero of the day', about: 'Your unit with the most stars gets 60% more health and damage', mods: { hero: 0.6 }, most: 1 },
+  hero: { name: 'Hero of the day', about: 'Your unit with the most stars gets 30% more health and damage', mods: { hero: 0.3 }, most: 1 },
   piggy: { name: 'Piggy bank', about: '2 more buckets after every round', mods: { income: 2 }, most: 2 },
   bargain: { name: 'Regular customer', about: 'New cards are free once in every round', mods: { free: 1 }, most: 1 },
   heart: { name: 'Spare heart', about: 'One more try', gives: 'heart', most: 1 },

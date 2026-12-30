@@ -1,6 +1,6 @@
 // What players of Puddle Kings wear, and what crystals buy. Hats and outfits change nothing in a match but how you look.
 // The server decides about crystals; the app uses the same rules to show them.
-import { GUNS, AMMO, buy, levelOf, whyNot, xpFor } from './arcade-gear.js';
+import { GUNS, AMMO, TOP_LEVEL, buy, levelOf, whyNot, xpFor } from './arcade-gear.js';
 
 // ---------- crystals ----------
 
@@ -29,11 +29,11 @@ export function buyWithGems(profile, id) {
   profile.gems -= gemsOf(id);
   return '';
 }
-/** The crystals for the rest of the way to the next level. */
-export const gemsToLevel = ({ xp }) => Math.ceil((xpFor(levelOf(xp) + 1) - xp) / XP_PER_GEM);
+/** The crystals for the rest of the way to the next level. At the highest there is none. */
+export const gemsToLevel = ({ xp }) => levelOf(xp) >= TOP_LEVEL ? 0 : Math.ceil((xpFor(levelOf(xp) + 1) - xp) / XP_PER_GEM);
 /** `to` is the level they saw on the button, so that a second tap does not buy another one. */
 export function levelUp(profile, to) {
-  if (to !== levelOf(profile.xp) + 1) return 'unknown';
+  if (to !== levelOf(profile.xp) + 1 || to > TOP_LEVEL) return 'unknown';
   const price = gemsToLevel(profile);
   if (profile.gems < price) return 'gems';
   profile.gems -= price;

@@ -1,7 +1,7 @@
 // One fight of the army, from the first step to the last. The app plays it to show it, and the server plays it again to know that a score is true.
 // Both have to come to exactly the same end, on every phone. So there is no clock and no Math.random in here, and only what every processor
 // calculates alike: + - * / and Math.sqrt, but no sin, cos, atan2, pow, exp or hypot.
-import { BEINGS, CREWS, FIELD, GROWS, HELPERS, ROLES, STARS, SWEEPS, UNITS, WARN, combosOf, isBoss } from './arcade-army.js';
+import { CREWS, FIELD, GROWS, HELPERS, ROLES, STARS, SWEEPS, UNITS, WARN, beingOf, combosOf, isBoss } from './arcade-army.js';
 
 export const TPS = 20; // steps in a second
 const LATE = 40; // seconds, after which every hit gets stronger, so no fight goes on for ever
@@ -36,11 +36,11 @@ export function modsOf(kinds, boons, all) {
 }
 
 /**
- * Starts a fight. `mine`: [{ kind, star, level, x, y }], `foes`: [{ kind, x, y, power }], with places in cells, `mods` from `modsOf`, `spots` of the job, and the `twist` of the round.
+ * Starts a fight. `mine`: [{ kind, star, level, x, y }], `foes`: [{ kind, x, y, power }], with places in cells, `mods` from `modsOf`, `spots` of the job, the `twist` of the round, and `rules` for its numbers, see RULES.
  * The world has `units`, `shots` in the air, `zones` on the floor, and `news`: what has just happened, only to show and to hear it. Whoever shows it empties it.
  */
-export function createFight({ mine, foes, mods = NONE, spots = [], twist = 'calm', seed = 1 }) {
-  const w = { tick: 0, over: null, units: [], shots: [], zones: [], news: [], box: { s: seed | 0 }, mods: [mods, NONE], spots: spots.map((s) => ({ ...s, wait: ticks(3) })), twist, risen: 0, count: 0, boss: foes.some((f) => isBoss(f.kind)), order: null, rests: 0 };
+export function createFight({ mine, foes, mods = NONE, spots = [], twist = 'calm', seed = 1, rules }) {
+  const w = { rules, tick: 0, over: null, units: [], shots: [], zones: [], news: [], box: { s: seed | 0 }, mods: [mods, NONE], spots: spots.map((s) => ({ ...s, wait: ticks(3) })), twist, risen: 0, count: 0, boss: foes.some((f) => isBoss(f.kind)), order: null, rests: 0 };
   const best = mods.hero ? [...mine].sort((a, b) => b.star - a.star || UNITS[b.kind].cost - UNITS[a.kind].cost)[0] : null;
   for (const m of mine) add(w, 0, m.kind, m.x, m.y, { might: STARS[m.star - 1] * (1 + GROWS * (m.level - 1)) * (m === best ? 1 + mods.hero : 1), star: m.star, hero: m === best });
   for (const f of foes) add(w, 1, f.kind, f.x, f.y, { might: f.power, star: f.star ?? 1 });
@@ -53,7 +53,7 @@ export function createFight({ mine, foes, mods = NONE, spots = [], twist = 'calm
 }
 
 function add(w, side, kind, x, y, { might = 1, star = 1, hero = false, maker = -1, part = 1 } = {}) {
-  const k = BEINGS[kind];
+  const k = beingOf(kind, w.rules);
   const mods = w.mods[side];
   const big = w.twist === 'giants' ? 1.6 : 1;
   const most = k.hp * might * (1 + mods.hp) * big;
@@ -145,7 +145,7 @@ function fall(w, u) {
   if (u.held >= 0) { const o = w.units[u.held]; if (o.cast?.id === u.id) o.cast = null; }
   Object.assign(u, { gone: true, hp: 0, fell: w.tick, inside: false, held: -1, shield: 0 });
   say(w, 'fall', { id: u.id });
-  const { last } = BEINGS[u.kind];
+  const { last } = beingOf(u.kind, w.rules);
   if (last?.do === 'burst') { say(w, 'nova', { id: u.id, x: u.x, y: u.y, r: last.r, look: 'burst' }); for (const o of within(foesOf(w, u), u, last.r)) strike(w, u, o, last); }
   if (last?.do === 'split') for (let i = 0; i < last.n; i += 1) add(w, u.side, last.kind, clamp(u.x + (i - 1) * 0.35, 0, FIELD.wide - 1), clamp(u.y + (i % 2 ? 0.5 : -0.3), 0, FIELD.tall - 1), { might: u.might * 0.7, maker: u.id });
   if (u.side === 1 && w.mods[0].snack) for (const o of w.units) if (o.side === 0 && here(o)) heal(w, o, o.most * w.mods[0].snack);
@@ -482,7 +482,7 @@ const STEPS = {
 const rateOf = (w, u) => (1 + (u.haste > 0 ? u.hasteBy : 0) + w.mods[u.side].rate + (w.mods[u.side].drums && w.tick < ticks(8) ? w.mods[u.side].drums : 0) + (w.twist === 'hurry' ? 0.45 : 0)) * (u.slow > 0 ? 1 - u.slowBy * 0.6 : 1);
 const paceOf = (w, u) => (u.slow > 0 ? 1 - u.slowBy : 1) * (w.twist === 'ice' ? 1.4 : 1) * (w.twist === 'tide' && !u.fly && (u.y < 1.5 || u.y > FIELD.tall - 2.5) ? 0.55 : 1) * (!u.fly && w.spots.some((s) => s.k === 'mud' && far(s, u) < s.r) ? 0.5 : 1);
 function reachOf(w, u) {
-  const { reach } = BEINGS[u.kind];
+  const { reach } = beingOf(u.kind, w.rules);
   if (reach < 2) return reach + (isBoss(u.kind) ? 0.3 : 0);
   return Math.min(reach + w.mods[u.side].reach, w.twist === 'fog' ? 3 : 99);
 }
@@ -505,7 +505,7 @@ function walk(w, u, to, hurry = 1) {
     const n = Math.sqrt(x * x + y * y) || 1;
     [x, y] = [x / n, y / n];
   }
-  const v = (Math.max(hurry > 1 ? 1.5 : 0, BEINGS[u.kind].speed) * paceOf(w, u) * hurry) / TPS;
+  const v = (Math.max(hurry > 1 ? 1.5 : 0, beingOf(u.kind, w.rules).speed) * paceOf(w, u) * hurry) / TPS;
   u.x += x * v; u.y += y * v;
   u.walks = true;
   look(u, { x: u.x + x, y: u.y + y });
@@ -527,7 +527,7 @@ function land(w, u, o, n) {
 }
 
 function act(w, u, beat) {
-  const k = BEINGS[u.kind];
+  const k = beingOf(u.kind, w.rules);
   u.walks = false;
   for (const key of ['slow', 'haste', 'soak', 'hush', 'veil', 'plated', 'safe', 'baited', 'shielded']) if (u[key] > 0) u[key] -= 1;
   if (!u.shielded) u.shield = 0;

@@ -5,7 +5,7 @@ import { createAccounts } from '../accounts.js';
 import { createProfiles } from '../arcade-profiles.js';
 import { startServer } from '../server.js';
 import { createStats } from '../stats.js';
-import { FIRST, UNITS, growPrice, joinPrice } from '../rules/arcade-army.js';
+import { FIRST, RULES, UNITS, growPrice, joinPrice } from '../rules/arcade-army.js';
 import { act, createRun } from '../rules/arcade-army-run.js';
 import { playJob } from './recruit.js';
 
@@ -23,12 +23,13 @@ async function open(t, more = {}) {
   const hero = async (key = KEY, gold = 5000) => { const p = await profiles.get(key); Object.assign(p, { gold, story: { d10: 1 } }); return p; };
   return { ask, hero, accounts, profiles, stats };
 }
-/** Plays until a job is won, as an app would: with the seed of the server. */
-async function win(ask, key) {
+/** Plays until a job is won, as an app would: with the seed of the server. An app up to 1.5.1 has no `rules`, and knows only the first numbers. */
+async function win(ask, key, rules = RULES) {
   for (let n = 0; ; n += 1) {
     assert.ok(n < 20);
-    const { begins } = await ask({ start: 'cay' }, key);
-    const { run } = playJob('cay', begins.seed, begins.army);
+    const { begins } = await ask({ start: 'cay', ...(rules && { rules }) }, key);
+    assert.equal(begins.rules, rules || 1);
+    const { run } = playJob('cay', begins.seed, begins.army, undefined, true, begins.rules);
     if (run.won) return { run, begins, answer: await ask({ end: { id: begins.id, log: run.log } }, key) };
   }
 }
@@ -46,15 +47,18 @@ test('the army opens after the story, and grows with gold', async (t) => {
   assert.deepEqual([(await ask({ rest: 'hoser' })).army.rests, (await ask({ rest: 'medic' })).no], [['hoser'], 'few'], 'eight come along at least');
 });
 
-test('a job is played again by the server, pays once, and is on the lists', async (t) => {
+for (const [who, rules] of [['a new', RULES], ['an old', 0]]) test(`a job of ${who} app is played again by the server, pays once, and is on the lists`, async (t) => {
   const { ask, hero, stats } = await open(t);
   const profile = await hero();
   assert.equal((await ask({ start: 'crown' })).no, 'locked');
-  const { run, begins, answer } = await win(ask);
+  const { run, begins, answer } = await win(ask, undefined, rules);
   const { result } = answer;
   assert.deepEqual([result.won, result.points, result.ticks, result.rounds, result.first, result.gift, answer.run], [true, run.points, run.ticks, 5, true, 'cocoa', null]);
   assert.deepEqual([answer.gold, answer.army.kinds.cocoa, answer.army.won], [5000 + result.pay.gold, 1, { cay: 1 }]);
   assert.equal((await ask({ end: { id: begins.id, log: run.log } })).no, 'unknown', 'it does not count twice');
+  assert.equal(profile.battles.games.army[1], 1);
+  assert.deepEqual((({ what, won, rounds, points, gold }) => [what, won, rounds, points, gold])(profile.battles.last[0]), ['army/cay', true, 5, run.points, result.pay.gold]);
+  assert.ok(profile.battles.last[0].units.length > 0 && profile.battles.last[0].units.every((u) => UNITS[u.kind] && u.star && u.level));
   const lists = await ask({ lists: 'cay' });
   assert.deepEqual([lists.points.map((r) => [r.place, r.name, r.points, r.mine]), lists.time.map((r) => r.points), lists.best.points], [[[1, 'Mo', run.points, true]], [run.ticks], run.points]);
   assert.ok(!stats.waiting.length, 'nobody has agreed to play data');
