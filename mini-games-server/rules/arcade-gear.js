@@ -27,7 +27,7 @@ export const GUNS = {
   rapid: { tier: 'rare', name: 'Rapid Squirter', about: 'Six quick squirts, but each wets one block only. Weak against towers', level: 6, price: 1300, range: 6, mag: 6, gap: 0.15, reload: 1.35, flight: [0.14, 0.028], splash: 0, damage: 1, soft: 0.5, drops: [0] },
   bowler: { tier: 'rare', name: 'Bomb Bowler', about: 'Rolls a heavy bomb through boxes until it meets someone', level: 7, price: 1700, range: 11, mag: 1, gap: 0.5, reload: 0.6, flight: [0, 0.036], splash: 1, damage: 2, roll: true, drops: [0] },
   whip: { tier: 'rare', name: 'Hose Whip', about: 'One lash wets everyone in front of you, but you have to be close', level: 9, price: 2000, range: 3, mag: 1, gap: 0.4, reload: 1.3, flight: [0.2, 0], splash: 0, damage: 2, fan: true, drops: [0] },
-  mortar: { tier: 'legendary', name: 'Sky Mortar', about: 'Reaches right across the map. Not for close fights', level: 8, price: 2200, range: 13, near: 3, mag: 1, gap: 0.6, reload: 2.3, flight: [0.77, 0.067], splash: 2, round: true, damage: 2, pierce: true, drops: [0] },
+  mortar: { tier: 'legendary', name: 'Sky Mortar', about: 'Reaches very far, but cannot shoot closer than 3 blocks', level: 8, price: 2200, range: 13, near: 3, mag: 1, gap: 0.6, reload: 2.3, flight: [0.77, 0.067], splash: 2, round: true, damage: 2, pierce: true, drops: [0] },
   faithful: { tier: 'legendary', name: 'Old Faithful', about: 'A geyser shoots up right under them. The longer you let it fill, the bigger it gets', level: 12, price: 5000, range: 9, mag: 1, gap: 0.5, reload: 1.6, flight: [0.8, 0], splash: 2, round: true, damage: 3, geyser: true, charge: 2.2, weak: [{ splash: 1, round: false, damage: 1 }, { splash: 1, round: true, damage: 2 }], drops: [0] },
 };
 
@@ -75,7 +75,7 @@ export const TRAITS = {
   brave: { path: 'splasher', name: 'Big Heart', about: 'You have one heart more', cost: 2, after: 'breaker' },
   eye: { path: 'collector', name: 'Keen Eye', about: 'Boxes leave something behind more often', cost: 1 },
   pocket: { path: 'collector', name: 'Soap Bubble', about: 'You start in a bubble that stops one hit', cost: 1, after: 'eye' },
-  stretch: { path: 'collector', name: 'Long Surprise', about: 'What you find lasts half as long again', cost: 2, after: 'pocket' },
+  stretch: { path: 'collector', name: 'Long Surprise', about: 'What you find lasts 50% longer', cost: 2, after: 'pocket' },
   pockets: { path: 'collector', name: 'Big Gulp', about: 'A heart you find gives two back', cost: 2, after: 'stretch' },
 };
 /** Older apps know only these. The others go to the phone on their own, see showProfile and packExtras. */
@@ -97,7 +97,7 @@ const SMALL = {
   fly: { name: 'Tailwind', about: 'Your bombs fly 12% faster' },
   dash: { name: 'Fresh Breath', about: 'You can dash again 12% sooner' },
   calm: { name: 'Cool Head', about: 'After a hit nothing hurts you for 25% longer' },
-  dry: { name: 'Dry Feet', about: 'Ice slows you a third shorter' },
+  dry: { name: 'Dry Feet', about: 'Ice slows you for a third less time' },
   cold: { name: 'Deep Cold', about: 'Whoever you chill stays cold for 30% longer' },
   boss: { name: 'Giant Hunter', about: 'One in three hits on a boss takes one heart more' },
   luck: { name: 'Lucky Hand', about: 'Boxes leave something behind 20% more often' },

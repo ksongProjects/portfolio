@@ -57,6 +57,15 @@ const VERSIONS = [
     ko: ['매일 보상', '30일 동안 찾아와 골드, 크리스털, 의상 네 벌을 받으세요. 하루 빠져도 잃는 건 없어요'],
     ja: ['デイリー報酬', '30日分のゴールド、クリスタル、4つの衣装がもらえます。1日休んでも何もなくなりません'],
   },
+  {
+    id: 'whip', since: [1, 7], icon: 'faithful', go: 'shop',
+    en: ['New weapons, and level 60', 'Hose Whip, Old Faithful, Splitter and Whirl are in the shop. From level 45 on you can have both masteries of your class'],
+    fr: ['Nouvelles armes et niveau 60', 'Fouet à eau, Vieux Fidèle, Diviseur et Tourbillon sont en boutique. Dès le niveau 45, tu peux avoir les deux maîtrises de ta classe'],
+    es: ['Armas nuevas y nivel 60', 'Látigo de agua, Viejo Fiel, Divisor y Remolino están en la tienda. Desde el nivel 45 caben las dos maestrías de tu clase'],
+    zh: ['新武器，等级上限 60', '水管鞭、老忠实、分裂弹和漩涡已在商店上架。45 级起可以同时拥有本职业的两个精通'],
+    ko: ['새 무기, 그리고 레벨 60', '호스 채찍, 올드 페이스풀, 분열탄, 소용돌이가 상점에 나왔어요. 레벨 45부터 직업의 마스터리를 둘 다 가질 수 있어요'],
+    ja: ['新しい武器とレベル60', 'ホースのムチ、オールド・フェイスフル、ぶんれつ弾、うずまきがショップに登場。レベル45からはクラスの極意を両方持てます'],
+  },
 ];
 const LANGUAGES = ['en', 'fr', 'es', 'zh', 'ko', 'ja'];
 
