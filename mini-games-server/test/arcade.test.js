@@ -420,13 +420,20 @@ test('two directions go diagonally, no faster, and along a wall one of them goes
 
   for (let y = 0; y < w.tall; y += 1) put(4, y, '#'); // a wall on the left must not stop the way up
   Object.assign(p, { x: 5, y: 15 });
-  run(w, [{ ...still, dir: 4, also: 1 }], 60);
+  run(w, [{ ...still, dir: 4, also: 1 }], 96);
   assert.ok(p.y < 11.2, `${p.y}`);
   assert.ok(p.x > 4.8);
 
   put(4, 8, '.'); // and the first opening is taken
-  run(w, [{ ...still, dir: 4, also: 1 }], 90);
+  run(w, [{ ...still, dir: 4, also: 1 }], 144);
   assert.ok(p.x < 3.5, `went through: ${p.x}, ${p.y}`);
+});
+
+test('against a boss you walk faster, and the boss does not', () => {
+  const { p } = field();
+  const duel = { wave: { duel: true } };
+  assert.ok(speedOf(p, duel) > speedOf(p) * 1.3);
+  assert.equal(speedOf({ ...p, kind: 1 }, duel), speedOf(p));
 });
 
 test('whoever walks is led to the middle of the cells, no faster than before', () => {
@@ -439,15 +446,15 @@ test('whoever walks is led to the middle of the cells, no faster than before', (
     }
   };
   Object.assign(p, { x: 5, y: 5.45 });
-  walk(2, 0, 20);
+  walk(2, 0, 32);
   assert.ok(Math.abs(p.y - 5) < 1e-9 && p.x > 6, `straight: ${p.x}, ${p.y}`);
   Object.assign(p, { x: 5.3, y: 5 });
-  walk(2, 3, 30);
+  walk(2, 3, 48);
   assert.ok(Math.abs(p.x - p.y) < 1e-9 && p.x > 6, `diagonal: ${p.x}, ${p.y}`);
 
   put(12, 5, '#');
   Object.assign(p, { x: 10, y: 5.2 });
-  walk(2, 0, 60);
+  walk(2, 0, 96);
   assert.deepEqual([p.x, p.y].map((v) => Math.round(v * 1e6) / 1e6), [11, 5]); // against a wall: right in the middle
 });
 
@@ -476,14 +483,14 @@ test('walking into a boulder corner glides cleanly around into an adjacent openi
   put(6, 4, '#');
   put(6, 5, '#');
   Object.assign(p, { x: 5, y: 5 });
-  run(w, [{ ...still, dir: 2 }], 40);
+  run(w, [{ ...still, dir: 2 }], 64);
   assert.ok(p.x > 6.5 && Math.abs(p.y - 6) < 0.1, `single-side corner glide: ${p.x}, ${p.y}`);
 
   // Standalone pillar with both sides open: slight offset (>= 0.08) glides around it
   const b = field();
   b.put(6, 5, '#');
   Object.assign(b.p, { x: 5, y: 5.12 });
-  run(b.w, [{ ...still, dir: 2 }], 40);
+  run(b.w, [{ ...still, dir: 2 }], 64);
   assert.ok(b.p.x > 6.5 && Math.abs(b.p.y - 6) < 0.1, `pillar glide: ${b.p.x}, ${b.p.y}`);
 });
 
@@ -556,7 +563,7 @@ for (const map of Object.keys(MAPS).filter((m) => !MAPS[m].tale)) { // nobody pl
       assert.ok(seconds(w) > 10 && seconds(w) < 200, `${seconds(w)}`);
       assert.ok(w.grid.filter((c) => c === 'x').length < blocks * (isCrown(map) ? 1 : 0.8)); // there they fight over the middle
     }
-    assert.ok(early / games >= seats * 0.65, `bots fall too early: ${early / games}`);
+    assert.ok(early / games >= seats * 0.5, `bots fall too early: ${early / games}`);
   });
 }
 

@@ -18,8 +18,8 @@ function meet(id, more = {}, seed = 3) {
   return w;
 }
 
-/** Everywhere somebody can still be dry, step by step. Walking is as slow as with a shot of ice, times `pace`. */
-function dryFrom(s, from, size, wet = 0, pace = 4.4) {
+/** Everywhere somebody can still be dry, step by step. `pace` is slower than anybody walks in a duel who is not cold. */
+function dryFrom(s, from, size, wet = 0, pace = 3) {
   const step = 0.25;
   const [nx, ny] = [Math.round((size.wide - 1) / step) + 1, Math.round((size.tall - 1) / step) + 1];
   let here = new Uint8Array(nx * ny);

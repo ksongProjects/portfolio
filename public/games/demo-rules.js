@@ -5,7 +5,7 @@
 export const DT = 1 / 60;
 const ticks = (seconds) => Math.round(seconds / DT);
 export const BLAST = ticks(0.45);
-const WALK = 4.8; // cells a second
+const WALK = 3; // cells a second
 export const HEARTS = 4;
 /** range: cells, mag: shots before it reloads all of them, gap: seconds between those, reload: seconds, flight: seconds in the air [at least, more per cell], splash: how far the water goes. */
 export const PISTOL = { name: 'Splash Pistol', about: 'Two water bombs, one right after the other', range: 6, mag: 2, gap: 0.3, reload: 1.5, flight: [0.24, 0.04], splash: 1 };
