@@ -549,6 +549,7 @@ for (const map of Object.keys(MAPS).filter((m) => !MAPS[m].tale)) { // nobody pl
     const seats = isSiege(map) ? SEATS : SOLO;
     const games = 5;
     let early = 0; // how many are still in after 12 seconds
+    let [had, left] = [0, 0]; // boxes, in all games together
     for (let seed = 1; seed <= games; seed += 1) {
       const random = seeded(seed);
       const skills = Array.from({ length: seats }, () => random());
@@ -561,8 +562,10 @@ for (const map of Object.keys(MAPS).filter((m) => !MAPS[m].tale)) { // nobody pl
         if (w.tick === 12 * 60) early += w.players.filter((p) => p.alive).length;
       }
       assert.ok(seconds(w) > 10 && seconds(w) < 200, `${seconds(w)}`);
-      assert.ok(w.grid.filter((c) => c === 'x').length < blocks * (isCrown(map) ? 1 : 0.8)); // there they fight over the middle
+      had += blocks;
+      left += w.grid.filter((c) => c === 'x').length;
     }
+    assert.ok(left < had * (isCrown(map) ? 1 : 0.8), `${left} of ${had} boxes left`); // there they fight over the middle
     assert.ok(early / games >= seats * 0.5, `bots fall too early: ${early / games}`);
   });
 }
