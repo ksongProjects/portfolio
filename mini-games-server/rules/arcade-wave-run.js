@@ -88,7 +88,7 @@ export function enter(w, id, { hard: n = w.wave.n, hearts: given = 0, place: at0
   const gun = id === 'boss' && VARIANTS[w.wave.variant] ? BOSS_GUNS[(Math.ceil(n / VARIANTS[w.wave.variant].bosses) - 1) % BOSS_GUNS.length] : kind.gun;
   const skill = Math.min(0.95, kind.skill + n * 0.025);
   const p = newPlayer({ gun, ammo: kind.ammo, hearts }, seat, place.x, place.y);
-  w.players[seat] = Object.assign(p, { kind: 1 + KIND_IDS.indexOf(id), pace: Math.min(1.05, kind.pace + late * 0.02), safe: ENTRY, load: ENTRY, fuse: 0, ...(kind.climbs && { climbs: true }) });
+  w.players[seat] = Object.assign(p, { kind: 1 + KIND_IDS.indexOf(id), pace: Math.min(1.05, kind.pace + late * 0.02), safe: ENTRY, load: ENTRY, fuse: 0, ...(kind.climbs && { climbs: true }), ...(kind.flies && { flies: true }) });
   w.wave.minds[seat] = { bot: createArcadeBot(skill, w.random), asleep: ENTRY, rain: ticks(3) };
   return seat;
 }

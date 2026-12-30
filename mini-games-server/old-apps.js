@@ -4,6 +4,8 @@ import { AMMO_IDS, GUN_IDS } from './rules/arcade.js';
 import { LATE } from './rules/arcade-gear.js';
 
 export const KNOWS_LATE = 4;
+/** From here on an app knows the six foes in NEW_FOES. For the others `createTale` lets others come instead. */
+export const KNOWS_FOES = 5;
 const ALIKE = { whip: 'pistol', faithful: 'mortar' };
 const isLate = (id) => LATE.guns.includes(id) || LATE.ammo.includes(id);
 

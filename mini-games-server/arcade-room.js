@@ -11,7 +11,7 @@ import { createStage, numberOf, scoreOf, stagePay } from './rules/arcade-weekly-
 import { showProfile } from './arcade-profiles.js';
 import { createCounts, shortId } from './battles.js';
 import { createNotes } from './match-notes.js';
-import { KNOWS_LATE, forOld } from './old-apps.js';
+import { KNOWS_FOES, KNOWS_LATE, forOld } from './old-apps.js';
 
 const EMPTY_MS = 30_000; // how long a room waits for someone to come back
 const PAUSE_MS = 30 * 60_000; // so long the match of somebody who plays alone can stand still
@@ -97,7 +97,7 @@ export class ArcadeRoom {
     const s = this.seats[seat];
     const old = s.ws;
     this.joins += 1;
-    Object.assign(s, { ws, joined: this.joins, name: cleanName(name) || `Player ${seat + 1}`, queue: [], ack: 0, silent: 0, duels: v >= 2, grand: v >= 3, late: v >= KNOWS_LATE, share: share === true });
+    Object.assign(s, { ws, joined: this.joins, name: cleanName(name) || `Player ${seat + 1}`, queue: [], ack: 0, silent: 0, duels: v >= 2, grand: v >= 3, late: v >= KNOWS_LATE, foes: v >= KNOWS_FOES, share: share === true });
     if (!s.share) s.notes = null; // they have changed their mind
     s.notes?.back();
     if (s.tally?.left) {
@@ -396,10 +396,10 @@ export class ArcadeRoom {
       const [low, high] = LEVELS[s.ws ? 'normal' : this.bots[i]]?.skill ?? [0, 1]; // a person's bot only plays if they leave
       s.skill = low + Math.random() * (high - low);
     });
-    const { profile: own, duels, grand } = this.seats[0];
+    const { profile: own, duels, grand, foes } = this.seats[0];
     const late = this.seats.every((s) => !s.ws || s.late); // is there an app here that does not know the newest things?
     const known = (s, kit) => (s.late ?? late ? kit : forOld(kit));
-    this.world = this.stage ? createStage(this.stage, Math.random, duels) : this.stop ? createTale(this.stop.id, known(this.seats[0], { ...kitOf(own ?? newProfile(), true), found: foundBefore(own?.found ?? {}, this.stop.id), duels, grand, late })) : this.wave ? createWaves(this.wave, Math.random, late) : createWorld({
+    this.world = this.stage ? createStage(this.stage, Math.random, duels) : this.stop ? createTale(this.stop.id, known(this.seats[0], { ...kitOf(own ?? newProfile(), true), found: foundBefore(own?.found ?? {}, this.stop.id), duels, grand, late, foes })) : this.wave ? createWaves(this.wave, Math.random, late) : createWorld({
       teams: this.teams,
       gang: level?.gang,
       until: level?.until,

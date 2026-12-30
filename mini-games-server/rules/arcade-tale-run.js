@@ -1,8 +1,8 @@
 // How a stop of Pebble's tale goes, see arcade-tale.js for all of them. It runs in the same world as wave mode,
 // with a goal besides the waves, things that happen in the middle, and friends in the two seats beside you.
-import { BLAST, DIRS, DT, TIDE, at, cellOf, change, createWorld, fallIn, isBox, isFree, newPlayer, seatsOf, step } from './arcade.js';
+import { BLAST, DIRS, DT, TIDE, at, cellOf, change, createWorld, fallIn, isBox, isFloor, isFree, newPlayer, seatsOf, slide, step } from './arcade.js';
 import { STARTER, statsOf } from './arcade-gear.js';
-import { KINDS, kindOf } from './arcade-waves.js';
+import { KINDS, NEW_FOES, kindOf } from './arcade-waves.js';
 import { FIRST_FOE, PICK, READY, bombAt, dealCards, enter, pickCard, popper, rain, ticks, wayTo } from './arcade-wave-run.js';
 import { createArcadeBot, distances } from './arcade-bot.js';
 import { stopOf } from './arcade-tale.js';
@@ -17,14 +17,19 @@ const TALK = ticks(2.5); // who has lost their captain stands around this long
 const AWAY = ticks(9); // a friend who got soaked is back after this
 const HOLE = ticks(4.5); // a hole in the cloud
 const HOLES = 26; // at most, in cells
+const PULL = 1.2; // cells a second, towards a siren that sings
+const UP = ticks(4.5); // one of the twins stands up again after this
 const STILL = { dir: 0, also: 0, aim: null, fire: 0 };
 const BOSSES = new Set(['boss', 'mirage', 'king', 'thirst', 'twig', 'crumb', ...VOID_GIANTS]);
 /** They count as the goal, not as part of a wave. */
 const GOALS = new Set(['pump', 'nest', 'runner']);
 
+const knows = (p, id) => !!p.traits?.includes(id);
 const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const list = (text) => text.split(' ').flatMap((word) => { const [, id, hearts, n] = /^(\w+)(?:\^(\d+))?(?:\*(\d+))?$/.exec(word); return Array.from({ length: Number(n ?? 1) }, () => ({ id, hearts: Number(hearts ?? 0) })); });
 export const readWave = list;
+/** The same wave with foes that every app knows. */
+const withoutNew = (text) => text.replace(/[a-z]+/g, (id) => NEW_FOES[id] ?? id);
 /** How much is added to everybody's hearts and skill, more with every stop. */
 const hardOf = (s) => s.hard ?? s.chapter * 1.6 + s.no * 0.4;
 
@@ -68,6 +73,7 @@ function places(w, n, from, { room = 5, middle = false } = {}) {
 export function createTale(id, kit = {}, random = Math.random) {
   let stop = typeof id === 'string' ? stopOf(id) : id;
   if (!kit.grand) stop = { ...stop, waves: stop.waves.filter((text) => !VOID_GIANTS.some((giant) => text.startsWith(giant))) };
+  if (!kit.foes) stop = { ...stop, waves: stop.waves.map(withoutNew), stages: stop.stages?.map((s) => (s.call ? { ...s, call: withoutNew(s.call) } : s)) };
   const { goal } = stop;
   const own = { gun: STARTER, ammo: [], ...kit, ...stop.lend };
   const w = createWorld({ map: stop.map, kits: Array.from({ length: seatsOf('solo') }, (_, i) => (i ? null : { gun: own.gun, ammo: own.ammo, traits: own.traits })), random, late: kit.late ?? true });
@@ -81,7 +87,7 @@ export function createTale(id, kit = {}, random = Math.random) {
   w.wave = {
     variant: 'tale', tale, stop, hard: hardOf(stop), n: 1, phase: 'ready', left: READY, list: [], next: 0, cards: [], picks: 0, cleared: 0, kos: 0, points: 0, time: 0, minds: [],
     duels: !!kit.duels, grand: !!kit.duels && !!kit.grand, duel: false, bullets: [], sweep: null,
-    found: '', since: 0, fired: new Set(), stage: 0, holes: new Map(), wait: 0, gust: 0, tide: 0, carries: -1, back: [], fed: 0,
+    found: '', since: 0, fired: new Set(), stage: 0, holes: new Map(), wait: 0, gust: 0, tide: 0, carries: -1, back: [], fed: 0, naps: [],
   };
   const start = { x: me.x, y: me.y };
   if (goal.kind === 'fetch') {
@@ -200,6 +206,20 @@ function split(w, seat, n) {
   for (const c of cells) enter(w, 'copy', { hard: 0, place: c });
 }
 
+/** Straight there, for those who fly or dig: the direction, or 0 when they are there. */
+function straight(p, to) {
+  const [dx, dy] = [to.x - p.x, to.y - p.y];
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 0.12) return 0;
+  if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? 2 : 4;
+  return dy > 0 ? 3 : 1;
+}
+/** A dry free cell so far from somebody, where nobody stands. */
+function perch(w, p, me, least, most) {
+  const free = w.grid.flatMap((c, i) => (isFloor(c) ? [spotAt(w, i)] : [])).filter((c) => !w.players.some((o) => o !== p && o?.alive && far(o, c) < 1.2));
+  const good = free.filter((c) => far(c, me) >= least && far(c, me) <= most);
+  return good.length ? good[Math.floor(w.random() * good.length)] : free.sort((a, b) => far(a, me) - far(b, me))[0] ?? { x: Math.round(p.x), y: Math.round(p.y) };
+}
+
 const MINDS = {
   popper: (w, seat, mind) => popper(w, seat, mind, preyOf(w, w.players[seat])),
   snatcher(w, seat, mind) {
@@ -260,6 +280,62 @@ const MINDS = {
     const act = mind.bot(w, seat);
     return act && p.cover ? { ...act, fire: 0 } : act;
   },
+  sponge(w, seat, mind) { // the first hit makes it big, see `came` for the bubble
+    const p = w.players[seat];
+    if (!p.bubble && !mind.full) { mind.full = true; Object.assign(p, { hearts: 3, most: 3, cover: 4, walk: p.walk * 0.55, safe: ticks(0.5) }); }
+    return mind.bot(w, seat);
+  },
+  kite(w, seat, mind) { // over everything in a straight line, down for a shot, and up again
+    const p = w.players[seat];
+    const prey = preyOf(w, p);
+    if (!mind.perch || (mind.stay === undefined && !isFloor(at(w, mind.perch.x, mind.perch.y)))) Object.assign(mind, { perch: perch(w, p, prey, 2, 4), stay: undefined });
+    const dir = mind.stay === undefined ? straight(p, mind.perch) : 0;
+    if (dir) return { ...STILL, dir };
+    mind.stay = (mind.stay ?? ticks(1.9)) - 1;
+    if (mind.stay <= 0) mind.perch = null;
+    return mind.stay < ticks(1.4) ? { ...STILL, aim: { x: prey.x, y: prey.y }, fire: 1 } : STILL;
+  },
+  mole(w, seat, mind) { // nothing reaches it down there; the ground shakes before it comes up
+    const p = w.players[seat];
+    const prey = preyOf(w, p);
+    if (mind.out > 0) {
+      mind.out -= 1;
+      if (!mind.out) mind.perch = null;
+      return mind.out < ticks(2.3) ? { ...STILL, aim: { x: prey.x, y: prey.y }, fire: 1 } : STILL;
+    }
+    if (!mind.perch || !isFloor(at(w, mind.perch.x, mind.perch.y))) Object.assign(mind, { perch: perch(w, p, prey, 2.2, 4), shake: ticks(1) });
+    Object.assign(p, { cover: 2, flies: true });
+    const dir = straight(p, mind.perch);
+    if (dir) return { ...STILL, dir };
+    mind.shake -= 1;
+    if (mind.shake <= 0) { mind.out = ticks(3.2); Object.assign(p, { cover: 0, flies: false }); }
+    return STILL;
+  },
+  bucketeer(w, seat, mind) { // a bubble for whoever beside it has none
+    const p = w.players[seat];
+    mind.pour = (mind.pour ?? ticks(2)) - 1;
+    if (mind.pour <= 0) {
+      const dry = w.players.filter((o, i) => i >= FIRST_FOE && i !== seat && o?.alive && !o.bubble && far(o, p) < 4.5 && !BOSSES.has(kindOf(o)) && !GOALS.has(kindOf(o)) && !['bucketeer', 'sponge'].includes(kindOf(o)))
+        .sort((a, b) => far(a, p) - far(b, p))[0];
+      if (dry) dry.bubble = 1;
+      mind.pour = ticks(dry ? 5 : 0.5);
+    }
+    return { ...(mind.bot(w, seat) ?? STILL), aim: null, fire: 0 };
+  },
+  siren(w, seat, mind) { // stands still and sings, and that draws you near
+    const p = w.players[seat];
+    const prey = preyOf(w, p);
+    mind.song = (mind.song ?? ticks(2.5)) - 1;
+    if (mind.song <= -ticks(1.8)) mind.song = ticks(5);
+    p.cover = mind.song <= 0 ? 4 : 0;
+    if (!p.cover) return mind.bot(w, seat);
+    if (far(p, prey) < 6 && far(p, prey) > 1 && !prey.rush && !knows(prey, 'unmoved')) {
+      const long = far(p, prey);
+      for (const axis of ['x', 'y']) { const way = p[axis] - prey[axis]; if (way) slide(w, prey, axis, Math.sign(way), (Math.abs(way) / long) * PULL * DT); }
+    }
+    return STILL;
+  },
+  twins: (w, seat, mind) => mind.bot(w, seat), // see `gone` and `wakeUp`
   runner(w, seat, mind) {
     const p = w.players[seat];
     const me = w.players[0];
@@ -556,7 +632,20 @@ function gone(w, p, seat) {
   }
   if (id === 'mirage') w.players.forEach((o, i) => { if (i >= FIRST_FOE && o?.alive && kindOf(o) === 'copy') vanish(w, o); });
   if (id === 'runner') count(w);
-  if (p.by === 0) { wave.kos += 1; wave.points += KINDS[id].points; }
+  if (id === 'twins' && p.by >= 0) wave.naps.push({ at: w.tick + UP, x: Math.round(p.x), y: Math.round(p.y) });
+  if (p.by === 0 && !mind?.again) { wave.kos += 1; wave.points += KINDS[id].points; }
+}
+/** One of the twins stands up again, as long as there is another one. */
+function wakeUp(w) {
+  const { wave } = w;
+  if (!wave.naps.length) return;
+  if (!w.players.some((p, i) => i >= FIRST_FOE && p?.alive && kindOf(p) === 'twins')) { wave.naps = []; return; }
+  for (const nap of wave.naps.filter((n) => w.tick >= n.at)) {
+    if (!isFloor(at(w, nap.x, nap.y)) || w.players.some((p) => p?.alive && far(p, nap) < 0.9)) continue; // it waits until there is room
+    wave.naps.splice(wave.naps.indexOf(nap), 1);
+    const seat = enter(w, 'twins', { hard: 0, place: nap });
+    if (seat !== false) { came(w, seat, 'twins'); wave.minds[seat].again = true; }
+  }
 }
 
 /** The Thirst drinks what is thrown at it, until it is full. Husks drink what hits nobody. */
@@ -582,6 +671,8 @@ function came(w, seat, id) {
   const p = w.players[seat];
   const me = w.players[0];
   p.walk = p.pace;
+  if (id === 'sponge') p.bubble = 1;
+  if (id === 'mole') Object.assign(p, { cover: 2, flies: true });
   if (id === 'king') Object.assign(p, { gun: me.gun, ammo: me.ammo.filter((a) => !['homing', 'power', 'quick', 'twin', 'downpour'].includes(a)) }); // your own weapon
   if (id === 'thirst') Object.assign(p, { cover: 2 });
   if (id === 'mirage') split(w, seat, 2);
@@ -619,6 +710,7 @@ export function stepTale(w, input) {
     return;
   }
   drinkUp(w, falling, hearts);
+  wakeUp(w);
   if (stop.floor === 'cloud') breakCloud(w);
   if (wave.leave && w.tick >= wave.leave) { w.players[1] = w.players[2] = null; wave.leave = 0; }
   wave.back.forEach((when, seat) => { // friends come back with a towel around their neck

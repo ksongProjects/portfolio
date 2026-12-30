@@ -644,6 +644,7 @@ export const towerAt = (w, x, y) => (at(w, x, y) !== 'C' ? -1 : x < w.wide / 2 ?
 
 /** Can this player walk into this cell? Some of the gang climb over boxes. */
 export function isFree(w, x, y, p) {
+  if (p?.flies) return inside(w, x, y);
   const sign = at(w, x, y);
   return !solid(sign) || (!!p?.climbs && isBox(sign));
 }
@@ -1287,6 +1288,7 @@ function changeMap(w) {
 }
 /** Into the cold water: that costs a heart, and you climb out at the nearest free cell. */
 export function fallIn(w, p) {
+  if (p.flies) return;
   if (!p.safe) {
     p.lost += 1;
     p.hearts -= 1;
