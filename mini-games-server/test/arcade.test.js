@@ -122,7 +122,7 @@ test('a map warns before it changes, keeps free of starts, towers and the hill, 
     assert.deepEqual([surpriseOf(map, first + 1).on, surpriseOf(map, first + 1).round], [true, 0]);
     assert.equal(surpriseOf(map, first + lasts + 0.1).on, false);
     assert.equal(surpriseOf(map, first + every + 1).round, 1);
-    if (!isSiege(map) && !isCrown(map) && kind !== 'belts') for (let t = TIDE.start; t < TIDE.start + 60; t += 1) assert.equal(surpriseOf(map, t), null);
+    if (!isSiege(map) && !isCrown(map) && !MAPS[map].tale && kind !== 'belts') for (let t = TIDE.start; t < TIDE.start + 60; t += 1) assert.equal(surpriseOf(map, t), null);
     const { wide, tall } = sizeOf(map);
     const w = createWorld({ map, teams: isSiege(map), kits: isSiege(map) ? six() : four(), random: seeded(5) });
     cells.forEach((_, n) => {

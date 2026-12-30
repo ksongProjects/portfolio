@@ -86,10 +86,13 @@ export const EMOTES = ['😂', '😱', '😡', '👍'];
  * Only on maps for Core Siege: C tower   S where a player starts and comes back
  * Maps for Crown Hill keep the 3 by 3 cells in the middle free.
  * Some maps have a `surprise`, which comes at `first` seconds, again `every` so many and `lasts` a while:
- * flood (the middle is under water), belts (they run the other way), ice (it breaks) and gates (they shut).
+ * flood (the middle is under water), belts (they run the other way), ice (it breaks), gates (they shut),
+ * train (one runs through these rows, to the right in the upper half and to the left below) and wind (it blows the `ways` in turns).
+ * `beam`: it is dark, and a light goes around in so many seconds.
  * `cells` says where, one list for each time, over and over; also only for the top left quarter.
  * A `tale` map is only for the story, and `look` is the map whose picture it borrows.
  */
+const row = (y, long) => Array.from({ length: long }, (_, x) => [x, y]);
 export const MAPS = {
   town: {
     name: 'Toy Town', about: 'Wide streets around plaza cover', fill: 0.5,
@@ -382,6 +385,66 @@ export const MAPS = {
       '....?......',
     ],
   },
+  // Since version 1.8, and only for apps that know them.
+  lighthouse: {
+    name: 'The Lighthouse', about: 'You see what the light shows you', fill: 0.4, tale: true, beam: 9,
+    quarter: [
+      '....?..?...',
+      '.##..?...#.',
+      '..#...#....',
+      '.?...?#..?.',
+      '...x.....?.',
+      '.?..#..?..#',
+    ],
+  },
+  attic: {
+    name: 'The Toy Attic', about: 'Toy trains run through', fill: 0.5, tale: true,
+    surprise: { kind: 'train', first: 14, every: 13, lasts: 2.6, cells: [row(2, 10), row(5, 10)] },
+    quarter: [
+      '....?..?..',
+      '.##..##.?.',
+      '..........',
+      '.#?.##..#.',
+      '.?..?...?.',
+      '..........',
+    ],
+  },
+  marsh: {
+    name: 'The Marsh', about: 'Lily pads that sink', fill: 0.4, tale: true,
+    surprise: { kind: 'ice', first: 18, every: 20, lasts: 7, cells: [[[4, 1], [5, 1], [4, 2], [5, 2], [8, 2], [9, 2], [8, 3]], [[6, 0], [7, 2], [3, 4], [3, 5], [7, 4], [7, 5], [6, 5]]] },
+    quarter: [
+      '.....?...?.',
+      '..#....#...',
+      '...?.......',
+      '.?...#...?.',
+      '....?...#..',
+      '..#......?.',
+    ],
+  },
+  clockwork: {
+    name: 'The Clockwork', about: 'Wheels that carry you around', fill: 0.45, tale: true,
+    surprise: { kind: 'belts', first: 16, every: 26, lasts: 13 },
+    quarter: [
+      '....?...?..',
+      '.>>>>v.#...',
+      '.^.#.v...?.',
+      '.^...v.#..x',
+      '.^<<<<...?.',
+      '...?.....#.',
+    ],
+  },
+  station: {
+    name: 'The Sky Station', about: 'The wind blows from everywhere', fill: 0.38, tale: true,
+    surprise: { kind: 'wind', first: 12, every: 16, lasts: 8, ways: [2, 3, 4, 1] },
+    quarter: [
+      '...?..?...',
+      '..#...#...',
+      '.....?..?.',
+      '.?.##.....',
+      '..?....#..',
+      '....?.....',
+    ],
+  },
 };
 /**
  * Long maps, only for the story: several screens from left to right, always eleven cells tall, and all of it written down.
@@ -480,7 +543,7 @@ export function surpriseOf(map, t) {
   const since = t - s.first;
   const n = Math.max(-1, Math.floor(since / s.every));
   const into = since - n * s.every;
-  const last = comesBack(map) || s.kind === 'belts' ? Infinity : TIDE.start; // over before the tide comes in
+  const last = comesBack(map) || s.kind === 'belts' || MAPS[map].tale ? Infinity : TIDE.start; // over before the tide comes in
   const ends = (k) => s.first + k * s.every + s.lasts <= last;
   if (n >= 0 && into < s.lasts && ends(n)) return { kind: s.kind, round: n, on: true, next: s.lasts - into, warn: s.kind === 'belts' && s.lasts - into <= WARN };
   const next = s.every - into;
@@ -503,6 +566,28 @@ export const isGate = (map, i) => (isTrip(map) ? cellsOf(map, 'G').includes(i) :
 export function isFlooded(w, i) {
   const s = surpriseNow(w);
   return s?.kind === 'flood' && s.on && surpriseCells(w.map, s.round).has(i);
+}
+
+export const TRAIN = 4; // cells, how long it is
+/** Where the front of the train is that runs through this row, and which way it goes, or null. */
+export function trainIn(w, y) {
+  const s = surpriseNow(w);
+  if (s?.kind !== 'train' || !s.on || !surpriseCells(w.map, s.round).has(y * w.wide)) return null;
+  const way = y <= (w.tall - 1) / 2 ? 1 : -1;
+  const gone = (1 - s.next / MAPS[w.map].surprise.lasts) * (w.wide + TRAIN + 1) - 1;
+  return { way, front: way > 0 ? gone : w.wide - 1 - gone };
+}
+/** Is somebody at x,y in front of its wheels? */
+function runsOver(w, { x, y }) {
+  const train = trainIn(w, Math.round(y));
+  const behind = train ? (train.front - x) * train.way : -1;
+  return behind > -0.6 && behind < TRAIN - 0.4;
+}
+/** Where the wind blows, as in DIRS, or 0. */
+export function gustOf(w) {
+  if (w.wave?.gust) return w.wave.gust;
+  const s = surpriseNow(w);
+  return s?.kind === 'wind' && s.on ? MAPS[w.map].surprise.ways[s.round % 4] : 0;
 }
 
 const FLIP_X = { '<': '>', '>': '<' };
@@ -735,7 +820,7 @@ export function move(w, p, dir, also = 0, dash = 0) {
   p.moving = dir > 0;
   const belt = beltAt(w, ...cellOf(p));
   if (belt) slide(w, p, belt % 2 ? 'y' : 'x', DIRS[belt][0] + DIRS[belt][1], BELT_SPEED * DT);
-  const gust = w.wave?.gust; // the wind of the story
+  const gust = gustOf(w);
   if (gust && !rushes && !knows(p, 'unmoved')) slide(w, p, gust % 2 ? 'y' : 'x', DIRS[gust][0] + DIRS[gust][1], GUST * DT);
   if (!dir) return;
   p.dir = dir;
@@ -1231,6 +1316,7 @@ export function step(w, inputs) {
       if (!p?.alive || p.safe) return null;
       const wet = under(w, p).flatMap((i) => w.blasts.get(i)?.wet ?? []).filter((o) => (o.wild || !mates(w, o.owner, seat)) && o.spare !== seat && !covers(w, p, o)); // water from a mate is harmless
       if (wet.length) return wet.reduce((a, b) => (b.damage > a.damage ? b : a));
+      if (runsOver(w, p) && !p.flies) return { owner: -1, damage: 1, safe: SAFE };
       return isFlooded(w, Math.round(p.y) * w.wide + Math.round(p.x)) ? { owner: -1, damage: 1, safe: SOAK } : null;
     });
     hits.forEach((hit, seat) => { if (hit && w.players[seat].alive) hurt(w, seat, hit); }); // one hit may jump on to somebody else
