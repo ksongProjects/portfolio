@@ -42,8 +42,8 @@ const put = (w, id, x, y, more) => {
 const wet = (w, p, owner = 0, damage = 1) => w.blasts.set(Math.round(p.y) * w.wide + Math.round(p.x), { left: 2, sides: 0, wet: [{ owner, damage, cold: false, spare: -1 }] });
 
 test('the tale is long, and everybody and everything in it exists', () => {
-  assert.equal(TALE.length, 4);
-  assert.ok(STOPS.length >= 40);
+  assert.equal(TALE.length, 5);
+  assert.equal(STOPS.length, 48);
   assert.equal(new Set([...STOPS, ...STORY].map((s) => s.id)).size, STOPS.length + STORY.length);
   const people = (lines) => { for (const [who, text] of lines) { assert.ok(CAST[who], who); assert.ok(text.length > 3 && text.length < 420, text); } };
   for (const s of STOPS) {
@@ -62,7 +62,7 @@ test('the tale is long, and everybody and everything in it exists', () => {
 test('stops open one after the other, and rewards last until the chapter ends', () => {
   assert.deepEqual([stopOpen({}, 'a1'), stopOpen({}, 'a2'), stopOpen({ a1: 1 }, 'a2'), stopOpen({ a10: 1 }, 'b1'), stopOpen({ a1: 3 }, 'nope')], [true, false, true, true, false]);
   assert.equal(nextStop('a10').id, 'b1');
-  assert.equal(nextStop('d10'), null);
+  assert.deepEqual([nextStop('d10').id, nextStop('e8')], ['e1', null]);
   assert.deepEqual(foundBefore({ a1: 'twin', a2: 'life', a3: 'ice', b1: 'wide' }, 'a3'), ['twin', 'life']);
   assert.deepEqual(foundBefore({ a1: 'twin', b1: 'wide' }, 'b2'), ['wide']);
   assert.deepEqual([starsOfTale({ a1: 3, b1: 2, 'dry-1': 3 }), starsOfTale({ a1: 3, b1: 2 }, 1)], [5, 2]);
