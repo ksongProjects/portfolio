@@ -33,7 +33,7 @@ function dangers(w, seat) {
   }
   for (const [i, blast] of w.blasts) if (blast.wet.some((o) => !mates(w, o.owner, seat))) mark(i, 0, blast.left * DT);
   const s = surpriseNow(w);
-  if (s && (s.on || s.warn) && (s.kind === 'flood' || s.kind === 'ice')) for (const i of surpriseCells(w.map, s.round)) mark(i, s.on ? 0 : s.next, s.on ? s.next : Infinity);
+  if (s && (s.on || s.warn) && ['flood', 'ice', 'train'].includes(s.kind)) for (const i of surpriseCells(w.map, s.round)) mark(i, s.on ? 0 : s.next, s.on ? s.next : Infinity);
   const { last } = tideOf(0, w.wide);
   const now = seconds(w);
   if (now > TIDE.start - TIDE_AHEAD && !comesBack(w.map) && !w.trip && !w.wave) {

@@ -52,7 +52,18 @@ export const KINDS = {
   marshal: { name: 'The Rust Marshal', gun: 'pistol', ammo: [], hearts: 12, skill: 0.3, rest: 3, pace: 0.8, points: 300 },
   undertow: { name: 'Old Undertow', gun: 'pistol', ammo: [], hearts: 12, skill: 0.3, rest: 3, pace: 0.65, points: 300 },
   maw: { name: 'The Maw', gun: 'pistol', ammo: [], hearts: 12, skill: 0.3, rest: 3, pace: 0.65, points: 300 },
+  // Since version 1.8, and only for apps that know them, see NEW_FOES.
+  sponge: { name: 'Sponge', gun: 'pistol', ammo: [], hearts: 1, skill: 0.2, rest: 3, pace: 0.7, points: 35 },
+  kite: { name: 'Kite', gun: 'pistol', ammo: [], hearts: 1, skill: 0.2, rest: 2.4, pace: 0.8, points: 35, flies: true },
+  mole: { name: 'Mole', gun: 'pistol', ammo: [], hearts: 2, skill: 0.25, rest: 2.4, pace: 0.8, points: 35 },
+  bucketeer: { name: 'Bucketeer', gun: 'pistol', ammo: [], hearts: 1, skill: 0, pace: 0.65, points: 35 },
+  siren: { name: 'Siren', gun: 'pistol', ammo: [], hearts: 2, skill: 0.25, rest: 3, pace: 0.6, points: 45 },
+  twins: { name: 'Twins', gun: 'pistol', ammo: [], hearts: 1, skill: 0.25, rest: 2.8, pace: 0.8, points: 25 },
+  clockmaker: { name: 'The Clockmaker', gun: 'pistol', ammo: [], hearts: 12, skill: 0.3, rest: 3, pace: 0.7, points: 300 },
+  leviathan: { name: 'The Leviathan', gun: 'pistol', ammo: [], hearts: 12, skill: 0.3, rest: 3, pace: 0.6, points: 300 },
 };
+/** What comes instead of them where the app does not know them yet. */
+export const NEW_FOES = { sponge: 'husk', kite: 'cloudling', mole: 'sneak', bucketeer: 'mender', siren: 'frosty', twins: 'drip' };
 /** Everyone who can come in the endless modes. */
 export const GANG_IDS = Object.keys(KINDS).filter((id) => KINDS[id].from);
 export const kindOf = (p) => Object.keys(KINDS)[p.kind - 1];
