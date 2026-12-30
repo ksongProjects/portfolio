@@ -103,7 +103,7 @@ const SMALL = {
   luck: { name: 'Lucky Hand', about: 'Boxes leave something behind 20% more often' },
   last: { name: 'Good Catch', about: 'What you find lasts 25% longer' },
 };
-/** The special places, and in the end two masteries, of which you can have one. What they do is in arcade-powers.js. */
+/** The special places, and in the end two masteries, of which you can have one, and both from level SECOND on. What they do is in arcade-powers.js. */
 const SPECIAL = {
   belly: { name: 'Belly Flop', about: 'Your dash ends in a splash' },
   skin: { name: 'Thick Skin', about: 'Every fourth hit does nothing to you' },
@@ -205,7 +205,8 @@ export function statsOf({ gun, ammo, traits = [], charge }) {
 
 // ---------- levels, gold and the shop ----------
 
-export const TOP_LEVEL = 30;
+export const TOP_LEVEL = 60;
+export const SECOND = 45; // from this level on there is room for the other mastery of your class, too
 const EVEN = 10; // from this level on each one takes the same
 const EACH = 1000;
 /** All the experience it takes to reach a level: 0, 100, 300, 600, 1000 and so on up to level 10, and then 1000 for each. */
@@ -223,14 +224,14 @@ export const kitOf = ({ gun, ammo, traits = [] }, story = false) => (story ? { g
 export const pointsLeft = ({ xp, traits = [] }) => levelOf(xp) - traits.reduce((sum, id) => sum + TRAITS[id].cost, 0);
 /** The points spent in one class. */
 export const spentIn = (traits, cls) => traits.reduce((sum, id) => sum + (TRAITS[id].cls === cls ? TRAITS[id].cost : 0), 0);
-/** Why this cannot be learned: 'owned', 'before' (another one comes first), 'class' (it belongs to another class), 'one' (you have the other mastery), 'deep' (too few points in this class), 'points', 'unknown', or '' when it can. */
+/** Why this cannot be learned: 'owned', 'before' (another one comes first), 'class' (it belongs to another class), 'one' (you have the other mastery, and are below level SECOND), 'deep' (too few points in this class), 'points', 'unknown', or '' when it can. */
 export function whyNotLearn(profile, id) {
   if (!isTrait(id)) return 'unknown';
   if (profile.traits.includes(id)) return 'owned';
   const { cls, col, after, afters, mastery } = TRAITS[id];
   const knows = (o) => profile.traits.includes(o);
   if (cls && col > HALF && classOf(profile.traits) !== cls) return 'class';
-  if (mastery && profile.traits.some((o) => TRAITS[o].cls === cls && TRAITS[o].mastery)) return 'one';
+  if (mastery && levelOf(profile.xp) < SECOND && profile.traits.some((o) => TRAITS[o].cls === cls && TRAITS[o].mastery)) return 'one';
   if ((after && !knows(after)) || (afters?.length && !afters.some(knows))) return 'before';
   if (mastery && spentIn(profile.traits, cls) < DEEP) return 'deep';
   return pointsLeft(profile) < TRAITS[id].cost ? 'points' : '';

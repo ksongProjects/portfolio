@@ -41,12 +41,12 @@ const TEXTS = {
 const VERSIONS = [
   {
     id: 'army', since: [1, 5], icon: 'army', go: 'army',
-    en: ['Your army is waiting', 'Finish the story, gather 24 units and free nine isles. The bosses of the story have grown, too'],
-    fr: ['Ton armée t’attend', 'Finis l’histoire, réunis 24 unités et libère neuf îles. Les boss de l’histoire ont grandi aussi'],
-    es: ['Tu ejército te espera', 'Termina la historia, reúne 24 unidades y libera nueve islas. Los jefes de la historia también crecieron'],
-    zh: ['你的军队在等你', '完成故事，召集 24 种单位，解放九座岛。故事里的首领也变大了'],
-    ko: ['군대가 기다려요', '이야기를 끝내고 유닛 24종을 모아 섬 아홉 개를 해방하세요. 이야기의 보스들도 커졌어요'],
-    ja: ['あなたの軍隊が待っています', '物語を終えて24種のユニットを集め、9つの島を解放しよう。物語のボスも大きくなりました'],
+    en: ['Your Splash Squad is waiting', 'Finish the story, gather 24 units and free nine isles. The bosses of the story have grown, too'],
+    fr: ['Ton Escouade Plouf t’attend', 'Finis l’histoire, réunis 24 unités et libère neuf îles. Les boss de l’histoire ont grandi aussi'],
+    es: ['Tu Escuadrón Salpicón te espera', 'Termina la historia, reúne 24 unidades y libera nueve islas. Los jefes de la historia también crecieron'],
+    zh: ['你的水花小队在等你', '完成故事，召集 24 种单位，解放九座岛。故事里的首领也变大了'],
+    ko: ['물벼락 특공대가 기다려요', '이야기를 끝내고 유닛 24종을 모아 섬 아홉 개를 해방하세요. 이야기의 보스들도 커졌어요'],
+    ja: ['水しぶき隊が待っています', '物語を終えて24種のユニットを集め、9つの島を解放しよう。物語のボスも大きくなりました'],
   },
   {
     id: 'daily', since: [1, 5], icon: 'calendar', go: 'daily',
