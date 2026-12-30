@@ -92,6 +92,7 @@ export function partsOf(build) {
 const BACK = { still: ticks(1.1), walker: ticks(1.1), crowd: ticks(0.5), giant: ticks(0.75) };
 const PAUSE = ticks(1.5); // before all of them are back
 const LONGEST = ticks(4);
+const RESTS = ticks(4); // no shot and no hit for so long: you are doing something else
 
 function place(w) {
   const { dummy, cells, home } = w.chamber;
@@ -150,9 +151,11 @@ export function stepChamber(w, input) {
   step(w, w.players.map((p, seat) => (seat === 0 ? input : p?.alive ? steps(w, p) : null)));
   w.wave.time += 1;
   const { meter } = chamber;
-  meter.ticks += 1;
   const dummies = w.players.slice(FIRST);
-  if (dummies.some((p) => p.alive && (p.cold || p.frozen))) meter.slow += 1;
+  if (chamber.stream || (chamber.out < 0 && w.tick - meter.last <= RESTS)) { // by hand only the time counts in which you shoot and somebody is there
+    meter.ticks += 1;
+    if (dummies.some((p) => p.alive && (p.cold || p.frozen))) meter.slow += 1;
+  }
   if (chamber.stream) {
     for (const p of dummies) if (!p.alive && w.tick - p.outAt >= BACK[chamber.dummy]) refill(w, p);
     return;
@@ -171,12 +174,13 @@ export function stepChamber(w, input) {
 // ---------- counting ----------
 
 export function resetMeter(w) {
-  w.chamber.meter = { ticks: 0, pulls: 0, hits: new Set(), damage: 0, by: {}, log: [], slow: 0, soaks: [], tanks: [], first: -1 };
+  w.chamber.meter = { ticks: 0, pulls: 0, hits: new Set(), damage: 0, by: {}, log: [], slow: 0, soaks: [], tanks: [], last: -Infinity };
 }
 function pulled(w) {
   const { chamber } = w;
   const { meter } = chamber;
   const [me] = w.players;
+  meter.last = w.tick;
   meter.pulls += 1;
   if (me.rounds === statsOf(me).mag - 1) meter.tanks.push([w.tick, meter.pulls]); // the first one of a full tank
   if (chamber.since < 0 && chamber.out < 0) chamber.since = w.tick;
@@ -194,6 +198,7 @@ function wetted(w, p, hit, took) {
   const { chamber } = w;
   const { meter } = chamber;
   if (chamber.since < 0) chamber.since = w.tick;
+  meter.last = w.tick;
   const way = wayOf(p, hit);
   meter.by[way] = (meter.by[way] ?? 0) + took;
   meter.damage += took;

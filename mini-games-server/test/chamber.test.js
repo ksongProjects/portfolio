@@ -73,6 +73,19 @@ test('the meter counts what really happens', () => {
   assert.equal(readMeter(w).hit, 0.5);
 });
 
+test('by hand only the time counts in which somebody shoots', () => {
+  const w = createChamber({ build: build(), dummy: 'giant', distance: 'near' });
+  const [me] = w.players;
+  const wait = (n) => { for (let i = 0; i < n; i += 1) stepChamber(w, null); };
+  wait(600);
+  assert.equal(readMeter(w).seconds, 0);
+  stepChamber(w, { dir: 0, also: 0, dash: 0, aim: { x: me.x + 3, y: me.y }, target: 3, fire: 1 });
+  wait(60);
+  near(readMeter(w).seconds, 1, 0.05);
+  wait(1200);
+  assert.ok(readMeter(w).seconds < 6); // the last hit, and a little more
+});
+
 test('a measurement comes out the same every time, and fits the table of the weapon', () => {
   const setting = { build: build(), dummy: 'still', distance: 'near' };
   const a = measure(setting);
