@@ -16,7 +16,8 @@ export const COLD = ticks(2.5);
 const HOP = { cells: 2, time: ticks(0.4) };
 const STAGGER = ticks(0.09); // between the bombs of one shot
 const EARLY = ticks(0.25); // a shot asked for this long before the weapon is ready still counts
-const WALK = 4.8; // cells a second
+const WALK = 3; // cells a second
+const DUEL_PACE = 1.4; // and so many times faster against a boss, where the drops come from everywhere
 /** A dash: how long it takes, how fast it goes in cells a second, and how long until the next one. No water hurts you meanwhile. */
 export const DASH = { time: ticks(0.18), speed: 14, cool: ticks(3), safe: ticks(0.25) };
 /** A bomb with a sensor follows its target this fast, in cells a second for each size of splash, until just before it comes down. A dash shakes it off. */
@@ -432,7 +433,7 @@ export const TRIPS = {
 };
 /** How long a trip may take and how long you turn a valve, how fast the water comes, and from how many cells ahead on it hurries, by how much for each.
  * Every gate gives you `rest` hearts back. */
-export const TRIP = { time: 240, valve: ticks(2), speed: 2.6, near: 5, hurry: 0.35, hold: ticks(1.2), rest: 2 };
+export const TRIP = { time: 240, valve: ticks(2), speed: 1.7, near: 5, hurry: 0.35, hold: ticks(1.2), rest: 2 };
 export const isTrip = (map) => !!TRIPS[map];
 export const mapOf = (map) => MAPS[map] ?? TRIPS[map];
 export const isSiege = (map) => !!MAPS[map]?.siege;
@@ -530,7 +531,7 @@ export function canSee(w, me, other) {
 /** Seconds to walk one cell from here in this direction. */
 export const secondsToCross = (w, p, x, y, dir) => {
   const belt = beltAt(w, x, y);
-  return 1 / (speedOf(p) + (!belt || belt % 2 !== dir % 2 ? 0 : belt === dir ? BELT_SPEED : -BELT_SPEED));
+  return 1 / (speedOf(p, w) + (!belt || belt % 2 !== dir % 2 ? 0 : belt === dir ? BELT_SPEED : -BELT_SPEED));
 };
 
 /** The corners, opposite ones next to each other. For Core Siege: three at each tower. */
@@ -617,7 +618,8 @@ const coldFor = (p) => (knows(p, 'socks') ? Math.round(COLD / 2) : COLD);
 export const seconds = (w) => w.tick * DT;
 /** Against a boss everybody shoots further, see arcade-duel.js. */
 export const rangeOf = (w, p) => statsOf(p).range + (w.wave?.duel && !p.kind ? 5 : 0);
-export const speedOf = (p) => WALK * (p.pace ?? 1) * (knows(p, 'feet') ? 1.06 : 1) * (p.cold ? 0.55 : 1);
+/** In cells a second. Without the world it is the speed outside of a duel. */
+export const speedOf = (p, w) => WALK * (w?.wave?.duel && !p.kind ? DUEL_PACE : 1) * (p.pace ?? 1) * (knows(p, 'feet') ? 1.06 : 1) * (p.cold ? 0.55 : 1);
 export const cellOf = (p) => [Math.round(p.x), Math.round(p.y)];
 const inside = (w, x, y) => x >= 0 && y >= 0 && x < w.wide && y < w.tall;
 export const at = (w, x, y) => (inside(w, x, y) ? w.grid[y * w.wide + x] : '#');
@@ -722,7 +724,7 @@ export function move(w, p, dir, also = 0, dash = 0) {
   if (gust && !rushes) slide(w, p, gust % 2 ? 'y' : 'x', DIRS[gust][0] + DIRS[gust][1], GUST * DT);
   if (!dir) return;
   p.dir = dir;
-  const dist = (rushes ? DASH.speed : speedOf(p)) * DT;
+  const dist = (rushes ? DASH.speed : speedOf(p, w)) * DT;
   const axisOf = (d) => (d % 2 ? 'y' : 'x');
   const signOf = (d) => DIRS[d][0] + DIRS[d][1];
   const go = (d, far) => slide(w, p, axisOf(d), signOf(d), far);

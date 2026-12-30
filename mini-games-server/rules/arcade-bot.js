@@ -256,7 +256,7 @@ export function createArcadeBot(skill, random = Math.random, dashes = true) {
       if (!f?.alive || i === seat || elsewhere(w, p, f)) return [];
       if (!mates(w, i, seat) && !canSee(w, p, f)) { if (!seen.has(i)) seen.set(i, { x: f.x, y: f.y }); return []; } // it remembers where they were
       const old = seen.get(i) ?? f;
-      const pace = speedOf(f) / Math.max(speedOf(f), Math.hypot(f.x - old.x, f.y - old.y) / DT, 1e-6); // some cannot move at all
+      const pace = speedOf(f, w) / Math.max(speedOf(f, w), Math.hypot(f.x - old.x, f.y - old.y) / DT, 1e-6); // some cannot move at all
       seen.set(i, { x: f.x, y: f.y });
       return mates(w, i, seat) ? [] : [{ f, vx: ((f.x - old.x) / DT) * pace, vy: ((f.y - old.y) / DT) * pace }];
     });
