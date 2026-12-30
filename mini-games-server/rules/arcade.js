@@ -1,7 +1,7 @@
 // Rules of Puddle Kings. The server runs them; the browser uses `move` to show your own steps at once.
 // Places are measured in cells. A player is in the cell that holds the middle of their body.
-import { GUNS, AMMO, HEARTS, OPEN_TRAITS, PERKS, TRAITS, statsOf, sumOf } from './arcade-gear.js';
-import { SWIFT, dashed, followUp, fooled, harder, hasPowers, landed, loaded, newMind, packPowers, patches, shrugs, takeRules, tick as tickPowers, unpackPowers } from './arcade-powers.js';
+import { GUNS, AMMO, HEARTS, LATE, OPEN_TRAITS, PERKS, TRAITS, statsOf, sumOf } from './arcade-gear.js';
+import { SWIFT, dashed, followUp, fooled, harder, hasPowers, landed, rainOn, loaded, newMind, packPowers, patches, shrugs, takeRules, tick as tickPowers, unpackPowers } from './arcade-powers.js';
 import { packSweep } from './arcade-giants.js';
 
 export const DT = 1 / 60;
@@ -15,6 +15,11 @@ const BIG_SAFE = ticks(0.75); // a boss in a duel
 const WEARY = ticks(0.35); // and while it is out of breath
 export const COLD = ticks(3);
 const HOP = { cells: 2, time: ticks(0.4) };
+const SMALL = { least: 2, time: ticks(0.3) }; // the small ones of a Splitter come down just outside of the water, and at least so many cells away
+const MOST_CHARGE = ticks(5); // it is full long before that
+const LASH = 2.2; // cells; a lash reaches no further to the sides than this, however long it is
+const WHIRL = { near: 0.5, pull: 0.4 }; // cells around the water, and how far it takes them
+const DANCE = ticks(10); // between two times of rain
 const STAGGER = ticks(0.09); // between the bombs of one shot
 const EARLY = ticks(0.25); // a shot asked for this long before the weapon is ready still counts
 const WALK = 3; // cells a second
@@ -30,9 +35,11 @@ export const DROPS = {
   p: { name: 'Surprise', chance: 0.07 }, // some ammo for a while
   o: { name: 'Bubble', chance: 0.05 }, // stops the next hit
   l: { name: 'Extra life', chance: 0.015 }, // stand up again instead of being out
+  s: { name: 'Quick Shoes', chance: 0.05, late: true }, // faster for a while. `late`: older apps do not know it
 };
 const DROP_TIME = ticks(12); // then it is gone
 const PERK_TIME = ticks(15);
+const SHOES = ticks(8);
 const SURPRISES = ['quick', 'long', 'ice', 'bounce', 'wide', 'power'];
 const GROW = { every: ticks(1.5), upTo: 0.6, away: 2.5 }; // boxes come back, up to this part of them, and never right beside someone
 const TOUGH = 0.12; // the part of the boxes that takes three hits
@@ -578,7 +585,7 @@ function shuffle(list, random) {
  */
 export const newPlayer = (kit, seat, x, y) => ({
   seat, home: [x, y], alive: true, x, y, dir: 3, moving: false, gun: kit.gun, ammo: [...kit.ammo], traits: [...kit.traits ?? []], hearts: heartsOf(kit), most: heartsOf(kit), lost: 0, dealt: 0, aim: null, wish: null,
-  load: 0, fill: 0, rounds: statsOf(kit).mag, rush: 0, way: 0, wind: 0, safe: 0, cold: 0, by: -1, kos: 0, outAt: null, back: 0,
+  load: 0, fill: 0, charge: 0, rounds: statsOf(kit).mag, rush: 0, way: 0, wind: 0, safe: 0, cold: 0, by: -1, kos: 0, outAt: null, back: 0,
   swift: 0, ...(hasPowers(kit.traits) && { powers: true, mind: newMind() }), // `swift` is how long they are faster
   lives: 0, bubble: kit.traits?.includes('pocket') ? 1 : 0, perk: null, // from boxes, see DROPS; `perk` is { id, left } while its ammo is loaded
 });
@@ -587,8 +594,8 @@ const heartsOf = ({ hearts = HEARTS, traits }) => hearts + (traits?.includes('br
 const knows = (p, id) => !!p.traits?.includes(id); // a trait, see TRAITS
 
 /** `kits` has one entry per seat: { gun, ammo }, and in the story also `traits`, or null for an empty seat. */
-/** For the story: in a `gang` the seats of team 1 stand together, `until` ends the game after so many seconds, and a kit may bring its own `hearts`. `drops` says what boxes may leave behind. */
-export function createWorld({ map, kits, teams = false, gang = false, until = 0, drops = Object.keys(DROPS).join(''), random = Math.random }) {
+/** For the story: in a `gang` the seats of team 1 stand together, `until` ends the game after so many seconds, and a kit may bring its own `hearts`. `drops` says what boxes may leave behind. Without `late` there is nothing in it that older apps do not know. */
+export function createWorld({ map, kits, teams = false, gang = false, until = 0, late = true, drops = Object.keys(DROPS).filter((sign) => late || !DROPS[sign].late).join(''), random = Math.random }) {
   const { wide, tall } = sizeOf(map);
   const spawns = spawnsOf(map);
   const mid = (wide - 1) / 2;
@@ -602,7 +609,7 @@ export function createWorld({ map, kits, teams = false, gang = false, until = 0,
   });
   const grid = createGrid(map, random);
   return {
-    map, wide, tall, teams, gang, until, drops, random, tick: -COUNTDOWN, grid, version: 1, players, shots: [], blasts: new Map(), nextId: 1, over: null,
+    map, wide, tall, teams, gang, until, late, drops, random, tick: -COUNTDOWN, grid, version: 1, players, shots: [], blasts: new Map(), nextId: 1, over: null,
     lying: new Map(), // by cell: how long what a box left stays there
     boxes: grid.flatMap((c, i) => (isBox(c) ? [i] : [])), // where they can come back
     crown: isCrown(map) ? { king: -1, points: players.map(() => 0) } : null, // points in ticks
@@ -619,7 +626,7 @@ const safeFor = (p) => Math.round(SAFE * (knows(p, 'slip') ? 1.5 : 1) * 1.25 ** 
 const coldFor = (p) => (knows(p, 'unmoved') ? 0 : Math.round(COLD * (knows(p, 'socks') ? 0.5 : 1) * 0.67 ** sumOf(p.traits).dry));
 export const seconds = (w) => w.tick * DT;
 /** Against a boss everybody shoots further, see arcade-duel.js. */
-export const rangeOf = (w, p) => statsOf(p).range + (w.wave?.duel && !p.kind ? 5 : 0);
+export const rangeOf = (w, p) => statsOf(p).range + (w.wave?.duel && !p.kind ? (GUNS[p.gun].fan ? 3 : 5) : 0);
 /** In cells a second. Without the world it is the speed outside of a duel. */
 export const speedOf = (p, w) => WALK * (w?.wave?.duel && !p.kind ? DUEL_PACE : 1) * (p.pace ?? 1) * (knows(p, 'feet') ? 1.08 : 1) * 1.08 ** sumOf(p.traits).pace * (p.swift ? SWIFT.pace : 1) * (p.cold ? 0.55 : 1);
 export const cellOf = (p) => [Math.round(p.x), Math.round(p.y)];
@@ -717,7 +724,7 @@ export const canDash = (p) => (knows(p, 'boots') ? !p.rush && p.wind <= dashRest
 export function move(w, p, dir, also = 0, dash = 0) {
   if (p.wind) p.wind -= 1;
   if (p.swift) p.swift -= 1;
-  if (dash && canDash(p)) Object.assign(p, { rush: DASH.time, way: (dir || p.dir) * 5 + (dir ? also : 0), wind: p.wind + dashRest(p), ...(knows(p, 'stream') && { swift: DASH.time + SWIFT.time }) });
+  if (dash && canDash(p)) Object.assign(p, { rush: DASH.time, way: (dir || p.dir) * 5 + (dir ? also : 0), wind: p.wind + dashRest(p), ...(knows(p, 'stream') && { swift: Math.max(p.swift ?? 0, DASH.time + SWIFT.time) }) });
   const rushes = p.rush > 0;
   if (rushes) {
     p.rush -= 1;
@@ -812,8 +819,31 @@ export function reach(w, bx, by, { splash, round = false }) {
   return cells;
 }
 
-/** What gets wet when a shot comes down at x, y. */
-export const splashOf = (w, shot) => reach(w, shot.x, shot.y, shot);
+/** A lash of water: every cell in front of fx, fy as far as x, y, that nothing hides. Not the cell it comes from. */
+function lash(w, { fx, fy, x: tx, y: ty, splash }) {
+  const long = Math.hypot(tx - fx, ty - fy) || 1;
+  const [ux, uy] = [(tx - fx) / long, (ty - fy) / long];
+  const [ox, oy] = [Math.round(fx), Math.round(fy)];
+  const far = long + splash + 0.3;
+  const cells = new Map();
+  for (let y = Math.max(0, Math.floor(fy - far)); y <= Math.min(w.tall - 1, Math.ceil(fy + far)); y += 1) {
+    for (let x = Math.max(0, Math.floor(fx - far)); x <= Math.min(w.wide - 1, Math.ceil(fx + far)); x += 1) {
+      const [dx, dy] = [x - fx, y - fy];
+      const away = Math.hypot(dx, dy);
+      if ((x === ox && y === oy) || '#~'.includes(at(w, x, y)) || away > far || dx * ux + dy * uy < away * 0.5 || Math.abs(dx * uy - dy * ux) > LASH) continue;
+      let open = true;
+      for (let d = 0.25; d < away && open; d += 0.25) {
+        const [cx, cy] = [Math.round(fx + (dx * d) / away), Math.round(fy + (dy * d) / away)];
+        open = (cx === x && cy === y) || (cx === ox && cy === oy) || !solid(at(w, cx, cy));
+      }
+      if (open) cells.set(y * w.wide + x, { x, y, sides: 0 });
+    }
+  }
+  for (const c of cells.values()) for (let d = 1; d <= 4; d += 1) { const [cx, cy] = [c.x + DIRS[d][0], c.y + DIRS[d][1]]; if (cx >= 0 && cx < w.wide && cells.has(cy * w.wide + cx)) c.sides |= 1 << (d - 1); }
+  return [...cells.values()];
+}
+/** What gets wet when a shot comes down at x, y. A lash also needs to know where it comes from: fx, fy. */
+export const splashOf = (w, shot) => (shot.fan ? lash(w, shot) : reach(w, shot.x, shot.y, shot));
 
 // ---------- shooting ----------
 
@@ -844,10 +874,11 @@ function rollEnd(w, p, ux, uy, far) {
 
 /** Where the bombs of a player come down when they point at `to`: { x, y, time, wait }, times in ticks. */
 export function landings(w, p, to) {
-  const { near = 0, drops, flight, roll, pair } = statsOf(p);
+  const { near = 0, drops, flight, roll, pair, fan } = statsOf(p);
   const range = rangeOf(w, p);
   const far = Math.hypot(to.x - p.x, to.y - p.y);
   const [ux, uy] = far > 0.05 ? [(to.x - p.x) / far, (to.y - p.y) / far] : DIRS[p.dir];
+  if (fan) return [[ux, uy], ...(pair ? [[-uy, ux]] : [])].map(([x, y]) => ({ x: Math.round(p.x + x * range), y: Math.round(p.y + y * range), time: ticks(flight[0]), wait: 0 })); // the second barrel lashes to the side
   const list = [];
   for (const before of drops) {
     const [x, y] = roll ? rollEnd(w, p, ux, uy, range) : landing(w, p.x, p.y, ux, uy, Math.max(near, Math.min(far, range) - before));
@@ -871,16 +902,17 @@ function targetOf(w, seat, to) {
 
 function shoot(w, seat, to) {
   const p = w.players[seat];
-  const { rocket = false, roll = false, pierce = false, soft = 1, splash, round = false, damage, cold, hops, crush, reload, gap, homing } = p.powers ? loaded(p, statsOf(p), to.target) : statsOf(p);
+  const { rocket = false, roll = false, pierce = false, fan = false, geyser = false, soft = 1, splash, round = false, damage, cold, hops, crush, reload, gap, homing, cluster, whirl } = p.powers ? loaded(p, statsOf(p), to.target) : statsOf(p);
   p.rounds -= 1;
   p.fill = ticks(reload);
   p.load = p.rounds > 0 ? ticks(gap) : p.fill;
   p.aim = angleTo(p, to);
   const target = homing ? targetOf(w, seat, to) : -1;
   for (const { x, y, time, wait } of landings(w, p, to)) {
-    w.shots.push({ id: w.nextId, owner: seat, rocket, roll, pierce, soft, fx: p.x, fy: p.y, x, y, left: time + wait, time, splash, round, damage, cold, hops, crush, hop: false, ...(target >= 0 && { target, gx: x, gy: y }) });
+    w.shots.push({ id: w.nextId, owner: seat, rocket, roll, pierce, soft, fx: p.x, fy: p.y, x, y, left: time + wait, time, splash, round, damage, cold, hops, crush, hop: false, cluster, whirl, ...(fan && { fan, spare: seat }), ...(geyser && { geyser }), ...(target >= 0 && { target, gx: x, gy: y }) });
     w.nextId += 1;
   }
+  p.charge = 0;
 }
 /** A bomb with a sensor turns towards its target. */
 function follow(w, s) {
@@ -900,6 +932,30 @@ export function hopOf(w, { fx, fy, x, y, hops }) {
   if (!hops || far < 0.5) return null;
   const [cx, cy] = landing(w, x, y, (x - fx) / far, (y - fy) / far, HOP.cells);
   return cx === x && cy === y ? null : { x: cx, y: cy, time: HOP.time };
+}
+
+/** The bombs that come out of one when it is down: it bounces on, and with a Splitter two small ones jump to its sides. */
+export function afterOf(w, shot) {
+  const { x, y, fx, fy } = shot;
+  const list = [];
+  const jump = (to, more) => list.push({ ...shot, fx: x, fy: y, x: to.x, y: to.y, left: HOP.time, time: HOP.time, hop: true, roll: false, cluster: false, ...more });
+  const on = hopOf(w, shot);
+  if (on) jump(on, { hops: shot.hops - 1, ...(shot.target >= 0 && { gx: on.x, gy: on.y }) });
+  const far = Math.hypot(x - fx, y - fy);
+  if (!shot.cluster || far < 0.5) return list;
+  for (const side of [-1, 1]) {
+    const [cx, cy] = landing(w, x, y, (-(y - fy) / far) * side, ((x - fx) / far) * side, Math.max(SMALL.least, shot.splash + 1));
+    if (cx !== x || cy !== y) jump({ x: cx, y: cy }, { left: SMALL.time, time: SMALL.time, hops: 0, splash: 0, round: false, damage: Math.max(1, shot.damage - 1), rocket: false, pierce: false, fan: false, geyser: false, target: -1, whirl: false });
+  }
+  return list;
+}
+/** The splash takes everyone near along to its middle. */
+function suckIn(w, { owner, x, y, fx, fy, splash, fan }) {
+  const [mx, my] = fan ? [(fx + x) / 2, (fy + y) / 2] : [x, y];
+  for (const o of w.players) {
+    if (!o?.alive || o.safe || o.big || o.huge || o.cover === 2 || (o.kind && !o.pace) || knows(o, 'unmoved') || friends(w, owner, o.seat) || Math.hypot(o.x - mx, o.y - my) > splash + WHIRL.near) continue;
+    for (const [axis, to] of [['x', mx], ['y', my]]) if (o[axis] !== to) slide(w, o, axis, Math.sign(to - o[axis]), Math.min(WHIRL.pull, Math.abs(to - o[axis])));
+  }
 }
 
 export function change(w, i, c) {
@@ -922,12 +978,14 @@ function dropOf(w, crush) {
   return '';
 }
 /** Whoever walks over something takes it, unless it is of no use to them. The gang of the story leaves it alone. */
-export const wantsDrop = (p, sign) => !p.kind && (sign === 'h' ? p.hearts < p.most : sign === 'o' ? !p.bubble : sign === 'l' ? !p.lives : sign === 'p' && !p.perk);
+export const wantsDrop = (p, sign) => !p.kind && (sign === 'h' ? p.hearts < p.most : sign === 'o' ? !p.bubble : sign === 'l' ? !p.lives : sign === 's' ? !(p.swift > SWIFT.time) : sign === 'p' && !p.perk);
 function pickUp(w, p) {
   const [mx, my] = cellOf(p);
   if (knows(p, 'sticky')) for (const dy of [-1, 0, 1]) for (const dx of [-1, 0, 1]) take(w, p, mx + dx, my + dy);
   else take(w, p, mx, my);
 }
+/** How much longer what they find lasts. */
+const longer = (p) => (knows(p, 'stretch') ? 1.5 : 1) * 1.25 ** sumOf(p.traits).last;
 function take(w, p, x, y) {
   const twice = knows(p, 'jackpot') ? 2 : 1;
   const sign = at(w, x, y);
@@ -935,9 +993,10 @@ function take(w, p, x, y) {
   if (sign === 'h') p.hearts = Math.min(p.most, p.hearts + (knows(p, 'pockets') ? 2 : 1) * twice);
   if (sign === 'o') p.bubble = twice;
   if (sign === 'l') p.lives = twice;
+  if (sign === 's') p.swift = Math.round(SHOES * longer(p) * twice);
   if (sign === 'p') {
     const fresh = SURPRISES.filter((id) => !p.ammo.includes(id));
-    p.perk = { id: fresh[Math.floor(w.random() * fresh.length)] ?? 'power', left: Math.round(PERK_TIME * (knows(p, 'stretch') ? 1.5 : 1) * 1.25 ** sumOf(p.traits).last * twice) };
+    p.perk = { id: fresh[Math.floor(w.random() * fresh.length)] ?? 'power', left: Math.round(PERK_TIME * longer(p) * twice) };
     p.ammo.push(p.perk.id);
   }
   change(w, y * w.wide + x, '.');
@@ -984,10 +1043,11 @@ function placeChest(w) {
 
 /** A bomb comes down: water everywhere, boxes break, and it may bounce on. */
 export function burst(w, shot) {
-  const { x: sx, y: sy, owner, damage, soft = 1, cold } = shot;
+  const { owner, damage, soft = 1, cold } = shot;
   const cells = splashOf(w, shot);
   if (w.players[owner]?.powers) landed(w, w.players[owner], shot);
-  const on = hopOf(w, shot);
+  if (shot.whirl && w.over === null) suckIn(w, shot);
+  const next = afterOf(w, shot);
   const towers = new Set();
   for (const { x, y, sides } of cells) {
     const i = y * w.wide + x;
@@ -999,9 +1059,7 @@ export function burst(w, shot) {
     if (team >= 0 && team !== teamOf(owner)) towers.add(team);
   }
   for (const team of towers) hitTower(w, team, damage * soft);
-  if (!on) return;
-  w.shots.push({ ...shot, id: w.nextId, fx: sx, fy: sy, x: on.x, y: on.y, left: on.time, time: on.time, hops: shot.hops - 1, hop: true, roll: false, ...(shot.target >= 0 && { gx: on.x, gy: on.y }) });
-  w.nextId += 1;
+  for (const s of next) { w.shots.push({ ...s, id: w.nextId }); w.nextId += 1; }
 }
 
 /** Now and then a box comes back where one was, so there is always something to hide behind. */
@@ -1030,7 +1088,7 @@ function comeBack(w, p) {
   p.back -= 1;
   if (p.back > 0) return;
   const [x, y] = p.home;
-  Object.assign(p, { alive: true, x, y, dir: 3, hearts: p.most, load: 0, fill: 0, rounds: statsOf(p).mag, rush: 0, wind: 0, cold: 0, safe: BACK_SAFE, outAt: null, back: 0 });
+  Object.assign(p, { alive: true, x, y, dir: 3, hearts: p.most, load: 0, fill: 0, charge: 0, rounds: statsOf(p).mag, rush: 0, wind: 0, cold: 0, safe: BACK_SAFE, outAt: null, back: 0 });
 }
 
 /** Where a rolling bomb is now. */
@@ -1133,6 +1191,7 @@ export function step(w, inputs) {
     if (!p?.alive) return;
     for (const key of ['safe', 'cold', 'load']) p[key] = Math.max(0, p[key] - 1);
     if (p.fill > 0 && (p.fill -= 1) === 0) p.rounds = statsOf(p).mag;
+    if (GUNS[p.gun].charge && !p.load && p.charge < MOST_CHARGE) p.charge += 1;
     if (p.frozen) { p.frozen -= 1; p.moving = false; p.wish = null; return; }
     const rushes = p.rush > 0;
     for (const { dir, also, dash = 0, aim, target = -1, fire } of [inputs[seat] ?? []].flat()) {
@@ -1144,6 +1203,11 @@ export function step(w, inputs) {
     }
     if (p.powers && w.over === null) tickPowers(w, p, rushes && !p.rush);
     pickUp(w, p);
+    const dances = p.ammo.length && w.over === null ? statsOf(p).rains : 0;
+    if (dances) { // it rains as soon as somebody is there
+      p.dance = (p.dance ?? 0) + 1;
+      if (p.dance >= DANCE / dances && rainOn(w, p)) p.dance = 0;
+    }
     if (p.perk && (p.perk.left -= 1) <= 0) endPerk(p);
     if (!p.wish || w.over !== null) return;
     if (!p.load) { shoot(w, seat, p.kind && w.patches ? fooled(w, p, p.wish) : p.wish); p.wish = null; } else if ((p.wish.left -= 1) <= 0) p.wish = null;
@@ -1289,17 +1353,20 @@ export function ranking(w) {
 // ---------- over the wire ----------
 
 const round = (n) => Math.round(n * 1e4) / 1e4;
-const GUN_IDS = Object.keys(GUNS);
-const AMMO_IDS = [...Object.keys(AMMO), ...Object.keys(PERKS)].toSpliced(2, 0, 'lucky'); // an ammo that is gone: older apps still count it
-const KINDS = ['rocket', 'roll', 'pierce']; // or none of them
+const lateLast = (ids, late) => [...ids.filter((id) => !late.includes(id)), ...late]; // older apps count on the numbers of the others
+export const GUN_IDS = lateLast(Object.keys(GUNS), LATE.guns);
+export const AMMO_IDS = lateLast([...Object.keys(AMMO), ...Object.keys(PERKS)], LATE.ammo).toSpliced(2, 0, 'lucky'); // an ammo that is gone: older apps still count it
+const KINDS = ['rocket', 'roll', 'pierce', 'fan', 'geyser']; // or none of them
 const TRAIT_IDS = Object.keys(TRAITS);
 /** One bit for each of the open traits. Those of a class are a list of their own, because older apps do not know them. */
 const packTraits = (p) => (p.traits ?? []).reduce((sum, id) => sum + (OPEN_TRAITS.includes(id) ? 2 ** TRAIT_IDS.indexOf(id) : 0), 0);
 /** What few players have, at the end of their list. */
 function packExtras(p) {
   const traits = packTraits(p);
-  const found = p.lives || p.bubble || p.perk || traits || p.powers;
-  return [...(p.kind || found ? [p.kind ?? 0, p.fuse ?? 0, p.cover ?? 0] : []), ...(found ? [p.lives, p.bubble, p.perk?.left ?? 0] : []), ...(traits || p.powers ? [traits] : []), ...(p.powers ? [p.traits.flatMap((id) => (OPEN_TRAITS.includes(id) ? [] : [TRAIT_IDS.indexOf(id)])), p.swift] : [])];
+  const charge = GUNS[p.gun].charge ? p.charge : 0;
+  const more = p.powers || p.swift || charge;
+  const found = p.lives || p.bubble || p.perk || traits || more;
+  return [...(p.kind || found ? [p.kind ?? 0, p.fuse ?? 0, p.cover ?? 0] : []), ...(found ? [p.lives, p.bubble, p.perk?.left ?? 0] : []), ...(traits || more ? [traits] : []), ...(more ? [p.traits.flatMap((id) => (OPEN_TRAITS.includes(id) ? [] : [TRAIT_IDS.indexOf(id)])), p.swift] : []), ...(charge ? [charge] : [])];
 }
 export function pack(w) {
   return {
@@ -1327,14 +1394,14 @@ export function unpack(s) {
     ...unpackPowers(s),
     players: s.players.map((p, seat) => p && {
       seat,
-      alive: !!p[0], x: p[1], y: p[2], dir: p[3], moving: !!p[4], gun: GUN_IDS[p[5]], ammo: p[6].map((a) => AMMO_IDS[a]), hearts: p[7], aim: p[8], load: p[9], safe: p[10], cold: p[11], by: p[12], kos: p[13], back: p[15], most: p[16] ?? HEARTS, rounds: p[17] ?? 1, fill: p[18] ?? 0, wind: p[19] ?? 0, rush: p[20] ?? 0, way: p[21] ?? 0, kind: p[22], fuse: p[23] ?? 0, cover: p[24] ?? 0, lives: p[25] ?? 0, bubble: p[26] ?? 0, perk: p[27] ?? 0, traits: [...(p[28] ? OPEN_TRAITS.filter((_, i) => p[28] & (1 << i)) : []), ...(p[29] ?? []).map((i) => TRAIT_IDS[i])], swift: p[30] ?? 0,
+      alive: !!p[0], x: p[1], y: p[2], dir: p[3], moving: !!p[4], gun: GUN_IDS[p[5]], ammo: p[6].map((a) => AMMO_IDS[a]), hearts: p[7], aim: p[8], load: p[9], safe: p[10], cold: p[11], by: p[12], kos: p[13], back: p[15], most: p[16] ?? HEARTS, rounds: p[17] ?? 1, fill: p[18] ?? 0, wind: p[19] ?? 0, rush: p[20] ?? 0, way: p[21] ?? 0, kind: p[22], fuse: p[23] ?? 0, cover: p[24] ?? 0, lives: p[25] ?? 0, bubble: p[26] ?? 0, perk: p[27] ?? 0, traits: [...(p[28] ? OPEN_TRAITS.filter((_, i) => p[28] & (1 << i)) : []), ...(p[29] ?? []).map((i) => TRAIT_IDS[i])], swift: p[30] ?? 0, charge: p[31] ?? 0,
     }),
     cores: s.cores?.map((hearts) => ({ hearts })) ?? null,
     crown: s.crown && { king: s.crown[0], points: s.crown.slice(1) },
     trip: s.trip ? { open: s.trip[0], valve: s.trip[1], water: s.trip[2], done: !!s.trip[3] } : null,
     chest: s.chest,
     chests: s.chests,
-    shots: s.shots.map(([id, owner, kind, fx, fy, x, y, left, time, splash, wide, cold, hop, handless, gx, gy, target = -1]) => ({ id, owner, rocket: kind === 0, roll: kind === 1, pierce: kind === 2, fx, fy, x, y, left, time, splash, round: !!wide, cold: !!cold, hop: !!hop, handless: !!handless, gx, gy, target })),
+    shots: s.shots.map(([id, owner, kind, fx, fy, x, y, left, time, splash, wide, cold, hop, handless, gx, gy, target = -1]) => ({ id, owner, rocket: kind === 0, roll: kind === 1, pierce: kind === 2, fan: kind === 3, geyser: kind === 4, fx, fy, x, y, left, time, splash, round: !!wide, cold: !!cold, hop: !!hop, handless: !!handless, gx, gy, target })),
     wave: s.wave ?? null,
     bullets: (s.bullets ?? []).map(([x, y, vx, vy, wait]) => ({ x: x / 100, y: y / 100, vx: vx / 100, vy: vy / 100, wait })), // cells, and cells a second
     blasts: s.blasts.map(([i, sides, left, cold]) => ({ i, sides, left, cold: !!cold })),

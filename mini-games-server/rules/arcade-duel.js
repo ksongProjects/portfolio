@@ -7,6 +7,7 @@ import { BREATH, GIANTS, MOVES, lengthOf, newSweep, soaks } from './arcade-giant
 
 const ticks = (seconds) => Math.round(seconds / DT);
 const HIT = 0.46; // cells between the middles; a little less than it looks
+const SHOES = 0.35; // the part of the gifts that are Quick Shoes
 const MOST = 90; // drops at the same time
 const GIFT = ticks(13); // now and then something to find, because there are no boxes to break
 const TOUGH = { twig: 1.3, crumb: 1.3, mirage: 1.7 }; // times the hearts of the boss, because it is easier to hit here; 2.2 for the really big ones
@@ -175,5 +176,5 @@ export function runDuel(w) {
   if (wave.gift > 0) return;
   wave.gift = GIFT;
   const free = w.grid.flatMap((c, i) => ((i % w.wide - (w.wide - 1) / 2) * wave.side < -1 && c === '.' ? [i] : []));
-  if (free.length && !w.grid.some(isDrop)) lay(w, free[Math.floor(w.random() * free.length)], me.hearts < me.most ? 'h' : me.bubble ? 'p' : 'o');
+  if (free.length && !w.grid.some(isDrop)) lay(w, free[Math.floor(w.random() * free.length)], w.late && !me.swift && w.random() < SHOES ? 's' : me.hearts < me.most ? 'h' : me.bubble ? 'p' : 'o');
 }

@@ -70,7 +70,7 @@ export function createTale(id, kit = {}, random = Math.random) {
   if (!kit.grand) stop = { ...stop, waves: stop.waves.filter((text) => !VOID_GIANTS.some((giant) => text.startsWith(giant))) };
   const { goal } = stop;
   const own = { gun: STARTER, ammo: [], ...kit, ...stop.lend };
-  const w = createWorld({ map: stop.map, kits: Array.from({ length: seatsOf('solo') }, (_, i) => (i ? null : { gun: own.gun, ammo: own.ammo, traits: own.traits })), random });
+  const w = createWorld({ map: stop.map, kits: Array.from({ length: seatsOf('solo') }, (_, i) => (i ? null : { gun: own.gun, ammo: own.ammo, traits: own.traits })), random, late: kit.late ?? true });
   w.players.length = FIRST_FOE;
   const me = w.players[0];
   for (const f of kit.found ?? []) {
@@ -117,7 +117,7 @@ export function createTale(id, kit = {}, random = Math.random) {
   for (const id2 of stop.pals) help(w, id2);
   return w;
 }
-const GUN_IDS = Object.fromEntries(['pistol', 'blaster', 'bazooka', 'rapid', 'bowler', 'mortar'].map((g) => [g, 1]));
+const GUN_IDS = Object.fromEntries(['pistol', 'blaster', 'bazooka', 'rapid', 'bowler', 'mortar', 'whip', 'faithful'].map((g) => [g, 1]));
 
 /** Someone on your side, in a seat of their own. */
 function friend(w, seat, id, place, hearts = KINDS[id].hearts) {
@@ -582,7 +582,7 @@ function came(w, seat, id) {
   const p = w.players[seat];
   const me = w.players[0];
   p.walk = p.pace;
-  if (id === 'king') Object.assign(p, { gun: me.gun, ammo: me.ammo.filter((a) => !['homing', 'power', 'quick', 'twin'].includes(a)) }); // your own weapon
+  if (id === 'king') Object.assign(p, { gun: me.gun, ammo: me.ammo.filter((a) => !['homing', 'power', 'quick', 'twin', 'downpour'].includes(a)) }); // your own weapon
   if (id === 'thirst') Object.assign(p, { cover: 2 });
   if (id === 'mirage') split(w, seat, 2);
   if (wave.duels && BOSSES.has(id)) openDuel(w, seat, id);

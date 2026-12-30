@@ -1,4 +1,4 @@
-import { BLAST, DASH, DIRS, DT, TIDE, at, canSee, cellOf, comesBack, hopOf, inRush, isBox, isCrown, isDrop, isFloor, isFree, isSiege, landings, mates, onHill, partOf, ringOf, rollAt, seconds, secondsToCross, speedOf, splashOf, surpriseCells, surpriseNow, teamOf, tideOf, towerAt, wantsDrop, wayOf } from './arcade.js';
+import { BLAST, DASH, DIRS, DT, TIDE, at, afterOf, canSee, cellOf, comesBack, inRush, isBox, isCrown, isDrop, isFloor, isFree, isSiege, landings, mates, onHill, partOf, ringOf, rollAt, seconds, secondsToCross, speedOf, splashOf, surpriseCells, surpriseNow, teamOf, tideOf, towerAt, wantsDrop, wayOf } from './arcade.js';
 import { AMMO, FAIR_SLOTS, GUNS, STARTER, slotsOf, statsOf } from './arcade-gear.js';
 
 const MARGIN = 0.12; // seconds kept free before and after a splash
@@ -29,8 +29,7 @@ function dangers(w, seat) {
         mark(Math.round(now.y) * w.wide + Math.round(now.x), 0, (s.left - left) * DT + 0.2);
       }
     }
-    const on = hopOf(w, s);
-    if (on) splash(on.x, on.y, s, (s.left + on.time) * DT);
+    for (const o of afterOf(w, s)) splash(o.x, o.y, o, (s.left + o.time) * DT);
   }
   for (const [i, blast] of w.blasts) if (blast.wet.some((o) => !mates(w, o.owner, seat))) mark(i, 0, blast.left * DT);
   const s = surpriseNow(w);
@@ -118,15 +117,19 @@ export function createArcadeBot(skill, random = Math.random, dashes = true) {
   /** Would this shot get the player itself wet? */
   const risky = (w, p, to) => {
     const stats = statsOf(p);
+    if (stats.fan) return false; // its water does nothing to who holds it
     const [x, y] = cellOf(p);
     return landings(w, p, to).some((l) => {
-      const on = hopOf(w, { fx: p.x, fy: p.y, x: l.x, y: l.y, hops: stats.hops });
-      return [l, on].some((o) => o && splashOf(w, { ...stats, x: o.x, y: o.y }).some((c) => Math.abs(c.x - x) + Math.abs(c.y - y) < 1));
+      const shot = { ...stats, fx: p.x, fy: p.y, x: l.x, y: l.y };
+      return [shot, ...afterOf(w, shot)].some((o) => splashOf(w, o).some((c) => Math.abs(c.x - x) + Math.abs(c.y - y) < 1));
     });
   };
 
   /** Does a shot get there? One that rolls may meet something before. */
   const gets = (w, p, to) => !statsOf(p).roll || landings(w, p, to).some((l) => Math.hypot(l.x - p.x, l.y - p.y) > Math.hypot(to.x - p.x, to.y - p.y) - 1);
+
+  /** Is it worth waiting, because the weapon still fills? The good ones know that. */
+  const fills = (p) => !!GUNS[p.gun].charge && statsOf(p).full < (skill < 0.4 ? 0.5 : 1);
 
   let route = null; // where players come back: how far every cell is from where this bot wants to go
   const guards = (w, seat) => seat % 3 === 0 && !inRush(w);
@@ -274,7 +277,7 @@ export function createArcadeBot(skill, random = Math.random, dashes = true) {
       aim = { x: target.x, y: target.y, target: target.target ?? -1 };
       target.left -= 1;
       if (target.left <= 0) { fire = risky(w, p, aim) ? 0 : 1; target = null; /* it walked on since it chose this */ rest = p.rounds > 1 ? ((1 - skill) * 30 + random() * 14) * (statsOf(p).mag > 3 ? 0.2 : 1) : ((1 - skill) * 70 + random() * 40) * Math.min(1, statsOf(p).reload); }
-    } else if (!p.load && (rest -= 1) <= 0) {
+    } else if (!p.load && !fills(p) && (rest -= 1) <= 0) {
       const to = pickTarget(w, seat, foes);
       if (to) target = { ...to, left: statsOf(p).mag > 3 && p.rounds < statsOf(p).mag ? 2 : 4 + (1 - skill) * 10 };
       else rest = 12;
