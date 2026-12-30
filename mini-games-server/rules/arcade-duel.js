@@ -73,6 +73,23 @@ export const PATTERNS = {
     if (k >= 0) for (const half of [1, -1]) add(w, p, ahead, 3.9 + rage * 0.6, { y: mid + Math.sin(mind.turn + k * 0.42) * mid * 0.95 * half, wait: 0.2 });
     return t >= ticks(3.6);
   },
+  /** Drops appear around the boss like the hours of a clock, one after the other, and at twelve all of them come. */
+  dial(w, p, t, { me, rage }) {
+    const [hour, strike] = [0.13, 1.9];
+    const k = beat(t % ticks(3), hour, 12);
+    if (k >= 0) {
+      const a = (k / 12) * TAU - Math.PI / 2;
+      const at = { x: p.x + Math.cos(a) * 2.3, y: Math.max(0, Math.min(w.tall - 1, p.y + Math.sin(a) * 2.3)) };
+      add(w, p, towards(at, me), 4 + rage * 0.7, { ...at, wait: strike - k * hour });
+    }
+    return t >= ticks(6);
+  },
+  /** Drops rise from the lower edge and fall from the upper one, in turns, with room between them. */
+  swell(w, p, t, { rage }) {
+    const k = beat(t, 1.15 - rage * 0.2, 4);
+    if (k >= 0) for (let x = k % 3; x < w.wide; x += 3) add(w, p, k % 2 ? Math.PI / 2 : -Math.PI / 2, 3 + rage * 0.6, { x, y: k % 2 ? 0 : w.tall - 1, wait: 0.7 });
+    return t >= ticks(4.8);
+  },
 };
 const BOOKS = {
   boss: ['fan', 'wall', 'rain', 'ring'], mirage: ['stream', 'spiral', 'fan', 'rain'], king: ['wall', 'fan', 'ring', 'stream'], thirst: ['ring', 'snake', 'rain', 'wall', 'spiral'],

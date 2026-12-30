@@ -3,7 +3,7 @@ import test from 'node:test';
 import { ArcadeRoom } from '../arcade-room.js';
 import { createProfiles } from '../arcade-profiles.js';
 import { DT, pack, sizeOf, unpack } from '../rules/arcade.js';
-import { BREATH, GIANTS, MOVES, VOID_GIANTS, lengthOf, newSweep, soaks } from '../rules/arcade-giants.js';
+import { BREATH, GIANTS, MOVES, NEW_GIANTS, VOID_GIANTS, lengthOf, newSweep, soaks } from '../rules/arcade-giants.js';
 import { PATTERNS } from '../rules/arcade-duel.js';
 import { STOPS } from '../rules/arcade-tale.js';
 import { createTale, stepTale } from '../rules/arcade-tale-run.js';
@@ -57,6 +57,27 @@ test('there is always a way through every sweep, from everywhere, without a dash
   }
 });
 
+/** One of the giants that no stop has yet. */
+const alone = (id, kit = {}) => createTale({ id: 'x', no: 1, chapter: 1, map: 'town', goal: { kind: 'clear' }, waves: ['drip', `${id}^12`], stars: [], pals: [], events: [], stages: [], picks: false, crowd: 4, hard: 0 }, { gun: 'pistol', ammo: [], duels: true, grand: true, ...kit }, seeded(3));
+function face(id) {
+  const w = alone(id, { foes: true });
+  w.wave.stop.waves.shift();
+  for (let i = 0; i < 60 / DT && !giantOf(w); i += 1) { w.players[0].safe = 9; stepTale(w, null); }
+  assert.ok(giantOf(w), id);
+  return w;
+}
+test('the giants of version 1.8 stay away from older apps, and their drops leave room', () => {
+  for (const id of NEW_GIANTS) assert.deepEqual([alone(id).wave.stop.waves, alone(id, { foes: true }).wave.stop.waves.length], [['drip'], 2]);
+  for (const act of ['dial', 'swell']) {
+    const w = face('clockmaker');
+    const p = giantOf(w);
+    w.wave.bullets = [];
+    for (let t = 0; t < 1200; t += 1) if (PATTERNS[act](w, p, t, { me: w.players[0], rage: 1 })) break; else if (t === 1199) assert.fail(`${act} never ends`);
+    assert.ok(w.wave.bullets.length >= 24 && w.wave.bullets.length < 60, `${act}: ${w.wave.bullets.length}`);
+    assert.ok(w.wave.bullets.every((b) => b.wait > 0), 'you see them before they fly');
+  }
+});
+
 test('whoever stands still gets wet: every sweep goes over most of the place', () => {
   const size = sizeOf('moon');
   for (const k of Object.keys(MOVES)) {
@@ -72,8 +93,8 @@ test('whoever stands still gets wet: every sweep goes over most of the place', (
 });
 
 test('all giants of the story are huge, sweep, and get out of breath', () => {
-  for (const [id, stop] of [['boss', 'a10'], ['mirage', 'b10'], ['king', 'c10'], ['thirst', 'd10'], ['marshal', 'a9'], ['undertow', 'b5'], ['maw', 'c2']]) {
-    const w = meet(stop);
+  for (const [id, stop] of [['boss', 'a10'], ['mirage', 'b10'], ['king', 'c10'], ['thirst', 'd10'], ['marshal', 'a9'], ['undertow', 'b5'], ['maw', 'c2'], ['clockmaker'], ['leviathan']]) {
+    const w = stop ? meet(stop) : face(id);
     const giant = giantOf(w);
     assert.equal(kindOf(giant), id);
     assert.ok(giant.hearts >= KINDS[id].hearts * 2, id);

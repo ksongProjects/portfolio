@@ -59,6 +59,8 @@ export const KINDS = {
   bucketeer: { name: 'Bucketeer', gun: 'pistol', ammo: [], hearts: 1, skill: 0, pace: 0.65, points: 35 },
   siren: { name: 'Siren', gun: 'pistol', ammo: [], hearts: 2, skill: 0.25, rest: 3, pace: 0.6, points: 45 },
   twins: { name: 'Twins', gun: 'pistol', ammo: [], hearts: 1, skill: 0.25, rest: 2.8, pace: 0.8, points: 25 },
+  clockmaker: { name: 'The Clockmaker', gun: 'pistol', ammo: [], hearts: 12, skill: 0.3, rest: 3, pace: 0.7, points: 300 },
+  leviathan: { name: 'The Leviathan', gun: 'pistol', ammo: [], hearts: 12, skill: 0.3, rest: 3, pace: 0.6, points: 300 },
 };
 /** What comes instead of them where the app does not know them yet. */
 export const NEW_FOES = { sponge: 'husk', kite: 'cloudling', mole: 'sneak', bucketeer: 'mender', siren: 'frosty', twins: 'drip' };

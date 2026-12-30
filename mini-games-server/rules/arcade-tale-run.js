@@ -7,7 +7,7 @@ import { FIRST_FOE, PICK, READY, bombAt, dealCards, enter, pickCard, popper, rai
 import { createArcadeBot, distances } from './arcade-bot.js';
 import { stopOf } from './arcade-tale.js';
 import { duelMind, openDuel, runDuel } from './arcade-duel.js';
-import { VOID_GIANTS } from './arcade-giants.js';
+import { NEW_GIANTS, VOID_GIANTS } from './arcade-giants.js';
 
 const KIND_IDS = Object.keys(KINDS);
 const TOO_LONG = ticks(360); // nobody is that patient
@@ -73,7 +73,7 @@ function places(w, n, from, { room = 5, middle = false } = {}) {
 export function createTale(id, kit = {}, random = Math.random) {
   let stop = typeof id === 'string' ? stopOf(id) : id;
   if (!kit.grand) stop = { ...stop, waves: stop.waves.filter((text) => !VOID_GIANTS.some((giant) => text.startsWith(giant))) };
-  if (!kit.foes) stop = { ...stop, waves: stop.waves.map(withoutNew), stages: stop.stages?.map((s) => (s.call ? { ...s, call: withoutNew(s.call) } : s)) };
+  if (!kit.foes) stop = { ...stop, waves: stop.waves.filter((text) => !NEW_GIANTS.some((giant) => text.startsWith(giant))).map(withoutNew), stages: stop.stages?.map((s) => (s.call ? { ...s, call: withoutNew(s.call) } : s)) };
   const { goal } = stop;
   const own = { gun: STARTER, ammo: [], ...kit, ...stop.lend };
   const w = createWorld({ map: stop.map, kits: Array.from({ length: seatsOf('solo') }, (_, i) => (i ? null : { gun: own.gun, ammo: own.ammo, traits: own.traits })), random, late: kit.late ?? true });

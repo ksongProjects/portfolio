@@ -20,9 +20,13 @@ export const GIANTS = {
   marshal: ['fan', 'lanes', 'stream', 'waves', 'ring', 'lanes'],
   undertow: ['snake', 'waves', 'ring', 'hoops', 'stream', 'waves'],
   maw: ['ring', 'flood', 'fan', 'arms', 'spiral', 'flood'],
+  clockmaker: ['dial', 'arms', 'stream', 'hoops', 'dial', 'lanes'],
+  leviathan: ['swell', 'waves', 'snake', 'flood', 'swell', 'waves'],
 };
 /** These come from the void, and only an app that can show them meets them. */
-export const VOID_GIANTS = ['marshal', 'undertow', 'maw'];
+export const VOID_GIANTS = ['marshal', 'undertow', 'maw', 'clockmaker', 'leviathan'];
+/** And of those, the ones that came with version 1.8. */
+export const NEW_GIANTS = ['clockmaker', 'leviathan'];
 
 const [GAP, THICK] = [1.35, 0.5]; // half of a gap, and half of a wall of water
 export const OPENING = (r) => Math.max(0.42, 1.25 / Math.max(0.5, r)); // half of the opening of a ring, as an angle
