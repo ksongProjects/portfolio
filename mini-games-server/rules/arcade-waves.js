@@ -61,6 +61,9 @@ export const KINDS = {
   twins: { name: 'Twins', gun: 'pistol', ammo: [], hearts: 1, skill: 0.25, rest: 2.8, pace: 0.8, points: 25 },
   clockmaker: { name: 'The Clockmaker', gun: 'pistol', ammo: [], hearts: 12, skill: 0.3, rest: 3, pace: 0.7, points: 300 },
   leviathan: { name: 'The Leviathan', gun: 'pistol', ammo: [], hearts: 12, skill: 0.3, rest: 3, pace: 0.6, points: 300 },
+  // The friends of chapter 5, which only apps from version 1.9 on have.
+  pip: { name: 'Pip', gun: 'rapid', ammo: [], hearts: 6, skill: 0.4, rest: 1.8, pace: 0.8, points: 0 },
+  plug: { name: 'Professor Plug', gun: 'mortar', ammo: [], hearts: 7, skill: 0.5, rest: 2.2, pace: 0.75, points: 0 },
 };
 /** What comes instead of them where the app does not know them yet. */
 export const NEW_FOES = { sponge: 'husk', kite: 'cloudling', mole: 'sneak', bucketeer: 'mender', siren: 'frosty', twins: 'drip' };

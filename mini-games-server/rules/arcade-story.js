@@ -15,6 +15,8 @@ export const CAST = {
   dot: { name: 'Dot', seat: 2 }, // listens to the tale, and has questions
   mirage: { name: 'Mirage', seat: 4, kind: 'mirage' },
   thirst: { name: 'The Thirst', seat: 5, kind: 'thirst' },
+  pip: { name: 'Pip', seat: 5, kind: 'pip' },
+  plug: { name: 'Professor Plug', seat: 3, kind: 'plug' },
 };
 
 export const CHAPTERS = [{ id: 'dry', name: 'The Big Dry', about: 'Every puddle in town is gone, and somebody took them' }];

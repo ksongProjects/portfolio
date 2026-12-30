@@ -462,6 +462,92 @@ export const TALE = [
       }),
     ],
   },
+  {
+    id: 'e', name: 'The Clockwork Sea', about: 'The rain ran down to the sea, and there something held it still', stops: [
+      stop('e1', 'The Dark Lighthouse', 'lighthouse', { kind: 'valves', n: 4, secs: 4, thing: 'lamp' }, {
+        waves: ['drip*2 kite', 'kite*2 popper', 'sneak kite*2 popper'],
+        says: [['pip', 'One! The gulls can see again!'], ['pip', 'Two! Is that a ship? It is a rock. Hello, rock.'], ['pip', 'Three! I was NOT asleep.'], ['pip', 'Four! There is the sea! …Why is it not moving?']],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 90 }],
+        scene: [
+          ['pebble', 'Three days of rain have to go somewhere. They go to the sea. So we went to look.'],
+          ['pip', 'Halt! I am Pip. I keep the light. I have kept it for nine nights, and I am not tired at… all.'],
+          ['pebble', 'Pip was asleep, standing up. So we lit the lamps, and Pip held the ladder.'],
+        ],
+        after: ['pip', 'No waves. Nine nights, and not one wave. I thought I had only stopped hearing them.'],
+      }),
+      stop('e2', 'The Toy Attic', 'attic', { kind: 'fetch', n: 4, thing: 'gear' }, {
+        waves: ['twins*2 snatcher', 'drip*2 snatcher', 'sponge drip snatcher'],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 130 }],
+        scene: [
+          ['plug', 'Do not touch anything! Professor Plug, inventor. That train is late, and it has never been late.'],
+          ['pebble', 'The attic was full of toys, and all of them were wound up. And somebody was stealing the gears.'],
+          ['plug', 'Four gears! Without them I cannot show you what I did. And I would rather not show you what I did.'],
+        ],
+        after: ['plug', 'I built a clock. A very large one. I only wanted the rain to come on time.'],
+      }),
+      stop('e3', 'Through the Marsh', 'marsh', { kind: 'walk', who: 'plug', n: 4 }, {
+        waves: ['drip kite', 'mole drip', 'mole kite'],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 65 }],
+        scene: [
+          ['plug', 'The clock stands behind the marsh. The leaves will carry us. Briefly. I have calculated how briefly.'],
+          ['dot', 'Did the Professor fall in?'],
+          ['pebble', 'A leaf sinks when you stand still on it. So we had to teach a professor to hurry.'],
+        ],
+        after: ['plug', 'I was wrong by half a second. My left shoe would like that written down.'],
+      }),
+      stop('e4', 'The Standing Sea', 'harbor', { kind: 'smash', n: 5, what: 'pump' }, {
+        waves: ['bucketeer drip*2', 'bucketeer siren popper', 'siren mole*2 bucketeer'],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 120 }],
+        scene: [
+          ['pebble', 'And there lay the sea. Flat as a plate. You could have put a spoon on it.'],
+          ['plug', 'My pumps hold the tide until the clock says it may move. The clock never says it.'],
+          ['pip', 'Then we break the pumps. I brought a spoon.'],
+        ],
+        after: ['pip', 'It moved! Only a little one. It came up to my boots and said sorry.'],
+      }),
+      stop('e5', 'Inside the Clock', 'clockwork', { kind: 'clear' }, {
+        waves: ['twins*2 drip*2', 'captain twins*2 bucketeer', 'clockmaker^13'], crowd: 4,
+        stars: [{ kind: 'safe', n: 4 }, { kind: 'fast', n: 170 }],
+        scene: [
+          ['pebble', 'Inside it ticked so loudly that you forgot what you wanted to say.'],
+          ['plug', 'It was only meant to count the rain. Then it found out that nobody is ever on time.'],
+          ['pebble', 'And it had made up its mind to do something about that.'],
+        ],
+        after: ['plug', 'It stopped at quarter past. That is the first mistake it ever made, and I am proud of it.'],
+      }),
+      stop('e6', 'The Sky Station', 'station', { kind: 'guard', who: 'pip', hearts: 7 }, {
+        waves: ['kite*3', 'captain kite*2 cloudling*2', 'tank kite*2 siren mole'], crowd: 4, pals: ['plug'],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 100 }],
+        scene: [
+          ['pip', 'From up here my light reaches the whole sea. I only have to hold it still. In this wind. Easy.'],
+          ['mirage', 'My clouds will turn the wind as gently as they can. They are not very good at gently.'],
+          ['pebble', 'Because down in the water, where the clock had stood, something had opened an eye.'],
+        ],
+        after: ['pip', 'I saw it! It is as long as the coast! It IS the coast!'],
+      }),
+      stop('e7', 'The Tenth Night', 'lighthouse', { kind: 'stay', secs: 65 }, {
+        waves: ['siren sneak*2', 'siren husk*2 mole', 'sponge siren sneak*2 husk'], crowd: 4, pals: ['pip'],
+        stars: [{ kind: 'safe', n: 4 }, { kind: 'kos', n: 9 }],
+        scene: [
+          ['pebble', 'It had slept since the very first rain. The ticking was its lullaby. And we had stopped the ticking.'],
+          ['dot', 'Oops.'],
+          ['granny', 'Keep the light on until morning, child. Big things are afraid of the dark, too.'],
+        ],
+        after: ['pip', 'Morning. I kept it. TEN nights. Can somebody else hold the ladder now?'],
+      }),
+      stop('e8', 'The Leviathan', 'shore', { kind: 'clear' }, {
+        waves: ['siren kite*2', 'captain sponge popper', 'leviathan^12'], crowd: 4, hard: 8,
+        events: [{ kind: 'help', wave: 2, after: 3, who: ['pip', 'plug'] }],
+        stars: [{ kind: 'safe', n: 4 }, { kind: 'fast', n: 190 }],
+        scene: [
+          ['pebble', 'And then the horizon stood up.'],
+          ['plug', 'It does not want to hurt us! It wants to turn over! We only live on the side it turns to!'],
+          ['pebble', 'So we had to make it tired again. And there is one good way to make a sea monster sleepy.'],
+        ],
+        after: ['pebble', 'It yawned. The tide went out with that yawn and came back with the next one, and so it does to this day. Pip sleeps at night now, and the lighthouse has a clock that is always a little late. And you, Dot, should be asleep as well.'],
+      }),
+    ],
+  },
 ];
 
 /** What happens in the middle of a stop. `name` is called out, `about` explains it. */
@@ -489,7 +575,7 @@ export const starsOfTale = (story, chapter) => STOPS.reduce((sum, s) => sum + (c
 /** What was found at the stops of this chapter before this one. It is yours until the chapter ends. */
 export const foundBefore = (found, id) => { const now = stopOf(id); return STOPS.filter((s) => s.chapter === now.chapter && s.no < now.no && found[s.id]).map((s) => found[s.id]); };
 
-const WHO = { pebble: 'Pebble', twig: 'Twig', baron: 'the Baron', tub: 'the bathtub', fountain: 'the fountain' };
+const WHO = { pebble: 'Pebble', twig: 'Twig', baron: 'the Baron', pip: 'Pip', plug: 'Professor Plug', tub: 'the bathtub', fountain: 'the fountain' };
 const many = (n, thing) => `${n} ${thing}s`;
 const BOSSES = { boss: 'Baron Parch', mirage: 'Mirage', king: 'the Dry King', thirst: 'the Thirst' };
 /** What you have to do, in one line. */
