@@ -8,7 +8,7 @@ import { SWIFT } from './arcade-powers.js';
 import { KINDS } from './arcade-waves.js';
 
 /** Goes up when results cannot be compared with older ones any more. */
-export const CHAMBER = 1;
+export const CHAMBER = 2;
 /** The wording of the question that opens the Hydrochamber. With another one everybody is asked again. */
 export const CHAMBER_TERMS = '2026-12-30';
 
