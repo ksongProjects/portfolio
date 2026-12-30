@@ -305,7 +305,7 @@ export const TALE = [
         after: ['dot', 'I was VERY brave.'],
       }),
       stop('c7', 'The Nests', 'hollow', { kind: 'smash', n: 6, what: 'nest' }, {
-        waves: ['mole popper', 'mole husk popper', 'mole*2 mender'],
+        waves: ['popper*2 husk', 'husk*2 lobber', 'husk*2 mender popper'],
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 130 }],
         scene: [
           ['pebble', 'It builds nests out of dust and missing things. My left glove was in one.'],
@@ -314,7 +314,7 @@ export const TALE = [
         after: ['pebble', 'I left the glove. It did not feel like mine any more.'],
       }),
       stop('c8', 'Under the Castle', 'cellar', { kind: 'walk', who: 'twig', n: 4 }, {
-        waves: ['sponge', 'husk popper', 'sponge popper'],
+        waves: ['husk popper', 'husk*2 popper', 'sponge popper'],
         events: [{ kind: 'dark', wave: 1, after: 8, lasts: 20 }],
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 60 }],
         scene: [

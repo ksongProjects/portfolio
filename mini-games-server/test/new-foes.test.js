@@ -5,6 +5,9 @@ import { NEW_FOES, KINDS, kindOf } from '../rules/arcade-waves.js';
 import { hurt, isFloor, at } from '../rules/arcade.js';
 import { bombAt } from '../rules/arcade-wave-run.js';
 import { createTale, stepTale } from '../rules/arcade-tale-run.js';
+import { ArcadeRoom } from '../arcade-room.js';
+import { createProfiles } from '../arcade-profiles.js';
+import { STOPS } from '../rules/arcade-tale.js';
 import { seeded } from './seeded.js';
 
 const STILL = { dir: 0, also: 0, aim: null, fire: 0 };
@@ -98,4 +101,18 @@ test('a twin stands up again until both are down', () => {
   assert.equal(gang(w).length, 0);
   assert.equal(w.wave.kos, 2); // the one who stood up again does not count twice
   assert.ok(w.wave.tale.won);
+});
+
+test('a room asks the app which foes it knows', async () => {
+  for (const [v, there] of [[4, false], [5, true]]) {
+    const profiles = createProfiles();
+    const key = `a-key-for-the-foes-${v}`;
+    const profile = await profiles.get(key);
+    for (const stop of STOPS) { if (stop.id === 'd4') break; profile.story[stop.id] = 1; }
+    const room = new ArcadeRoom({ code: 'FOES', profiles, send() {}, tale: 'd4' });
+    room.join({}, { name: 'Pebble', key, v });
+    await new Promise((done) => { setTimeout(done, 20); });
+    assert.ok(room.world, `the stop is open for an app that says ${v}`);
+    assert.equal(room.world.wave.stop.waves.join(' ').includes('kite'), there);
+  }
 });
