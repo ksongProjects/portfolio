@@ -16,7 +16,9 @@ export const TIERS = {
  * range: cells, mag: shots before it reloads all of them at once, gap: seconds between two of those, reload: seconds from the last shot, flight: seconds in the air [at least, more per cell], splash: how far the water goes,
  * round: it fills the corners too, damage: hearts, drops: where its bombs come down, in cells short of the place you point at,
  * near: it cannot shoot closer than this, soft: the part of its damage that towers take,
- * roll: along the ground until it meets something, pierce: only looks different
+ * roll: along the ground until it meets something, pierce: only looks different,
+ * fan: no bomb but a lash of water that wets every cell in front of you up to its reach, and never you,
+ * charge: seconds it goes on filling after it has loaded. The numbers here are those of a full one, `weak` has what a shot before that is like.
  */
 export const GUNS = {
   pistol: { tier: 'common', name: 'Splash Pistol', about: 'Two water bombs, one right after the other', level: 1, price: 0, range: 6, mag: 2, gap: 0.3, reload: 1.5, flight: [0.24, 0.04], splash: 1, damage: 1, drops: [0] },
@@ -24,7 +26,9 @@ export const GUNS = {
   bazooka: { tier: 'uncommon', name: 'Water Bazooka', about: 'Fires a rocket high up. A big splash that takes two hearts', level: 5, price: 900, range: 9, mag: 1, gap: 0.5, reload: 2.8, flight: [0.65, 0.0725], splash: 2, round: true, damage: 2, rocket: true, drops: [0] },
   rapid: { tier: 'rare', name: 'Rapid Squirter', about: 'Six quick squirts, but each wets one block only. Weak against towers', level: 6, price: 1300, range: 6, mag: 6, gap: 0.15, reload: 1.35, flight: [0.14, 0.028], splash: 0, damage: 1, soft: 0.5, drops: [0] },
   bowler: { tier: 'rare', name: 'Bomb Bowler', about: 'Rolls a heavy bomb through boxes until it meets someone', level: 7, price: 1700, range: 11, mag: 1, gap: 0.5, reload: 0.6, flight: [0, 0.036], splash: 1, damage: 2, roll: true, drops: [0] },
-  mortar: { tier: 'legendary', name: 'Sky Mortar', about: 'Reaches right across the map. Not for close fights', level: 8, price: 2200, range: 13, near: 3, mag: 1, gap: 0.6, reload: 2.3, flight: [0.77, 0.067], splash: 2, round: true, damage: 2, pierce: true, drops: [0] },
+  whip: { tier: 'rare', name: 'Hose Whip', about: 'One lash wets everyone in front of you, but you have to be close', level: 9, price: 2000, range: 3, mag: 1, gap: 0.4, reload: 1.3, flight: [0.2, 0], splash: 0, damage: 2, fan: true, drops: [0] },
+  mortar: { tier: 'legendary', name: 'Sky Mortar', about: 'Reaches very far, but cannot shoot closer than 3 blocks', level: 8, price: 2200, range: 13, near: 3, mag: 1, gap: 0.6, reload: 2.3, flight: [0.77, 0.067], splash: 2, round: true, damage: 2, pierce: true, drops: [0] },
+  faithful: { tier: 'legendary', name: 'Old Faithful', about: 'A geyser shoots up right under them. The longer you let it fill, the bigger it gets', level: 12, price: 5000, range: 9, mag: 1, gap: 0.5, reload: 1.6, flight: [0.8, 0], splash: 2, round: true, damage: 3, geyser: true, charge: 2.2, weak: [{ splash: 1, round: false, damage: 1 }, { splash: 1, round: true, damage: 2 }], drops: [0] },
 };
 
 /** The upgrades. They fit every weapon, and all that are in it work at the same time. `on`: what they change, the weapon or its water. */
@@ -38,13 +42,18 @@ export const AMMO = {
   heart: { on: 'water', name: 'Second Wind', about: 'Every knockout gives you one heart back', level: 6, price: 700 },
   boots: { on: 'weapon', name: 'Spring Boots', about: 'You can dash again in half the time', level: 3, price: 250 },
   twin: { on: 'weapon', name: 'Extra Round', about: 'One more shot before you reload', level: 7, price: 1200 },
+  cluster: { on: 'water', name: 'Splitter', about: 'Two small bombs jump out of every bomb, one to each side', level: 6, price: 900 },
+  whirl: { on: 'water', name: 'Whirl', about: 'The splash pulls everyone near into its middle', level: 9, price: 1600 },
   homing: { on: 'water', name: 'Homing Sensor', about: 'Your bombs follow the target you picked', level: 10, price: 4000 },
 };
 /** Only found between waves, see arcade-waves.js. They work like ammo, and you may find some of them more than once. */
 export const PERKS = {
   power: { name: 'Heavy Water', about: 'Every hit takes one heart more' },
   wake: { name: 'Splash Dash', about: 'Your dash leaves a water bomb behind' },
+  downpour: { name: 'Rain Dance', about: 'Every 10 seconds it rains on all of them' },
 };
+/** What came after version 1.6.0 of the app. Older ones do not know it, see old-apps.js on the server. Whatever is new goes to the end of these. */
+export const LATE = { guns: ['whip', 'faithful'], ammo: ['cluster', 'whirl', 'downpour'] };
 export const STARTER = 'pistol';
 export const isGun = (id) => typeof id === 'string' && Object.hasOwn(GUNS, id);
 export const isAmmo = (id) => typeof id === 'string' && Object.hasOwn(AMMO, id);
@@ -66,7 +75,7 @@ export const TRAITS = {
   brave: { path: 'splasher', name: 'Big Heart', about: 'You have one heart more', cost: 2, after: 'breaker' },
   eye: { path: 'collector', name: 'Keen Eye', about: 'Boxes leave something behind more often', cost: 1 },
   pocket: { path: 'collector', name: 'Soap Bubble', about: 'You start in a bubble that stops one hit', cost: 1, after: 'eye' },
-  stretch: { path: 'collector', name: 'Long Surprise', about: 'What you find lasts half as long again', cost: 2, after: 'pocket' },
+  stretch: { path: 'collector', name: 'Long Surprise', about: 'What you find lasts 50% longer', cost: 2, after: 'pocket' },
   pockets: { path: 'collector', name: 'Big Gulp', about: 'A heart you find gives two back', cost: 2, after: 'stretch' },
 };
 /** Older apps know only these. The others go to the phone on their own, see showProfile and packExtras. */
@@ -88,13 +97,13 @@ const SMALL = {
   fly: { name: 'Tailwind', about: 'Your bombs fly 12% faster' },
   dash: { name: 'Fresh Breath', about: 'You can dash again 12% sooner' },
   calm: { name: 'Cool Head', about: 'After a hit nothing hurts you for 25% longer' },
-  dry: { name: 'Dry Feet', about: 'Ice slows you a third shorter' },
+  dry: { name: 'Dry Feet', about: 'Ice slows you for a third less time' },
   cold: { name: 'Deep Cold', about: 'Whoever you chill stays cold for 30% longer' },
   boss: { name: 'Giant Hunter', about: 'One in three hits on a boss takes one heart more' },
   luck: { name: 'Lucky Hand', about: 'Boxes leave something behind 20% more often' },
   last: { name: 'Good Catch', about: 'What you find lasts 25% longer' },
 };
-/** The special places, and in the end two masteries, of which you can have one. What they do is in arcade-powers.js. */
+/** The special places, and in the end two masteries, of which you can have one, and both from level SECOND on. What they do is in arcade-powers.js. */
 const SPECIAL = {
   belly: { name: 'Belly Flop', about: 'Your dash ends in a splash' },
   skin: { name: 'Thick Skin', about: 'Every fourth hit does nothing to you' },
@@ -159,19 +168,25 @@ export const tierOf = (gun) => TIERS[GUNS[gun].tier];
 /** How many upgrades fit into the weapon of this player. */
 export const slotsOf = ({ gun }) => tierOf(gun).slots;
 
-/** What a weapon does together with its ammo, and with the traits of who holds it. */
-export function statsOf({ gun, ammo, traits = [] }) {
-  const g = GUNS[gun];
+/** What a weapon does together with its ammo, and with the traits of who holds it. `charge` is for how many ticks it has been filling; without it a weapon that fills is full. */
+export function statsOf({ gun, ammo, traits = [], charge }) {
+  let g = GUNS[gun];
   const knows = (id) => traits.includes(id);
   const n = (id) => ammo.filter((a) => a === id).length;
   const has = (id) => ammo.includes(id);
   const small = sumOf(traits);
+  // How long it loads. Six quick squirts that all go further would be too much, so there it takes twice as long.
+  const slow = 0.67 ** n('quick') * (g.mag > 3 ? 2.1 : 1.2) ** n('wide') * (knows('hands') ? 0.88 : 1) * 0.92 ** small.load;
+  const full = g.charge && charge !== undefined ? Math.min(1, charge / Math.round(g.charge * slow * 60)) : 1;
+  if (full < 1) g = { ...g, ...g.weak[Math.floor(full * g.weak.length)] };
   return {
     ...g,
     range: g.range + 2 * n('long') + (knows('arm') ? 1 : 0) + small.far,
     flight: g.flight.map((t) => t * 0.88 ** (n('long') + small.fly)),
     mag: g.mag + n('twin'),
-    reload: g.reload * 0.67 ** n('quick') * 1.2 ** n('wide') * (knows('hands') ? 0.88 : 1) * 0.92 ** small.load,
+    reload: g.reload * slow,
+    charge: (g.charge ?? 0) * slow,
+    full, // from 0 to 1
     splash: g.splash + n('wide'),
     damage: g.damage + n('power'),
     cold: has('ice'),
@@ -179,6 +194,9 @@ export function statsOf({ gun, ammo, traits = [] }) {
     crush: (has('crush') ? 1 : 0) + (knows('breaker') ? 1 : 0),
     heals: has('heart'),
     homing: has('homing'),
+    cluster: has('cluster'),
+    whirl: has('whirl'),
+    rains: n('downpour'),
     wake: has('wake'),
     pair: knows('double'),
     rest: 0.5 ** n('boots') * (knows('breath') ? 0.85 : 1) * 0.88 ** small.dash, // the part of the time between two dashes that is left
@@ -187,7 +205,8 @@ export function statsOf({ gun, ammo, traits = [] }) {
 
 // ---------- levels, gold and the shop ----------
 
-export const TOP_LEVEL = 30;
+export const TOP_LEVEL = 60;
+export const SECOND = 45; // from this level on there is room for the other mastery of your class, too
 const EVEN = 10; // from this level on each one takes the same
 const EACH = 1000;
 /** All the experience it takes to reach a level: 0, 100, 300, 600, 1000 and so on up to level 10, and then 1000 for each. */
@@ -205,14 +224,14 @@ export const kitOf = ({ gun, ammo, traits = [] }, story = false) => (story ? { g
 export const pointsLeft = ({ xp, traits = [] }) => levelOf(xp) - traits.reduce((sum, id) => sum + TRAITS[id].cost, 0);
 /** The points spent in one class. */
 export const spentIn = (traits, cls) => traits.reduce((sum, id) => sum + (TRAITS[id].cls === cls ? TRAITS[id].cost : 0), 0);
-/** Why this cannot be learned: 'owned', 'before' (another one comes first), 'class' (it belongs to another class), 'one' (you have the other mastery), 'deep' (too few points in this class), 'points', 'unknown', or '' when it can. */
+/** Why this cannot be learned: 'owned', 'before' (another one comes first), 'class' (it belongs to another class), 'one' (you have the other mastery, and are below level SECOND), 'deep' (too few points in this class), 'points', 'unknown', or '' when it can. */
 export function whyNotLearn(profile, id) {
   if (!isTrait(id)) return 'unknown';
   if (profile.traits.includes(id)) return 'owned';
   const { cls, col, after, afters, mastery } = TRAITS[id];
   const knows = (o) => profile.traits.includes(o);
   if (cls && col > HALF && classOf(profile.traits) !== cls) return 'class';
-  if (mastery && profile.traits.some((o) => TRAITS[o].cls === cls && TRAITS[o].mastery)) return 'one';
+  if (mastery && levelOf(profile.xp) < SECOND && profile.traits.some((o) => TRAITS[o].cls === cls && TRAITS[o].mastery)) return 'one';
   if ((after && !knows(after)) || (afters?.length && !afters.some(knows))) return 'before';
   if (mastery && spentIn(profile.traits, cls) < DEEP) return 'deep';
   return pointsLeft(profile) < TRAITS[id].cost ? 'points' : '';

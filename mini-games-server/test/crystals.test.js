@@ -116,7 +116,7 @@ test('every news has a title and a text in every language', () => {
 
 test('only an app that has something new hears about it', () => {
   const ids = (version) => newsFor({ gifts: [] }, 'en', ALPHA.until, version).map((n) => n.id).filter((id) => !id.startsWith('week'));
-  assert.deepEqual([undefined, '', 'x', '1.3.0', '1.4.9', '1.5.0', '1.12.0', '2.0.0'].map((v) => ids(v).length), [0, 0, 0, 0, 0, 2, 2, 2]);
+  assert.deepEqual([undefined, '', 'x', '1.3.0', '1.4.9', '1.5.0', '1.6.1', '1.7.0', '1.12.0', '2.0.0'].map((v) => ids(v).length), [0, 0, 0, 0, 0, 2, 2, 3, 3, 3]);
 });
 
 test('everyone in the room sees the hat', async () => {

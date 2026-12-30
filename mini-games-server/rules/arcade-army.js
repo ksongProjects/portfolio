@@ -21,8 +21,8 @@ export const ROLES = {
 };
 export const CREWS = {
   brigade: { name: 'Fire Brigade', color: '#ff6a4d', about: 'Specials soak: whoever is hit takes more damage for 3 seconds', steps: [2, 4], worth: [15, 32] },
-  harbor: { name: 'Harbor Crew', color: '#3f8fe0', about: 'Everyone starts with a shield, in parts of their health', steps: [2, 4], worth: [14, 30] },
-  frost: { name: 'Frost Club', color: '#8fdcff', about: 'Every hit makes slower for a moment', steps: [2, 4], worth: [16, 34] },
+  harbor: { name: 'Harbor Crew', color: '#3f8fe0', about: 'Everyone starts with a shield worth part of their health', steps: [2, 4], worth: [14, 30] },
+  frost: { name: 'Frost Club', color: '#8fdcff', about: 'Every hit slows the enemy for a moment', steps: [2, 4], worth: [16, 34] },
   storm: { name: 'Storm Watch', color: '#a78bff', about: 'Every fourth hit sends a spark to somebody near', steps: [2, 4], worth: [90, 200] },
   garden: { name: 'Garden Club', color: '#6fd06f', about: 'Everyone gets a little health back every second', steps: [2, 4], worth: [1.2, 2.6] },
   workshop: { name: 'Workshop', color: '#ffb52e', about: 'Specials are partly ready when the fight starts', steps: [2, 4], worth: [40, 80] },
@@ -138,7 +138,7 @@ export const isBoss = (kind) => Object.hasOwn(BOSSES, kind);
 export const TWISTS = {
   calm: { name: 'Calm weather', about: 'Nothing special', icon: '☀' },
   tide: { name: 'High tide', about: 'The two upper and lower rows are under water, and everyone there is slow', icon: '≈' },
-  fog: { name: 'Thick fog', about: 'Nobody hits farther than 3 cells', icon: '▒' },
+  fog: { name: 'Thick fog', about: 'Nobody hits further than 3 blocks', icon: '▒' },
   gale: { name: 'Storm wind', about: 'The wind pushes everyone back towards your side', icon: '↞' },
   thunder: { name: 'Thunder', about: 'Lightning strikes somebody every 2 seconds', icon: 'ϟ' },
   drizzle: { name: 'Warm rain', about: 'Everyone gets health back all the time', icon: '☂' },
@@ -157,7 +157,7 @@ export const BOONS = {
   coats: { name: 'Thick coats', about: 'Your units have 16% more health', mods: { hp: 0.16 }, most: 3 },
   hands: { name: 'Quick fingers', about: 'Your units hit 14% faster', mods: { rate: 0.14 }, most: 3 },
   batteries: { name: 'Full batteries', about: 'Your specials come 16% sooner', mods: { charge: 0.16 }, most: 3 },
-  hoses: { name: 'Longer hoses', about: 'Whoever hits from afar reaches one cell farther, and all deal 6% more damage', mods: { reach: 1, dmg: 0.06 }, most: 1 },
+  hoses: { name: 'Longer hoses', about: 'Whoever hits from afar reaches one block further, and all deal 6% more damage', mods: { reach: 1, dmg: 0.06 }, most: 1 },
   socks: { name: 'Dry socks', about: 'Nothing makes your units slow any more, and they hit 8% faster', mods: { warm: 1, rate: 0.08 }, most: 1 },
   helmets: { name: 'Helmets', about: 'Your units are stunned half as long, and have 8% more health', mods: { tough: 0.5, hp: 0.08 }, most: 1 },
   wind: { name: 'Fresh start', about: 'Your first unit that falls stands up again with half its health', mods: { again: 1 }, most: 2 },
@@ -172,7 +172,7 @@ export const BOONS = {
   bargain: { name: 'Regular customer', about: 'New cards are free once in every round', mods: { free: 1 }, most: 1 },
   heart: { name: 'Spare heart', about: 'One more try', gives: 'heart', most: 1 },
   bucketful: { name: 'Full truck', about: '6 buckets, right now', gives: 'buckets', most: 3 },
-  recruit: { name: 'New friend', about: 'A unit for 3 buckets joins you for free', gives: 'unit', most: 2 },
+  recruit: { name: 'New friend', about: 'A unit worth 3 buckets joins you for free', gives: 'unit', most: 2 },
   // Only a boss leaves these behind.
   deluge: { name: 'Deluge', about: 'Your units deal 30% more damage', mods: { dmg: 0.3 }, most: 1, grand: true },
   keel: { name: 'Iron keel', about: 'Your units have 35% more health', mods: { hp: 0.35 }, most: 1, grand: true },

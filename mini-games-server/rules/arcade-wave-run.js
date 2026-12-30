@@ -1,6 +1,6 @@
 // How a run in wave mode goes, see arcade-waves.js for who comes and what there is to win.
 import { DIRS, DT, at, cellOf, createWorld, isFree, newPlayer, seatsOf, step, ownAmmo } from './arcade.js';
-import { HEARTS, STARTER, isGun } from './arcade-gear.js';
+import { HEARTS, LATE, STARTER, isGun } from './arcade-gear.js';
 import { GANG_IDS, KINDS, VARIANTS, kindOf } from './arcade-waves.js';
 import { createArcadeBot, distances } from './arcade-bot.js';
 
@@ -19,9 +19,12 @@ const REWARDS = {
   quick: { from: 1, most: 2, odds: 4 }, long: { from: 1, most: 2, odds: 3 }, boots: { from: 1, most: 2, odds: 4 }, twin: { from: 1, most: 3, odds: 4 },
   ice: { from: 2, most: 1, odds: 3 }, bounce: { from: 2, most: 1, odds: 3 }, wide: { from: 3, most: 2, odds: 3 }, heart: { from: 3, most: 1, odds: 2 },
   wake: { from: 3, most: 1, odds: 3 }, power: { from: 5, most: 2, odds: 2 }, homing: { from: 7, most: 1, odds: 3 },
-  blaster: { from: 2, most: 1, odds: 2 }, bazooka: { from: 4, most: 1, odds: 2 }, rapid: { from: 4, most: 1, odds: 2 }, bowler: { from: 5, most: 1, odds: 2 }, mortar: { from: 6, most: 1, odds: 1 },
+  cluster: { from: 4, most: 1, odds: 3 }, whirl: { from: 4, most: 1, odds: 3 }, downpour: { from: 4, most: 2, odds: 2 },
+  blaster: { from: 2, most: 1, odds: 2 }, bazooka: { from: 4, most: 1, odds: 2 }, rapid: { from: 4, most: 1, odds: 2 }, bowler: { from: 5, most: 1, odds: 2 }, mortar: { from: 6, most: 1, odds: 1 }, whip: { from: 5, most: 1, odds: 2 }, faithful: { from: 7, most: 1, odds: 1 },
 };
 const SURE = 10; // from this wave on a boss leaves the sensor, if you do not have it yet
+
+const isLate = (id) => LATE.guns.includes(id) || LATE.ammo.includes(id);
 
 /** Three different rewards. At most one of them is a weapon. */
 export function dealCards(w, n = w.wave.n) {
@@ -31,7 +34,7 @@ export function dealCards(w, n = w.wave.n) {
   const have = (id) => (id === 'life' ? p.most - HEARTS : isGun(id) ? Number(p.gun === id) : p.ammo.filter((a) => a === id).length);
   const cards = VARIANTS[variant] && n >= SURE && isBossWave(variant, n) && !have('homing') ? ['homing'] : [];
   while (cards.length < 3) {
-    const fits = Object.entries(REWARDS).filter(([id, r]) => n >= r.from && have(id) < r.most && !cards.includes(id) && !(id === 'bath' && p.hearts >= p.most) && !(isGun(id) && cards.some(isGun)));
+    const fits = Object.entries(REWARDS).filter(([id, r]) => (w.late || !isLate(id)) && n >= r.from && have(id) < r.most && !cards.includes(id) && !(id === 'bath' && p.hearts >= p.most) && !(isGun(id) && cards.some(isGun)));
     let dice = random() * fits.reduce((sum, [, r]) => sum + r.odds, 0);
     const found = fits.find(([, r]) => (dice -= r.odds) < 0) ?? fits.at(-1);
     if (!found) break;
@@ -59,8 +62,8 @@ export function waveList(variant, n, random) {
 /** How many of them are on the map at the same time. */
 const crowdOf = (n) => Math.min(9, 3 + Math.floor(n / 2));
 
-export function createWaves(variant, random = Math.random) {
-  const w = createWorld({ map: VARIANTS[variant].map, kits: Array.from({ length: seatsOf('solo') }, (_, i) => (i ? null : { gun: STARTER, ammo: [] })), random });
+export function createWaves(variant, random = Math.random, late = true) {
+  const w = createWorld({ map: VARIANTS[variant].map, kits: Array.from({ length: seatsOf('solo') }, (_, i) => (i ? null : { gun: STARTER, ammo: [] })), random, late });
   w.players.length = FIRST_FOE;
   w.wave = { variant, n: 1, phase: 'ready', left: READY, list: [], next: 0, cards: [], picks: variant === 'boss' ? 1 : 0, cleared: 0, kos: 0, points: 0, time: 0, minds: [] };
   return w;

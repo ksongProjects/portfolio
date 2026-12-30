@@ -11,6 +11,7 @@ import { createStage, numberOf, scoreOf, stagePay } from './rules/arcade-weekly-
 import { showProfile } from './arcade-profiles.js';
 import { createCounts, shortId } from './battles.js';
 import { createNotes } from './match-notes.js';
+import { KNOWS_LATE, forOld } from './old-apps.js';
 
 const EMPTY_MS = 30_000; // how long a room waits for someone to come back
 const PAUSE_MS = 30 * 60_000; // so long the match of somebody who plays alone can stand still
@@ -81,7 +82,7 @@ export class ArcadeRoom {
     return this.seats.reduce((best, s, i) => (i < this.size && ok(s, i) && (best < 0 || crowd(i) < crowd(best)) ? i : best), -1);
   }
 
-  /** `v` is what the app of this player can do: from 2 on it knows the duels with a boss, and from 3 on the giants in the story. `share`: they have agreed that we keep play data. */
+  /** `v` is what the app of this player can do: from 2 on it knows the duels with a boss, from 3 on the giants in the story, and from 4 on what is in LATE. `share`: they have agreed that we keep play data. */
   join(ws, { token, name, key, v, share }) {
     let seat = token ? this.seats.findIndex((s) => s.token === token) : -1;
     const back = seat >= 0;
@@ -96,7 +97,7 @@ export class ArcadeRoom {
     const s = this.seats[seat];
     const old = s.ws;
     this.joins += 1;
-    Object.assign(s, { ws, joined: this.joins, name: cleanName(name) || `Player ${seat + 1}`, queue: [], ack: 0, silent: 0, duels: v >= 2, grand: v >= 3, share: share === true });
+    Object.assign(s, { ws, joined: this.joins, name: cleanName(name) || `Player ${seat + 1}`, queue: [], ack: 0, silent: 0, duels: v >= 2, grand: v >= 3, late: v >= KNOWS_LATE, share: share === true });
     if (!s.share) s.notes = null; // they have changed their mind
     s.notes?.back();
     if (s.tally?.left) {
@@ -396,13 +397,16 @@ export class ArcadeRoom {
       s.skill = low + Math.random() * (high - low);
     });
     const { profile: own, duels, grand } = this.seats[0];
-    this.world = this.stage ? createStage(this.stage, Math.random, duels) : this.stop ? createTale(this.stop.id, { ...kitOf(own ?? newProfile(), true), found: foundBefore(own?.found ?? {}, this.stop.id), duels, grand }) : this.wave ? createWaves(this.wave) : createWorld({
+    const late = this.seats.every((s) => !s.ws || s.late); // is there an app here that does not know the newest things?
+    const known = (s, kit) => (s.late ?? late ? kit : forOld(kit));
+    this.world = this.stage ? createStage(this.stage, Math.random, duels) : this.stop ? createTale(this.stop.id, known(this.seats[0], { ...kitOf(own ?? newProfile(), true), found: foundBefore(own?.found ?? {}, this.stop.id), duels, grand, late })) : this.wave ? createWaves(this.wave, Math.random, late) : createWorld({
       teams: this.teams,
       gang: level?.gang,
       until: level?.until,
+      late,
       ...(this.demo && { drops: 'h' }),
       map: this.map === 'random' ? maps[randomInt(maps.length)] : this.map,
-      kits: this.entries().map((who, i) => who && (who === 'person' ? level?.lend ?? kitOf(this.seats[i].profile ?? newProfile(), !!level) : level ? { gun: STARTER, ammo: [], ...this.roles[i] } : botKit(this.seats[i].skill))),
+      kits: this.entries().map((who, i) => who && (who === 'person' ? level?.lend ?? known(this.seats[i], kitOf(this.seats[i].profile ?? newProfile(), !!level)) : level ? { gun: STARTER, ammo: [], ...this.roles[i] } : known({}, botKit(this.seats[i].skill)))),
     });
     Object.assign(this, { counts: createCounts(this.world), cast: this.seats.map((s) => (s.ws ? s : null)) });
     Object.assign(this, { phase: 'play', lastMap: this.world.map, startsAt: null, result: null, version: 0, peopleOut: 0 });

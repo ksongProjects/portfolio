@@ -98,7 +98,7 @@ function seeded(seed) {
   };
 }
 export function createStage(stage, random = Math.random, duels = false) {
-  const w = createTale(stage, { duels }, random);
+  const w = createTale(stage, { duels, late: false }, random); // the same for everybody, whatever their app knows
   w.wave.luck = seeded(stage.week * 10 + stage.no); // everybody is dealt the same rewards
   return w;
 }
