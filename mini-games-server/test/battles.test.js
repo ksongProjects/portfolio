@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { TRAITS } from '../rules/arcade-gear.js';
 import { createAccounts } from '../accounts.js';
 import { createProfiles, fingerprint } from '../arcade-profiles.js';
 import { ArcadeRoom } from '../arcade-room.js';
@@ -269,4 +270,11 @@ test('the matches are kept in the database', { skip: !process.env.TEST_DATABASE_
   await fresh.store.close();
   await two.remove(p.id);
   await Promise.all([one.store.close(), two.store.close()]);
+});
+
+test('a whole class with everything else a level 30 can learn stays in the list', () => {
+  const battles = readBattles();
+  const learned = Object.keys(TRAITS).slice(0, 28);
+  const kept = addBattle(battles, { what: 'story/d1', won: true, secs: 60, kos: 1, gold: 1, at: 1, who: [{ seat: 0, me: true, name: 'Mo', gun: 'pistol', ammo: [], traits: learned }] });
+  assert.deepEqual(kept.who[0].traits, learned);
 });

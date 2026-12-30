@@ -23,7 +23,7 @@ const pick = (v, how) => Object.fromEntries(Object.entries(how).flatMap(([key, r
 
 /** One player in a match. `id` is the start of the fingerprint of a person, so that their name can be taken out again; the app never gets it. */
 const WHO = {
-  id: word, me: yes, bot: yes, name, seat: count, hat: word, outfit: word, gun: word, ammo: words(8), traits: words(20), level: count,
+  id: word, me: yes, bot: yes, name, seat: count, hat: word, outfit: word, gun: word, ammo: words(8), traits: words(30), level: count,
   place: count, points: count, kos: count, outs: count, lost: count, dealt: count, shots: count, dashes: count, secs: count, quit: yes,
 };
 const MORE = {

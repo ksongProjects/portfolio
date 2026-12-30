@@ -116,13 +116,13 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
    * The army after the story, see army.js. POST { key } with one wish: `grow` or `rest` somebody, `start` a job, `end` it with { id, log }, or `lists` of a job.
    * Answers with the army, and `no` with why something did not work.
    */
-  async function army({ key, name, share, grow, rest, start, end, lists }) {
+  async function army({ key, name, share, grow, rest, start, rules, end, lists }) {
     const profile = await profiles.get(key);
     if (!profile) return null;
     if (jobOf(lists)) return armies.boards(profile, lists);
     if ([grow, rest, start, end].every((wish) => wish === undefined)) return { ...armies.page(profile), no: '' };
     if (!armies.isOpen(profile)) return { ...armies.page(profile), no: 'story' };
-    if (start !== undefined) { const run = armies.start(profile, start); return { ...armies.page(profile), no: run ? '' : 'locked', ...(run && { begins: run }) }; }
+    if (start !== undefined) { const run = armies.start(profile, start, rules); return { ...armies.page(profile), no: run ? '' : 'locked', ...(run && { begins: run }) }; }
     if (end !== undefined) { const result = await armies.end(profile, end ?? {}, cleanName(name) || 'Player', share === true); return { ...armies.page(profile), no: result.no ?? '', ...(!result.no && { result }) }; }
     const no = grow !== undefined ? armies.grow(profile, grow) : armies.rest(profile, rest);
     if (share === true && grow !== undefined && no !== 'unknown') stats.add(profile.id, 'shop', `unit/${grow}`, { no, by: 'gold', gold: profile.gold, gems: profile.gems, level: profile.army.kinds[grow] ?? 0 });

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import postgres from 'postgres';
-import { buy, equip, forget, isAmmo, isGun, learn, newProfile, slotsOf, STARTER } from './rules/arcade-gear.js';
+import { OPEN_TRAITS, buy, equip, forget, isAmmo, isGun, learn, newProfile, slotsOf, STARTER } from './rules/arcade-gear.js';
 import { buyLook, buyWithGems, dress, hasLook, hasOutfit, isLook, isOutfit, levelUp, wear } from './rules/arcade-looks.js';
 import { STORY } from './rules/arcade-story.js';
 import { STOPS } from './rules/arcade-tale.js';
@@ -160,7 +160,10 @@ export class Profiles {
 }
 
 /** What the browser may know about its own player. */
-export const showProfile = ({ xp, gold, owned, gun, ammo, traits, story, found, gems, looks, hat, outfits, outfit }) => ({ xp, gold, owned, gun, ammo, traits, story, found, gems, looks, hat, outfits, outfit });
+export const showProfile = ({ xp, gold, owned, gun, ammo, traits, story, found, gems, looks, hat, outfits, outfit }) => ({
+  xp, gold, owned, gun, ammo, traits: traits.filter((id) => OPEN_TRAITS.includes(id)), tree: traits.filter((id) => !OPEN_TRAITS.includes(id)), // apps up to 1.5.1 would not know those
+  story, found, gems, looks, hat, outfits, outfit,
+});
 
 /** Leaves out gear and levels that do not exist any more. */
 function clean(saved) {
