@@ -66,6 +66,15 @@ const VERSIONS = [
     ko: ['새 무기, 그리고 레벨 60', '호스 채찍, 올드 페이스풀, 분열탄, 소용돌이가 상점에 나왔어요. 레벨 45부터 직업의 마스터리를 둘 다 가질 수 있어요'],
     ja: ['新しい武器とレベル60', 'ホースのムチ、オールド・フェイスフル、ぶんれつ弾、うずまきがショップに登場。レベル45からはクラスの極意を両方持てます'],
   },
+  {
+    id: 'foes', since: [1, 8], icon: 'crown', go: 'tale',
+    en: ['Six new foes, and a metro', 'Sponge, Kite, Mole, Bucketeer, Siren and Twins join chapters 3 and 4. Mind the trains in the new long level'],
+    fr: ['Six nouveaux ennemis et un métro', 'Éponge, Cerf-volant, Taupe, Porteur de seaux, Sirène et Jumeaux rejoignent les chapitres 3 et 4. Gare aux trains dans le nouveau niveau long'],
+    es: ['Seis enemigos nuevos y un metro', 'Esponja, Cometa, Topo, Cubetero, Sirena y Gemelos llegan a los capítulos 3 y 4. Cuidado con los trenes en el nuevo nivel largo'],
+    zh: ['六种新敌人，还有地铁', '海绵怪、风筝怪、鼹鼠、提桶人、塞壬和双胞胎加入第 3、4 章。在新的长关卡里小心列车'],
+    ko: ['새로운 적 여섯, 그리고 지하철', '스펀지, 연날이, 두더지, 양동이꾼, 세이렌, 쌍둥이가 3장과 4장에 나와요. 새로운 긴 레벨에서는 열차를 조심하세요'],
+    ja: ['新しい敵6種と地下鉄', 'スポンジ、カイト、モグラ、バケツ係、セイレーン、ふたごが第3章と第4章に登場。新しいロングレベルでは電車に注意'],
+  },
 ];
 const LANGUAGES = ['en', 'fr', 'es', 'zh', 'ko', 'ja'];
 
