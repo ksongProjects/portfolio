@@ -1,0 +1,6 @@
+.form { display: grid; gap: 14px; }
+.form label { display: grid; gap: 6px; }
+.form input, .form select, .form textarea { width: 100%; padding: 10px 12px; color: #fff; font: inherit; background: #0a1427; border: 1px solid #5b7099; border-radius: 10px; }
+.form button { justify-self: start; padding: 10px 20px; color: #0a1427; font: inherit; font-weight: 700; cursor: pointer; background: #ffd23f; border: 0; border-radius: 10px; }
+.form button:disabled { cursor: default; opacity: .6; }
+.form :is(input, select, textarea, button):focus-visible { outline: 2px solid #ffd23f; outline-offset: 3px; }

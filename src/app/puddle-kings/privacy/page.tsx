@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { Contact, LegalPage, Part } from '@/features/puddle-kings/components/legal-page'
 
 export const metadata: Metadata = {
@@ -136,7 +137,8 @@ export default function PrivacyRoute() {
         </ol>
         <p>
           This immediately deletes your progress, your results, your leaderboard entries, your usage data and the link to Google or Apple, on all of your phones. It cannot be undone. Backups of the database may
-          contain a copy until they are replaced. Support requests are not included: please contact us, and we will delete those as well. If you no longer have the app, write to us at <Contact />. If you play
+          contain a copy until they are replaced. Support requests are not included: please contact us, and we will delete those as well. If you no longer have the app, use the form to{' '}
+          <Link href="/puddle-kings/delete-account">delete your account</Link>. If you play
           as a guest, we can identify you only by the key on your phone. Without it, we may be unable to determine which progress is yours.
         </p>
       </Part>
