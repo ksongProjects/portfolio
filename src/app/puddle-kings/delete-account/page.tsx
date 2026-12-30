@@ -36,7 +36,8 @@ export default function DeleteAccountRoute() {
           <li>Your progress: experience, gold, crystals, gear, hats, outfits, traits, stars, units and your record of daily rewards.</li>
           <li>Your display name, your results, your list of recent matches and your leaderboard entries.</li>
           <li>Your display name in the lists of recent matches of other players.</li>
-          <li>Error reports and usage data, if you agreed to share them.</li>
+          <li>Error reports and usage data, and your results from the Hydrochamber, if you agreed to share them.</li>
+          <li>The record of when you agreed to share them.</li>
           <li>The link to your Google or Apple account.</li>
         </ul>
       </Part>
