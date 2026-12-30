@@ -1,4 +1,4 @@
-// What players of Puddle Kings wear, and what crystals buy. Hats change nothing in a match but how you look.
+// What players of Puddle Kings wear, and what crystals buy. Hats and outfits change nothing in a match but how you look.
 // The server decides about crystals; the app uses the same rules to show them.
 import { GUNS, AMMO, buy, levelOf, whyNot, xpFor } from './arcade-gear.js';
 
@@ -79,5 +79,23 @@ export function buyLook(profile, id) {
 export function wear(profile, id) {
   if (id !== '' && !hasLook(profile, id)) return false;
   profile.hat = id;
+  return true;
+}
+
+// ---------- outfits ----------
+
+/** Clothes besides the hat, so both can be worn at once. They only come as the daily reward of this `day`. An app that does not know one shows the player without it. */
+export const OUTFITS = {
+  rain: { name: 'Rain Gear', day: 7 },
+  pool: { name: 'Pool Party', day: 14 },
+  frog: { name: 'Frog Suit', day: 21 },
+  royal: { name: 'Royal Cape', day: 30 },
+};
+export const isOutfit = (id) => typeof id === 'string' && Object.hasOwn(OUTFITS, id);
+export const hasOutfit = ({ outfits }, id) => isOutfit(id) && outfits.includes(id);
+/** Puts an outfit on; '' takes it off. */
+export function dress(profile, id) {
+  if (id !== '' && !hasOutfit(profile, id)) return false;
+  profile.outfit = id;
   return true;
 }

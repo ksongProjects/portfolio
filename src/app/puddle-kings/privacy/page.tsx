@@ -33,7 +33,8 @@ export default function PrivacyRoute() {
             <strong>Player identifier.</strong> Your phone creates a random key the first time you play. Our server stores only a fingerprint (hash) of this key, which links your progress to you.
           </li>
           <li>
-            <strong>Game progress.</strong> Experience, gold, crystals, gear, hats, traits, stars, your units and the job they are on, gifts received, and your results in the weekly challenge, the jobs
+            <strong>Game progress.</strong> Experience, gold, crystals, gear, hats, outfits, traits, stars, your units and the job they are on, gifts received, on how many days you
+            took a daily reward and the date of the last one, and your results in the weekly challenge, the jobs
             of the army and other modes, including dates.
           </li>
           <li>
@@ -59,11 +60,11 @@ export default function PrivacyRoute() {
         </p>
         <ul>
           <li>
-            <strong>Match data.</strong> Mode and level, result, whether you left early, duration, weapon, upgrades, traits and hat, the number of shots, dashes, emojis and pauses, items collected, rewards, waiting times, and
+            <strong>Match data.</strong> Mode and level, result, whether you left early, duration, weapon, upgrades, traits, hat and outfit, the number of shots, dashes, emojis and pauses, items collected, rewards, waiting times, and
             where in the level and by which opponent you were knocked out.
           </li>
           <li>
-            <strong>Shop activity.</strong> Items you buy, equip or learn, and items you select but cannot yet obtain.
+            <strong>Shop activity.</strong> Items you buy, equip or learn, daily rewards you take, and items you select but cannot yet obtain.
           </li>
           <li>
             <strong>App usage.</strong> When you open the app, which screens you view and for how long, whether clips are watched or skipped, the use of certain buttons, and changes to settings. This does

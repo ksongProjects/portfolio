@@ -11,6 +11,7 @@ import { createTowers, readRecord } from './towers.js';
 import { createWaveRecords } from './wave-records.js';
 import { createAccounts } from './accounts.js';
 import { createBrowserSignIn, pageBack } from './browser-sign-in.js';
+import { dailyPage } from './daily.js';
 import { GIFTS, newsFor } from './news.js';
 import { createSignIn } from './sign-in.js';
 import { createStats } from './stats.js';
@@ -52,6 +53,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
     else if (req.url === '/arcade') res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(arcadeNow()));
     else if (req.url === '/arcade/me') answerPost(req, res, arcadeMe);
     else if (req.url === '/arcade/news') answerPost(req, res, news);
+    else if (req.url === '/arcade/daily') answerPost(req, res, daily);
     else if (req.url === '/arcade/waves') answerPost(req, res, waveRecords);
     else if (req.url === '/arcade/weekly') answerPost(req, res, challenge);
     else if (req.url === '/arcade/army') answerPost(req, res, army);
@@ -89,7 +91,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
 
   /** What somebody bought, took or learned, and what they wanted but could not have. */
   function noteShop(profile, wish, no) {
-    const what = ['buy', 'equip', 'learn', 'look', 'wear', 'level', 'forget'].find((key) => wish[key] !== undefined); // the same order as in `change`
+    const what = ['buy', 'equip', 'learn', 'look', 'wear', 'dress', 'level', 'forget'].find((key) => wish[key] !== undefined); // the same order as in `change`
     if (!what || no === 'unknown' || (what === 'forget' && wish.forget !== true)) return;
     stats.add(profile.id, 'shop', what === 'forget' ? what : `${what}/${wish[what] || 'none'}`, { no, by: wish.gems === true || what === 'level' ? 'gems' : 'gold', gold: profile.gold, gems: profile.gems, level: levelOf(profile.xp) });
   }
@@ -131,6 +133,17 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
     if (!profile) return null;
     profiles.give(profile, gifts, clock());
     return { news: newsFor(profile, language, clock(), version) };
+  }
+
+  /** The daily rewards, see daily.js. POST { key }, and with `claim: true` it takes the one of today. Answers with the page, `no` with why not, and what they `got` together with the profile. */
+  async function daily({ key, claim, share }) {
+    const profile = await profiles.get(key);
+    if (!profile) return null;
+    const now = clock();
+    const { no, day, got } = claim === true ? profiles.attend(profile, now) : { no: '' };
+    const page = dailyPage(profile, now);
+    if (got && share === true) stats.add(profile.id, 'daily', `day/${day}`, { round: page.round });
+    return { ...page, no, ...(got && { got, me: showProfile(profile) }) };
   }
 
   /** The best runs of wave mode. POST { key, wave }. */
