@@ -33,7 +33,7 @@ export default function DeleteAccountRoute() {
 
       <Part title="What is deleted">
         <ul>
-          <li>Your progress: experience, gold, crystals, gear, hats, traits, stars and units.</li>
+          <li>Your progress: experience, gold, crystals, gear, hats, outfits, traits, stars, units and your record of daily rewards.</li>
           <li>Your display name, your results and your leaderboard entries.</li>
           <li>Error reports and usage data, if you agreed to share them.</li>
           <li>The link to your Google or Apple account.</li>

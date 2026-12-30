@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { MODES } from './rules/arcade.js';
 import { UNITS, jobOf } from './rules/arcade-army.js';
 import { AMMO, GUNS, PERKS, TRAITS } from './rules/arcade-gear.js';
-import { LOOKS } from './rules/arcade-looks.js';
+import { LOOKS, OUTFITS } from './rules/arcade-looks.js';
 import { STORY } from './rules/arcade-story.js';
 import { STOPS } from './rules/arcade-tale.js';
 import { KINDS, TREATS, VARIANTS } from './rules/arcade-waves.js';
@@ -64,12 +64,12 @@ const part = (n) => (n === null || n === undefined ? '–' : `${Math.round(n * 1
 const time = (s) => (s === null || s === undefined ? '–' : s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
 const decimal = (n, unit = '') => (n === null || n === undefined ? '–' : `${Math.round(n * 10) / 10}${unit}`);
 
-const THINGS = { ...GUNS, ...AMMO, ...PERKS, ...TRAITS, ...LOOKS, ...TREATS };
+const THINGS = { ...GUNS, ...AMMO, ...PERKS, ...TRAITS, ...LOOKS, ...OUTFITS, ...TREATS };
 const thing = (id) => THINGS[id]?.name ?? id;
 const FOES = { rival: 'Another player or a bot', self: 'Their own water bomb', map: 'The map: rain, flood or cold water' };
 /** Some bosses are there twice, once for a duel. */
 const foe = (id) => { const name = FOES[id] ?? KINDS[id]?.name ?? id; return Object.values(KINDS).filter((k) => k.name === name).length > 1 ? `${name} (${id})` : name; };
-const DID = { pack: 'Crystal pack', buy: 'Buy', look: 'Hat', level: 'Buy level', learn: 'Learn', equip: 'Take or remove', wear: 'Wear', forget: 'Give all points back' };
+const DID = { pack: 'Crystal pack', buy: 'Buy', look: 'Hat', level: 'Buy level', learn: 'Learn', equip: 'Take or remove', wear: 'Wear', dress: 'Wear', forget: 'Give all points back' };
 const WHY = { out: 'knocked out', friend: 'friend was lost', late: 'out of time' };
 /** 'tale/a3' is stop 3 of the first chapter, and so on. */
 function named(what) {
@@ -82,6 +82,7 @@ function named(what) {
   if (mode === 'waves') return VARIANTS[id]?.name ?? 'Wave mode';
   if (mode === 'queue') return `Quick match: ${MODES[id]?.name ?? id}`;
   if (mode === 'room') return `Custom game: ${MODES[id]?.name ?? id}`;
+  if (mode === 'day') return `Daily reward ${id}`;
   if (DID[mode]) return mode === 'level' ? `Buy level ${id}` : id ? `${DID[mode]}: ${thing(id)}` : DID[mode];
   return what;
 }
@@ -128,7 +129,7 @@ ${table('How far they get in the story', 'Players who tried a stop in these days
 ${table('Where players stopped', 'The last match of those who have not been back for 3 days.', f.stopped, [['Last match', (r) => named(r.name)], ['Players', (r) => count(r.players), share(f.stopped, 'players')], ['Had won it', (r) => count(r.won)], ['Had left early', (r) => count(r.quit)]])}
 ${table('Coming back', '', f.back, [['After', (r) => (r.after === 1 ? '1 day or more' : `${r.after} days or more`)], ['Came back', (r) => part(r.back / r.players), (r) => r.back / r.players], ['Players', (r) => `${count(r.back)} of ${count(r.players)}`]])}
 ${table('Who knocks players out', '', f.foes, [['By', (r) => foe(r.name)], ['Times', (r) => count(r.count), share(f.foes, 'count')], players])}
-${gears('Weapons', 'weapon')}${gears('Upgrades', 'upgrade')}${gears('Traits', 'trait')}${gears('Hats', 'hat')}${gears('Rewards picked between waves', 'reward picked')}
+${gears('Weapons', 'weapon')}${gears('Upgrades', 'upgrade')}${gears('Traits', 'trait')}${gears('Hats', 'hat')}${gears('Outfits', 'outfit')}${gears('Rewards picked between waves', 'reward picked')}
 ${table('Shop and gear', 'The columns after “Done” count taps on things that players could not have yet: what they wish for.', f.shop, [['What', (r) => named(r.name)], ['Done', (r) => count(r.done), share(f.shop, 'done')], ['Too expensive', (r) => count(r.poor)], ['Level too low', (r) => count(r.young)], ['Not on sale yet', (r) => count(r.soon)], players])}
 ${table('Wave mode', '', f.waves, [['Variant', (r) => named(r.name)], ['Runs', (r) => count(r.runs)], ['Waves, on average', (r) => decimal(r.wave)], ['Most waves', (r) => count(r.best)], ['Left early', (r) => part(r.quit)]])}
 ${table('Jobs of the army', '', f.jobs, [['Job', (r) => named(`army/${r.name}`)], ['Tries', (r) => count(r.tries), share(f.jobs, 'tries')], players, ['Won', (r) => part(r.won)], ['Rounds, on average', (r) => decimal(r.rounds)], ['Fighting', (r) => time(r.secs)]])}
@@ -142,7 +143,7 @@ ${table('Errors and lost connections', '', f.errors, [['What', (r) => `${r.what}
 <div class="pair">${[['os', 'System'], ['phone', 'Phones'], ['version', 'App version'], ['language', 'Language'], ['zone', 'Time zone']].map(([sort, title]) => table(title, '', people(sort), [['Name', (r) => r.name], ['Players', (r) => count(r.players), share(people(sort), 'players')]])).join('')}</div>
 ${table('Settings they changed', '', f.settings, [['Setting', (r) => r.name], ['Now', (r) => r.value], players])}
 ${table('All months', 'These sums stay when the single events are deleted after 90 days.', f.months, [['Month', (r) => r.month], ['Matches', (r) => count(r.matches), share(f.months, 'matches')], ['Time', (r) => time(r.secs)], ['Most players on one day', (r) => count(r.players)]])}
-${table('The newest events', `${count(s.kept)} are kept${s.oldest ? `, the oldest from ${when(s.oldest)}` : ''}.`, f.newest, [['When', (r) => when(r.at)], ['Player', (r) => r.player], ['Kind', (r) => r.kind], ['What', (r) => (['match', 'shop', 'wait'].includes(r.kind) ? named(r.what) : r.what)], ['More', (r) => JSON.stringify(r.data).slice(0, 220)]])}
+${table('The newest events', `${count(s.kept)} are kept${s.oldest ? `, the oldest from ${when(s.oldest)}` : ''}.`, f.newest, [['When', (r) => when(r.at)], ['Player', (r) => r.player], ['Kind', (r) => r.kind], ['What', (r) => (['match', 'shop', 'wait', 'daily'].includes(r.kind) ? named(r.what) : r.what)], ['More', (r) => JSON.stringify(r.data).slice(0, 220)]])}
 </main></body></html>`;
 }
 

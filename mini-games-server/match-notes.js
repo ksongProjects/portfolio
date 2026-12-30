@@ -16,7 +16,7 @@ function foe(world, seat, by) {
 /** Follows one player through one match, for the play data. Only for people who have agreed to it. */
 export function createNotes(world, seat, profile) {
   const { gun, ammo, traits } = world.players[seat];
-  const own = { gun, ammo: [...ammo], traits: [...traits ?? []], hat: profile.hat, level: levelOf(profile.xp) };
+  const own = { gun, ammo: [...ammo], traits: [...traits ?? []], hat: profile.hat, outfit: profile.outfit, level: levelOf(profile.xp) };
   const count = { shots: 0, dashes: 0, emotes: 0, pauses: 0 };
   const outs = [];
   const picks = [];

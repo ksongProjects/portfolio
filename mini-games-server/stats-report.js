@@ -50,6 +50,7 @@ export async function report(sql, { days, now, zone }) {
         union all select 'upgrade', a, player, won from m, jsonb_array_elements_text(data->'ammo') a
         union all select 'trait', a, player, won from m, jsonb_array_elements_text(data->'traits') a
         union all select 'hat', data->>'hat', player, won from m where data->>'hat' <> ''
+        union all select 'outfit', data->>'outfit', player, won from m where data->>'outfit' <> ''
         union all select 'reward picked', a, player, won from m, jsonb_array_elements_text(data->'picks') a)
       select sort, name, count(*)::int as matches, count(distinct player)::int as players, avg(won::int)::float as won from used where name is not null group by 1, 2 order by 1, 3 desc limit 120`,
     shop: sql`

@@ -48,6 +48,15 @@ const VERSIONS = [
     ko: ['군대가 기다려요', '이야기를 끝내고 유닛 24종을 모아 섬 아홉 개를 해방하세요. 이야기의 보스들도 커졌어요'],
     ja: ['あなたの軍隊が待っています', '物語を終えて24種のユニットを集め、9つの島を解放しよう。物語のボスも大きくなりました'],
   },
+  {
+    id: 'daily', since: [1, 5], icon: 'calendar', go: 'daily',
+    en: ['Daily rewards', 'Come back on 30 days for gold, crystals and four outfits. A missed day loses nothing'],
+    fr: ['Récompenses du jour', 'Reviens 30 jours pour de l’or, des cristaux et quatre tenues. Un jour manqué ne fait rien perdre'],
+    es: ['Premios diarios', 'Vuelve 30 días y gana oro, cristales y cuatro trajes. Si faltas un día, no pierdes nada'],
+    zh: ['每日奖励', '来玩满 30 天，领取金币、水晶和四套服装。漏掉一天也不会损失什么'],
+    ko: ['매일 보상', '30일 동안 찾아와 골드, 크리스털, 의상 네 벌을 받으세요. 하루 빠져도 잃는 건 없어요'],
+    ja: ['デイリー報酬', '30日分のゴールド、クリスタル、4つの衣装がもらえます。1日休んでも何もなくなりません'],
+  },
 ];
 const LANGUAGES = ['en', 'fr', 'es', 'zh', 'ko', 'ja'];
 
