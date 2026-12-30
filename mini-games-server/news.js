@@ -75,6 +75,15 @@ const VERSIONS = [
     ko: ['새로운 적 여섯, 그리고 지하철', '스펀지, 연날이, 두더지, 양동이꾼, 세이렌, 쌍둥이가 3장과 4장에 나와요. 새로운 긴 레벨에서는 열차를 조심하세요'],
     ja: ['新しい敵6種と地下鉄', 'スポンジ、カイト、モグラ、バケツ係、セイレーン、ふたごが第3章と第4章に登場。新しいロングレベルでは電車に注意'],
   },
+  {
+    id: 'sea', since: [1, 9], icon: 'gear', go: 'tale',
+    en: ['Chapter 5: The Clockwork Sea', 'The sea stands still. Eight new stops with Pip, Professor Plug, The Clockmaker and The Leviathan'],
+    fr: ['Chapitre 5 : La Mer mécanique', 'La mer ne bouge plus. Huit nouvelles étapes avec Pip, le Professeur Bonde, L’Horloger et Le Léviathan'],
+    es: ['Capítulo 5: El mar de relojería', 'El mar se ha parado. Ocho paradas nuevas con Pip, el Profesor Tapón, El Relojero y El Leviatán'],
+    zh: ['第 5 章：发条之海', '大海静止了。八个新关卡，还有皮皮、塞子教授、钟表匠和利维坦'],
+    ko: ['5장: 태엽 바다', '바다가 멈췄어요. 핍, 마개 교수, 시계공, 리바이어던이 나오는 새로운 스테이지 여덟 개'],
+    ja: ['第5章：ゼンマイの海', '海が止まってしまった。ピップ、プラグ教授、時計職人、リヴァイアサンが出てくる新しい8ステージ'],
+  },
 ];
 const LANGUAGES = ['en', 'fr', 'es', 'zh', 'ko', 'ja'];
 

@@ -165,7 +165,7 @@ test('an older app meets neither the void giants nor the sweeps', async () => {
     assert.ok([undefined, 1].includes(pack(w).wave.duel));
   }
   for (const s of STOPS) assert.ok(createTale(s.id, { duels: true }).wave.stop.waves.every((text) => !VOID_GIANTS.some((id) => text.includes(id))));
-  assert.equal(STOPS.filter((s) => s.waves.some((text) => VOID_GIANTS.some((id) => text.startsWith(id)))).length, 3);
+  assert.equal(STOPS.filter((s) => s.waves.some((text) => VOID_GIANTS.some((id) => text.startsWith(id)))).length, 5);
   for (const [v, grand] of [[3, true], [2, false], [undefined, false]]) {
     const r = new ArcadeRoom({ code: 'TEST', profiles: createProfiles(), send() {}, tale: 'a1' });
     r.join({ close() {} }, { key: 'k'.repeat(20), v });

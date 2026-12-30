@@ -31,7 +31,7 @@ test('an app that does not know them meets others in their place', () => {
     until(w, () => gang(w).length > 0);
     assert.equal(kindOf(gang(w)[0]), old);
   }
-  assert.deepEqual(Object.keys(KINDS).slice(-8), [...Object.keys(NEW_FOES), ...NEW_GIANTS]); // at the end, because apps know them by number
+  assert.deepEqual(Object.keys(KINDS).slice(-10), [...Object.keys(NEW_FOES), ...NEW_GIANTS, 'pip', 'plug']); // at the end, because apps know them by number
 });
 
 test('the sponge soaks up the first hit and grows', () => {
