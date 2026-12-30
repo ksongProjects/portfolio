@@ -4,12 +4,13 @@ import { Fragment, type ReactNode } from 'react'
 import { socialLinks } from '@/lib/portfolio-content'
 import styles from './legal-page.module.css'
 
-/** Change it with every change of the terms or the privacy policy. */
+/** Change it with every change of these pages. */
 const CHANGED = '29 December 2026'
 
 const PAGES = {
   terms: { title: 'Terms of use', href: '/puddle-kings/terms' },
   privacy: { title: 'Privacy policy', href: '/puddle-kings/privacy' },
+  delete: { title: 'Delete your account', href: '/puddle-kings/delete-account' },
 }
 
 /** Where people reach us, on both pages. */
@@ -33,7 +34,7 @@ export function Part({ id, title, children }: { id?: string; title: string; chil
 
 /** The app opens these pages from its settings, and the stores link to them. */
 export function LegalPage({ page, short, children }: { page: keyof typeof PAGES; short: ReactNode; children: ReactNode }) {
-  const other = PAGES[page === 'terms' ? 'privacy' : 'terms']
+  const other = PAGES[page === 'privacy' ? 'terms' : 'privacy']
 
   return (
     <main className={styles.page}>
