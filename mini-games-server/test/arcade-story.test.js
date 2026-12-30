@@ -288,12 +288,12 @@ test('on the night shift each valve opens its own gate, and only the last one le
 
 for (const level of STORY.filter((l) => l.trip)) test(`a bot of some skill gets through "${level.name}" more often than not`, () => {
   let won = 0;
-  for (let n = 0; n < 16; n += 1) {
+  for (let n = 0; n < 40; n += 1) {
     const random = seeded(60 + n * 31);
     const w = createWorld({ map: level.map, gang: true, random, kits: [pistol(), null, null, ...rolesOf(level).slice(3).map(({ gun = 'pistol', hearts }) => ({ gun, ammo: [], hearts }))] });
     const bots = w.players.map((p, i) => p && createArcadeBot(i ? { easy: 0.1, normal: 0.5, hard: 0.85 }[rolesOf(level)[i].level] : 0.75, random));
     while (w.over === null && w.players[0].alive) step(w, bots.map((b, i) => b?.(w, i)));
     if (wonLevel(w, 0, level)) { won += 1; assert.ok(seconds(w) > 25 && isTrip(w.map)); }
   }
-  assert.ok(won >= 9, `${won} of 16`);
+  assert.ok(won > 20, `${won} of 40`);
 });

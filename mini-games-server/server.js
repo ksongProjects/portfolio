@@ -23,6 +23,7 @@ import { Armies } from './army.js';
 import { jobOf } from './rules/arcade-army.js';
 import { stopOf } from './rules/arcade-tale.js';
 import { VARIANTS } from './rules/arcade-waves.js';
+import { KNOWS_LATE, forOld, oldMessage } from './old-apps.js';
 
 const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no look-alikes
 const MAX_ROOMS = 100;
@@ -243,7 +244,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
       let wish = null;
       try { wish = JSON.parse(text); } catch { /* no wish */ }
       const found = wish && typeof wish === 'object' ? await find(wish) : null;
-      answer(found ? 200 : 400, found ?? {});
+      answer(found ? 200 : 400, (wish?.v >= KNOWS_LATE ? found : forOld(found)) ?? {});
     } catch (error) {
       console.error(`${req.url}:`, error.message);
       answer(503, {});
@@ -302,6 +303,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
   /** `arcade` opens a room, `arcadeJoin` enters one by its code, and `arcadeQueue` finds one. After that the room listens. */
   function onMessage(ws, msg) {
     if (ws.party) { ws.party.onMessage(ws, msg); return; }
+    ws.v = Number(msg.v) || 0; // what their app can do
     // The website has the demo and nothing else, whatever a page asks for.
     if (!ws.app && !(msg.t === 'arcade' && msg.demo === true && !msg.story && !msg.wave && !msg.tale && !msg.stage) && !(msg.t === 'arcadeJoin' && rooms.get(String(msg.code))?.demo)) {
       if (String(msg.t).startsWith('arcade')) send(ws, { t: 'error', message: 'The full game is in the Puddle Kings app.' });
@@ -376,7 +378,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
 /** Snapshots can be skipped for a slow connection, because a newer one follows. */
 function send(ws, msg, canSkip = false) {
   if (canSkip && ws.bufferedAmount >= MAX_WAITING_BYTES) return;
-  if (ws.readyState === 1) ws.send(JSON.stringify(msg));
+  if (ws.readyState === 1) ws.send(JSON.stringify(ws.v >= KNOWS_LATE || !String(msg.t).startsWith('arcade') ? msg : oldMessage(msg)));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

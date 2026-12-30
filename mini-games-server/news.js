@@ -41,12 +41,12 @@ const TEXTS = {
 const VERSIONS = [
   {
     id: 'army', since: [1, 5], icon: 'army', go: 'army',
-    en: ['Your army is waiting', 'Finish the story, gather 24 units and free nine isles. The bosses of the story have grown, too'],
-    fr: ['Ton armée t’attend', 'Finis l’histoire, réunis 24 unités et libère neuf îles. Les boss de l’histoire ont grandi aussi'],
-    es: ['Tu ejército te espera', 'Termina la historia, reúne 24 unidades y libera nueve islas. Los jefes de la historia también crecieron'],
-    zh: ['你的军队在等你', '完成故事，召集 24 种单位，解放九座岛。故事里的首领也变大了'],
-    ko: ['군대가 기다려요', '이야기를 끝내고 유닛 24종을 모아 섬 아홉 개를 해방하세요. 이야기의 보스들도 커졌어요'],
-    ja: ['あなたの軍隊が待っています', '物語を終えて24種のユニットを集め、9つの島を解放しよう。物語のボスも大きくなりました'],
+    en: ['Your Splash Squad is waiting', 'Finish the story, gather 24 units and free nine isles. The bosses of the story have grown, too'],
+    fr: ['Ton Escouade Plouf t’attend', 'Finis l’histoire, réunis 24 unités et libère neuf îles. Les boss de l’histoire ont grandi aussi'],
+    es: ['Tu Escuadrón Salpicón te espera', 'Termina la historia, reúne 24 unidades y libera nueve islas. Los jefes de la historia también crecieron'],
+    zh: ['你的水花小队在等你', '完成故事，召集 24 种单位，解放九座岛。故事里的首领也变大了'],
+    ko: ['물벼락 특공대가 기다려요', '이야기를 끝내고 유닛 24종을 모아 섬 아홉 개를 해방하세요. 이야기의 보스들도 커졌어요'],
+    ja: ['水しぶき隊が待っています', '物語を終えて24種のユニットを集め、9つの島を解放しよう。物語のボスも大きくなりました'],
   },
   {
     id: 'daily', since: [1, 5], icon: 'calendar', go: 'daily',
@@ -56,6 +56,15 @@ const VERSIONS = [
     zh: ['每日奖励', '来玩满 30 天，领取金币、水晶和四套服装。漏掉一天也不会损失什么'],
     ko: ['매일 보상', '30일 동안 찾아와 골드, 크리스털, 의상 네 벌을 받으세요. 하루 빠져도 잃는 건 없어요'],
     ja: ['デイリー報酬', '30日分のゴールド、クリスタル、4つの衣装がもらえます。1日休んでも何もなくなりません'],
+  },
+  {
+    id: 'whip', since: [1, 7], icon: 'faithful', go: 'shop',
+    en: ['New weapons, and level 60', 'Hose Whip, Old Faithful, Splitter and Whirl are in the shop. From level 45 on you can have both masteries of your class'],
+    fr: ['Nouvelles armes et niveau 60', 'Fouet à eau, Vieux Fidèle, Diviseur et Tourbillon sont en boutique. Dès le niveau 45, tu peux avoir les deux maîtrises de ta classe'],
+    es: ['Armas nuevas y nivel 60', 'Látigo de agua, Viejo Fiel, Divisor y Remolino están en la tienda. Desde el nivel 45 caben las dos maestrías de tu clase'],
+    zh: ['新武器，等级上限 60', '水管鞭、老忠实、分裂弹和漩涡已在商店上架。45 级起可以同时拥有本职业的两个精通'],
+    ko: ['새 무기, 그리고 레벨 60', '호스 채찍, 올드 페이스풀, 분열탄, 소용돌이가 상점에 나왔어요. 레벨 45부터 직업의 마스터리를 둘 다 가질 수 있어요'],
+    ja: ['新しい武器とレベル60', 'ホースのムチ、オールド・フェイスフル、ぶんれつ弾、うずまきがショップに登場。レベル45からはクラスの極意を両方持てます'],
   },
 ];
 const LANGUAGES = ['en', 'fr', 'es', 'zh', 'ko', 'ja'];

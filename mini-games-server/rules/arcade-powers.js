@@ -45,6 +45,12 @@ function put(w, k, [x, y]) {
   const i = y * w.wide + x;
   w.patches = [...(w.patches ?? []).filter((o) => o.i !== i && !(k !== 'ice' && o.k === k)), { i, k, left: LASTS[k] }].slice(-MOST_PATCHES);
 }
+/** A Rain Dance: a drop on each of them. Is there anybody? */
+export function rainOn(w, p) {
+  const list = foesNear(w, p.seat, p, Infinity);
+  for (const o of list) fall(w, p, ...cellOf(o), { wait: ticks(0.55), round: false });
+  return !!list.length;
+}
 const spark = (w, k, a, b) => { (w.sparks ??= []).push({ k, x: a.x, y: a.y, tx: b.x, ty: b.y, left: ticks(0.25) }); };
 
 // ---------- shooting ----------

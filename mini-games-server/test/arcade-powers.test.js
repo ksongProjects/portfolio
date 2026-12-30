@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DASH, DT, burst, canDash, cellOf, createWorld, hurt, landings, move, pack, speedOf, step, unpack } from '../rules/arcade.js';
-import { CLASSES, DEEP, HALF, OPEN_TRAITS, TOP_LEVEL, TRAITS, classOf, kitOf, learn, levelOf, newProfile, pointsLeft, spentIn, statsOf, whyNotLearn, xpFor } from '../rules/arcade-gear.js';
+import { CLASSES, DEEP, HALF, OPEN_TRAITS, SECOND, TOP_LEVEL, TRAITS, classOf, kitOf, learn, levelOf, newProfile, pointsLeft, spentIn, statsOf, whyNotLearn, xpFor } from '../rules/arcade-gear.js';
 import { gemsToLevel, levelUp } from '../rules/arcade-looks.js';
 import { createTale } from '../rules/arcade-tale-run.js';
 import { playStop } from './hero.js';
@@ -11,23 +11,27 @@ const placesOf = (cls) => Object.keys(TRAITS).filter((id) => TRAITS[id].cls === 
 
 // ---------- levels and the tree ----------
 
-test('levels go up to 30, and each gives a point', () => {
-  assert.deepEqual([1, 2, 10, 11, 30].map(xpFor), [0, 100, 4500, 5500, 24500]);
+test('levels go up to 60, and each gives a point', () => {
+  assert.deepEqual([1, 2, 10, 11, 30, 60].map(xpFor), [0, 100, 4500, 5500, 24500, 54500]);
   for (let level = 1; level < TOP_LEVEL; level += 1) assert.deepEqual([levelOf(xpFor(level)), levelOf(xpFor(level + 1) - 1)], [level, level]);
-  assert.deepEqual([levelOf(1e9), pointsLeft({ xp: 0 }), pointsLeft({ xp: 1e9 })], [30, 1, 30]);
+  assert.deepEqual([levelOf(1e9), pointsLeft({ xp: 0 }), pointsLeft({ xp: 1e9 })], [60, 1, 60]);
   for (let xp = 0; xp < 1e5; xp += 50) assert.ok(levelOf(xp) >= Math.min(30, Math.floor((1 + Math.sqrt(1 + xp / 12.5)) / 2)), `nobody is lower than before, with ${xp}`);
-  const top = { ...newProfile(), xp: xpFor(30), gems: 1e6 };
-  assert.deepEqual([gemsToLevel(top), levelUp(top, 31), top.gems], [0, 'unknown', 1e6]);
+  const top = { ...newProfile(), xp: xpFor(TOP_LEVEL), gems: 1e6 };
+  assert.deepEqual([gemsToLevel(top), levelUp(top, TOP_LEVEL + 1), top.gems], [0, 'unknown', 1e6]);
 });
 
-test('each class has 14 places that can all be reached, but only one mastery', () => {
+test('each class has 14 places that can all be reached, and the second mastery only late', () => {
   assert.equal(Object.keys(TRAITS).length, 68);
   for (const cls of Object.keys(CLASSES)) {
     assert.equal(placesOf(cls).length, 14, cls);
     const p = { ...newProfile(), xp: xpFor(30) };
     for (let more = true; more;) { more = false; for (const id of placesOf(cls)) if (!whyNotLearn(p, id)) { learn(p, id); more = true; } }
     assert.deepEqual([p.traits.length, spentIn(p.traits, cls), pointsLeft(p), classOf(p.traits)], [13, 19, 11, cls]);
-    assert.equal(placesOf(cls).filter((id) => whyNotLearn(p, id) === 'one').length, 1);
+    const other = placesOf(cls).find((id) => whyNotLearn(p, id) === 'one');
+    p.xp = xpFor(SECOND) - 1;
+    assert.equal(whyNotLearn(p, other), 'one');
+    p.xp = xpFor(SECOND);
+    assert.deepEqual([learn(p, other), p.traits.length], ['', 14]);
   }
   assert.equal(new Set(Object.values(TRAITS).filter((t) => t.big).map((t) => t.name)).size, 24, 'every special place is another one');
 });
