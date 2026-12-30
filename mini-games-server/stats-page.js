@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { MODES } from './rules/arcade.js';
 import { UNITS, jobOf } from './rules/arcade-army.js';
+import { DISTANCES, DUMMIES, STYLES } from './rules/arcade-chamber.js';
 import { AMMO, GUNS, PERKS, TRAITS } from './rules/arcade-gear.js';
 import { LOOKS, OUTFITS } from './rules/arcade-looks.js';
 import { STORY } from './rules/arcade-story.js';
@@ -105,6 +106,18 @@ function table(title, note, rows, cells) {
 }
 const share = (rows, key) => { const most = Math.max(1, ...rows.map((r) => r[key])); return (r) => r[key] / most; };
 
+/** What was measured in the Hydrochamber, for the balance of weapons and upgrades. */
+function chamberOf({ chamber, builds, hands, tested }) {
+  const two = (n) => (n === null || n === undefined ? '–' : (Math.round(n * 100) / 100).toFixed(2));
+  const where = (r) => `${DUMMIES[r.dummy]?.name ?? r.dummy}, ${(DISTANCES[r.distance]?.name ?? r.distance ?? '').toLowerCase()}`;
+  const parts = (r) => [...r.ammo.map(thing), ...Object.entries(r.finds).map(([id, n]) => `${id === 'shoes' ? 'Quick Shoes' : thing(id)}${n > 1 ? ` ×${n}` : ''}`), ...(r.traits.length ? [`${r.traits.length} traits: ${r.traits.filter((id) => TRAITS[id]?.big).map(thing).join(', ') || 'small ones only'}`] : [])].join(', ') || 'nothing in it';
+  const players = ['Players', (r) => count(r.players)];
+  return `${table('Hydrochamber: weapons', 'Measured by the robot, on average over all builds that players tried. Hearts a second are over a minute, with reloading. The bar compares weapons on all dummies.', chamber, [['Dummy and distance', where], ['Weapon', (r) => thing(r.gun)], ['Hearts a second', (r) => two(r.dps), share(chamber, 'dps')], ['Time to soak', (r) => (r.soak === null ? '–' : `${two(r.soak)} s`)], ['Best 2 seconds', (r) => two(r.burst)], ['Shots a second', (r) => two(r.rate)], ['Hearts per tank', (r) => two(r.tank)], ['Hit', (r) => part(r.hit)], ['Slowed', (r) => part(r.slow)], ['Measured', (r) => count(r.count)], players])}
+${table('Hydrochamber: strongest builds', 'The same build always gets the same result, so “measured” only says how often it was looked at.', builds, [['Build', (r) => `${thing(r.gun)}: ${parts(r)}`], ['On', where], ['Robot', (r) => STYLES[r.style]?.name ?? r.style], ['Hearts a second', (r) => two(r.dps), share(builds, 'dps')], ['Time to soak', (r) => (r.soak === null ? '–' : `${two(r.soak)} s`)], ['Measured', (r) => count(r.count)], players])}
+${table('Hydrochamber: by hand', 'What players reach with their thumbs, next to the robot with the same weapon. A big gap means that a weapon is hard to use.', hands, [['Weapon and dummy', (r) => `${thing(r.gun)}, ${DUMMIES[r.dummy]?.name ?? r.dummy}`], ['Hit', (r) => part(r.hit), (r) => r.hit], ['Robot', (r) => part(r.robot)], ['Hearts a second', (r) => two(r.dps)], ['Robot', (r) => two(r.best)], ['Tries', (r) => count(r.count)], players])}
+${table('Hydrochamber: what they try', '', tested, [['What', (r) => `${r.sort}: ${r.name === 'shoes' ? 'Quick Shoes' : thing(r.name)}`], ['Times', (r) => count(r.count), share(tested, 'count')], players])}`;
+}
+
 function pageOf(f) {
   const { sums: s, range } = f;
   const when = (at, zone = 'America/Vancouver') => new Date(at).toLocaleString('en-CA', { timeZone: zone, month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -134,6 +147,7 @@ ${table('Shop and gear', 'The columns after “Done” count taps on things that
 ${table('Wave mode', '', f.waves, [['Variant', (r) => named(r.name)], ['Runs', (r) => count(r.runs)], ['Waves, on average', (r) => decimal(r.wave)], ['Most waves', (r) => count(r.best)], ['Left early', (r) => part(r.quit)]])}
 ${table('Jobs of the army', '', f.jobs, [['Job', (r) => named(`army/${r.name}`)], ['Tries', (r) => count(r.tries), share(f.jobs, 'tries')], players, ['Won', (r) => part(r.won)], ['Rounds, on average', (r) => decimal(r.rounds)], ['Fighting', (r) => time(r.secs)]])}
 ${table('Units on the field at the end of a job', '', f.units, [['Unit', (r) => UNITS[r.name]?.name ?? r.name], ['Jobs', (r) => count(r.tries), share(f.units, 'tries')], players, ['Won', (r) => part(r.won)]])}
+${chamberOf(f)}
 ${table('Waiting for a quick match', '', f.waits, [['Mode', (r) => named(r.name)], ['Times', (r) => count(r.count)], ['Waited', (r) => time(r.secs)], ['Got a match', (r) => part(r.got)]])}
 ${table('Screens', '', f.pages, [['Screen', (r) => r.name], ['Opened', (r) => count(r.count), share(f.pages, 'count')], players, ['Stayed', (r) => time(r.secs)]])}
 ${table('Clips', '', f.clips, [['Clip', (r) => r.name], ['Skipped', (r) => part(r.skipped), (r) => r.skipped], ['Shown', (r) => count(r.count)], ['Watched', (r) => time(r.secs)]])}

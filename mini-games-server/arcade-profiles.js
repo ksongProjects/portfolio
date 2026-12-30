@@ -6,6 +6,7 @@ import { STORY } from './rules/arcade-story.js';
 import { STOPS } from './rules/arcade-tale.js';
 import { cardOf } from './rules/arcade-waves.js';
 import { joinArmies, readArmy } from './army.js';
+import { joinConsent, readConsent } from './chamber.js';
 import { addBattle, dropBattle, joinBattles, readBattles, relabel, shortId } from './battles.js';
 import { claim, joinDaily, paidTwice, readDaily } from './daily.js';
 import { GIFTS } from './news.js';
@@ -54,8 +55,8 @@ export class Profiles {
   }
 
   save(profile) {
-    const { id, xp, gold, owned, gun, ammo, traits, story, found, loads, gifts, gems, looks, hat, outfits, outfit, daily, army, battles } = profile;
-    this.store.save({ id, xp, gold, owned: [...owned], gun, ammo: [...ammo], traits: [...traits], story: { ...story }, found: { ...found }, loads: { ...loads }, gifts: [...gifts], gems, looks: [...looks], hat, outfits: [...outfits], outfit, daily: { ...daily }, army: structuredClone(army), battles: structuredClone(battles) });
+    const { id, xp, gold, owned, gun, ammo, traits, story, found, loads, gifts, gems, looks, hat, outfits, outfit, daily, army, battles, consent } = profile;
+    this.store.save({ id, xp, gold, owned: [...owned], gun, ammo: [...ammo], traits: [...traits], story: { ...story }, found: { ...found }, loads: { ...loads }, gifts: [...gifts], gems, looks: [...looks], hat, outfits: [...outfits], outfit, daily: { ...daily }, army: structuredClone(army), battles: structuredClone(battles), consent: structuredClone(consent) });
   }
 
   /** Adds what one player has to another: the higher number of both, all of the crystals, because they may be paid for, and all of the gear. A gift or a daily reward both have had counts once. */
@@ -79,6 +80,8 @@ export class Profiles {
     joinArmies(owner.army, guest.army);
     owner.battles = joinBattles(owner.battles, guest.battles);
     guest.battles = readBattles(); // like the crystals
+    owner.consent = joinConsent(owner.consent, guest.consent);
+    guest.consent = {};
     if (!owner.traits.length) owner.traits = [...guest.traits]; // they can choose again for free
     this.save(owner);
     this.save(guest);
@@ -185,6 +188,7 @@ function clean(saved) {
   p.daily = readDaily(p.daily);
   p.army = readArmy(p.army);
   p.battles = readBattles(p.battles);
+  p.consent = readConsent(p.consent);
   return p;
 }
 
@@ -233,6 +237,7 @@ const TABLE = `
   alter table arcade_players add column if not exists daily jsonb not null default '{}'; -- on how many days they took their daily reward, and which day was the last
   alter table arcade_players add column if not exists army jsonb not null default '{}'; -- who has joined, jobs done, and the job that is going on
   alter table arcade_players add column if not exists battles jsonb not null default '{}'; -- how many matches they have played and won, and the last ones
+  alter table arcade_players add column if not exists consent jsonb not null default '{}'; -- when they agreed to share play data and to the Hydrochamber, and to which wording
   alter table arcade_players enable row level security -- only this server reads it, never a website`;
 
 /** Makes its own table the first time it is used. */
@@ -255,7 +260,7 @@ class DatabaseStore {
   async load(id) {
     if (this.waiting.has(id)) return this.waiting.get(id);
     await this.ready();
-    const [row] = await this.sql`select xp, gold, owned, gun, ammo, traits, story, found, loads, gifts, gems, looks, hat, outfits, outfit, daily, army, battles from arcade_players where id = ${id}`;
+    const [row] = await this.sql`select xp, gold, owned, gun, ammo, traits, story, found, loads, gifts, gems, looks, hat, outfits, outfit, daily, army, battles, consent from arcade_players where id = ${id}`;
     return row ? { ...row } : null;
   }
 
@@ -289,10 +294,10 @@ class DatabaseStore {
   async saveAll() {
     await this.ready();
     for (const row of this.waiting.values()) { // what is saved while it runs comes last, so it is seen too
-      const { id, xp, gold, owned, gun, ammo, traits, story, found, loads, gifts, gems, looks, hat, outfits, outfit, daily, army, battles } = row;
+      const { id, xp, gold, owned, gun, ammo, traits, story, found, loads, gifts, gems, looks, hat, outfits, outfit, daily, army, battles, consent } = row;
       await this.sql`
-        insert into arcade_players (id, xp, gold, owned, gun, ammo, traits, story, found, loads, gifts, gems, looks, hat, outfits, outfit, daily, army, battles) values (${id}, ${xp}, ${gold}, ${owned}, ${gun}, ${ammo}, ${traits}, ${this.sql.json(story)}, ${this.sql.json(found)}, ${this.sql.json(loads)}, ${gifts}, ${gems}, ${looks}, ${hat}, ${outfits}, ${outfit}, ${this.sql.json(daily)}, ${this.sql.json(army)}, ${this.sql.json(battles)})
-        on conflict (id) do update set xp = excluded.xp, gold = excluded.gold, owned = excluded.owned, gun = excluded.gun, ammo = excluded.ammo, traits = excluded.traits, story = excluded.story, found = excluded.found, loads = excluded.loads, gifts = excluded.gifts, gems = excluded.gems, looks = excluded.looks, hat = excluded.hat, outfits = excluded.outfits, outfit = excluded.outfit, daily = excluded.daily, army = excluded.army, battles = excluded.battles, updated_at = now()`;
+        insert into arcade_players (id, xp, gold, owned, gun, ammo, traits, story, found, loads, gifts, gems, looks, hat, outfits, outfit, daily, army, battles, consent) values (${id}, ${xp}, ${gold}, ${owned}, ${gun}, ${ammo}, ${traits}, ${this.sql.json(story)}, ${this.sql.json(found)}, ${this.sql.json(loads)}, ${gifts}, ${gems}, ${looks}, ${hat}, ${outfits}, ${outfit}, ${this.sql.json(daily)}, ${this.sql.json(army)}, ${this.sql.json(battles)}, ${this.sql.json(consent)})
+        on conflict (id) do update set xp = excluded.xp, gold = excluded.gold, owned = excluded.owned, gun = excluded.gun, ammo = excluded.ammo, traits = excluded.traits, story = excluded.story, found = excluded.found, loads = excluded.loads, gifts = excluded.gifts, gems = excluded.gems, looks = excluded.looks, hat = excluded.hat, outfits = excluded.outfits, outfit = excluded.outfit, daily = excluded.daily, army = excluded.army, battles = excluded.battles, consent = excluded.consent, updated_at = now()`;
       if (this.waiting.get(id) === row) this.waiting.delete(id);
     }
   }

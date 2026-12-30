@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: 'What data Puddle Kings processes, for what purpose and for how long, and how to have it deleted.',
 }
 
-// It has to say what the game really does. Compare it with mini-games-server (accounts.js, arcade-profiles.js, wave-records.js, support.js, stats.js) when that changes.
+// It has to say what the game really does. Compare it with mini-games-server (accounts.js, arcade-profiles.js, wave-records.js, support.js, stats.js, chamber.js) when that changes.
 export default function PrivacyRoute() {
   return (
     <LegalPage
@@ -15,7 +15,7 @@ export default function PrivacyRoute() {
       short={
         <p>
           <strong>Summary:</strong> we store your game progress and the display name you choose. We do not ask for your real name, and you only provide an email address if you would like a reply from support.
-          With your permission, we also collect error reports and usage data to fix problems and improve the game. There is no advertising, we do not track you across other apps or websites, and we never
+          With your permission, we also collect error reports and usage data to fix problems and improve the game, and, if you agree to that separately, the results of your tests in the Hydrochamber. There is no advertising, we do not track you across other apps or websites, and we never
           sell your data. You can delete your data in the app at any time.
         </p>
       }
@@ -43,6 +43,10 @@ export default function PrivacyRoute() {
             results of that match later, in their list of recent matches. Please do not use your real name.
           </li>
           <li>
+            <strong>Your permissions.</strong> If you agree to share usage data or to the recording in the Hydrochamber, we store the date and the version of the text you agreed to, so that we can show that you
+            agreed. We delete this when you withdraw the permission.
+          </li>
+          <li>
             <strong>Sign-in (optional).</strong> If you sign in, Google or Apple provides an identifier for your account. We store a fingerprint of it and which of the two providers you used. We do not
             request your name or email address from them, and we never receive your password.
           </li>
@@ -57,7 +61,7 @@ export default function PrivacyRoute() {
       <Part id="usage-data" title="Error reports and usage data (optional)">
         <p>
           The app asks for your permission before you play for the first time. If you agree, we collect error reports and usage data in order to fix problems, to balance levels and to improve the game. We do
-          not use them for any other purpose. If you decline, we do not collect them, and the game remains fully available to you. Versions of the app that do not ask for permission do not send this data.
+          not use them for any other purpose. If you decline, we do not collect them, and everything in the game remains available to you except the Hydrochamber, which is described below. Versions of the app that do not ask for permission do not send this data.
           It consists of:
         </p>
         <ul>
@@ -80,7 +84,27 @@ export default function PrivacyRoute() {
         <p>
           This data is stored under your player identifier. It does not contain your name, email address, IP address, location or an advertising identifier, and we do not combine it with data from third
           parties. You can withdraw your permission at any time by turning off &ldquo;Share error reports and usage data&rdquo; in the settings. We then stop collecting this data and delete what has already
-          been collected.
+          been collected, including your results from the Hydrochamber.
+        </p>
+      </Part>
+
+      <Part id="hydrochamber" title="The Hydrochamber (optional)">
+        <p>
+          The Hydrochamber is a room in the app where you can try weapons, upgrades and other items on dummies and measure them. We built it to balance the game, and it only works with the results. It therefore opens
+          only if you share error reports and usage data and, in addition, agree to the recording in the Hydrochamber. We ask for this separately, the first time you open it. Agreeing to one never counts as agreeing to
+          the other. If you decline, nothing else in the game changes. We record:
+        </p>
+        <ul>
+          <li>
+            <strong>The builds you test.</strong> Weapon, upgrades, traits and items chosen there, the kind of dummy, its distance, and the version of the game.
+          </li>
+          <li>
+            <strong>The measured results.</strong> For example the time to soak a dummy, hearts and shots per second, and how many shots hit, when the game measures a build and when you try it yourself.
+          </li>
+        </ul>
+        <p>
+          We use this only to balance weapons, upgrades, traits and items. It is stored under your player identifier in the same way as usage data. You can withdraw your permission at any time by turning off
+          &ldquo;Record my tests in the Hydrochamber&rdquo; in the settings. The Hydrochamber then closes, and we delete the results recorded so far.
         </p>
       </Part>
 
@@ -128,7 +152,7 @@ export default function PrivacyRoute() {
             <strong>Support requests</strong> are kept for as long as we need them to assist you and to improve the game.
           </li>
           <li>
-            <strong>Error reports and usage data</strong> are deleted after 90 days. After that we keep only daily totals, such as the number of matches played, which contain no information about individual
+            <strong>Error reports, usage data and results from the Hydrochamber</strong> are deleted after 90 days. After that we keep only daily totals, such as the number of matches played, which contain no information about individual
             players.
           </li>
         </ul>
@@ -140,7 +164,7 @@ export default function PrivacyRoute() {
           <li>Under &ldquo;Account&rdquo;, tap &ldquo;Delete my data&rdquo; and confirm.</li>
         </ol>
         <p>
-          This immediately deletes your progress, your results, your leaderboard entries, your usage data and the link to Google or Apple, on all of your phones. It cannot be undone. Backups of the database may
+          This immediately deletes your progress, your results, your leaderboard entries, your usage data, your results from the Hydrochamber, your permissions and the link to Google or Apple, on all of your phones. It cannot be undone. Backups of the database may
           contain a copy until they are replaced. Support requests are not included: please contact us, and we will delete those as well. If you no longer have the app, use the form to{' '}
           <Link href="/puddle-kings/delete-account">delete your account</Link>. If you play
           as a guest, we can identify you only by the key on your phone. Without it, we may be unable to determine which progress is yours.

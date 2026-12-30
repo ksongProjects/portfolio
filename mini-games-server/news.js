@@ -93,6 +93,15 @@ const VERSIONS = [
     ko: ['물벼락 특공대 새 소식', '새 유닛 다섯, 새 섬 둘. 시계공과 리바이어던이 거기서 기다려요'],
     ja: ['水しぶき隊に新しい仲間', '新しいユニットが5体、新しい島が2つ。時計職人とリヴァイアサンが待っています'],
   },
+  {
+    id: 'chamber', since: [1, 11], icon: 'chamber', go: 'chamber',
+    en: ['The Hydrochamber is open', 'Try any weapon and build on dummies, and measure which one soaks them faster'],
+    fr: ['L’Hydrochambre est ouverte', 'Essaie toutes les armes et tous les équipements sur des mannequins, et mesure lequel les trempe le plus vite'],
+    es: ['La Hidrocámara está abierta', 'Prueba cualquier arma y equipo con muñecos, y mide cuál los empapa antes'],
+    zh: ['水压实验室开放了', '用假人试试任意武器和搭配，测出哪一套浇透得更快'],
+    ko: ['하이드로 실험실이 열렸어요', '아무 무기와 조합이나 인형에게 써 보고, 어느 쪽이 더 빨리 흠뻑 적시는지 재 보세요'],
+    ja: ['ハイドロ実験室がオープン', 'どんな武器や組み合わせもマネキンで試して、どれが早くびしょぬれにできるか測れます'],
+  },
 ];
 const LANGUAGES = ['en', 'fr', 'es', 'zh', 'ko', 'ja'];
 

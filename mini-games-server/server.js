@@ -11,6 +11,7 @@ import { createTowers, readRecord } from './towers.js';
 import { createWaveRecords } from './wave-records.js';
 import { createAccounts } from './accounts.js';
 import { battlesPage } from './battles.js';
+import { Chamber } from './chamber.js';
 import { createBrowserSignIn, pageBack } from './browser-sign-in.js';
 import { dailyPage } from './daily.js';
 import { GIFTS, newsFor } from './news.js';
@@ -34,6 +35,7 @@ const MAX_MESSAGES_PER_SECOND = 300; // a fast mouse sends about 60, plus one pe
 const MAX_TOKEN = 6000; // letters in a question with a token of Google or Apple
 const MAX_LETTER = 7000; // letters in a message to us: 1000, and each may take six in JSON
 const MAX_EVENTS = 32_000; // letters of play data at once
+const MAX_RESULTS = 24_000; // letters of what was measured in the Hydrochamber
 const MAX_JOB = 40_000; // letters of all that somebody did in a job of the army
 const MAX_ASKS_PER_SECOND = 10; // for the shop and the records, from one address
 /** How the phone app calls itself. A browser always tells the address of its page, so no website can pass as the app. */
@@ -46,6 +48,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
   const browser = createBrowserSignIn({ signIn, publicUrl, clients, clock });
   const weekly = new Weekly({ accounts, profiles, records, signIn, stats, browser, clock });
   const armies = new Armies({ accounts, profiles, stats, signs: () => weekly.signs });
+  const chamber = new Chamber({ profiles, stats, clock });
   const statsPage = createStatsPage({ stats, password: statsPassword, clock });
   const perIp = new Map();
   const asks = new Map(); // address: questions for the shop in this second
@@ -64,6 +67,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
     else if (req.url === '/arcade/support') answerPost(req, res, (wish) => support.write(wish, ipOf(req)));
     else if (req.url === '/arcade/sign-in/google' || req.url === '/arcade/sign-in/apple') signedIn(req, res, req.url.split('/').at(-1));
     else if (req.url === '/arcade/events') answerPost(req, res, events);
+    else if (req.url === '/arcade/chamber') answerPost(req, res, (wish) => chamber.answer(wish));
     else if (/^\/stats(\?|$)/.test(req.url)) statsPage(req, res, ipOf(req));
     else if (req.url === '/gladiator') answerPost(req, res, gladiator);
     else res.writeHead(404).end('Not found');
@@ -100,14 +104,15 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
   }
 
   /**
-   * Play data of the app, only from players who have agreed to it: POST { key, share: true, events: [{ kind, what, data, ago }] }, see stats.js.
-   * With `share: false` everything about them there is deleted. The app says it with every question and every match, so nothing is kept of an app that does not ask its players.
+   * Play data of the app, only from players who have agreed to it: POST { key, share: true, terms, events: [{ kind, what, data, ago }] }, see stats.js. `terms` is the wording they agreed to.
+   * With `share: false` everything about them there is deleted, and the Hydrochamber shuts. The app says it with every question and every match, so nothing is kept of an app that does not ask its players.
    */
-  async function events({ key, share, events: list }) {
+  async function events({ key, share, terms, events: list }) {
     if (typeof share !== 'boolean') return null;
     const profile = await profiles.get(key);
     if (!profile) return null;
-    if (share) return { kept: stats.read(profile.id, list) };
+    if (share) { chamber.share(profile, terms); return { kept: stats.read(profile.id, list) }; }
+    chamber.stop(profile);
     for (const room of rooms.values()) for (const s of room.seats) if (s.profile?.id === profile.id) Object.assign(s, { share: false, notes: null });
     await stats.forget(profile.id);
     return { kept: 0 };
@@ -239,7 +244,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
       req.setEncoding('utf8'); // a letter may be split between two parts
       for await (const part of req) {
         text += part;
-        if (text.length > ({ '/arcade/account': MAX_TOKEN, '/arcade/support': MAX_LETTER, '/arcade/events': MAX_EVENTS, '/arcade/army': MAX_JOB }[req.url] ?? 1024)) { answer(413, {}); return; }
+        if (text.length > ({ '/arcade/account': MAX_TOKEN, '/arcade/support': MAX_LETTER, '/arcade/events': MAX_EVENTS, '/arcade/army': MAX_JOB, '/arcade/chamber': MAX_RESULTS }[req.url] ?? 1024)) { answer(413, {}); return; }
       }
       let wish = null;
       try { wish = JSON.parse(text); } catch { /* no wish */ }

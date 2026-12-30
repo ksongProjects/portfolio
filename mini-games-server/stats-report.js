@@ -1,3 +1,5 @@
+import { CHAMBER } from './rules/arcade-chamber.js';
+
 const MOST = 40; // lines in one table
 const AWAY = 3; // days without a player until we say that they have stopped
 
@@ -65,6 +67,29 @@ export async function report(sql, { days, now, zone }) {
     units: sql`
       select unit as name, count(*)::int as tries, count(distinct player)::int as players, avg((what like '%/won')::int)::float as won
       from arcade_events, unnest(string_to_array(data->>'team', ' ')) as unit where kind = 'army' and unit <> '' and at >= ${since} group by 1 order by 2 desc`,
+    chamber: sql`
+      select split_part(what, '/', 2) as dummy, split_part(what, '/', 3) as distance, data->>'gun' as gun, count(*)::int as count, count(distinct player)::int as players,
+        avg((data->>'soak')::float)::float as soak, avg((data->>'dps')::float)::float as dps, avg((data->>'burst')::float)::float as burst, avg((data->>'rate')::float)::float as rate, avg((data->>'tank')::float)::float as tank,
+        avg((data->>'hit')::float)::float as hit, avg((data->>'slow')::float)::float as slow
+      from arcade_events where kind = 'chamber' and data->>'rules' = ${String(CHAMBER)} and what like 'robot/%' and at >= ${since} group by 1, 2, 3 order by 1, 2, dps desc nulls last limit 120`,
+    builds: sql`
+      with r as (select *, split_part(what, '/', 1) as by, split_part(what, '/', 2) as dummy, split_part(what, '/', 3) as distance from arcade_events where kind = 'chamber' and data->>'rules' = ${String(CHAMBER)} and at >= ${since})
+      select dummy, distance, data->>'gun' as gun, data->'ammo' as ammo, data->'traits' as traits, data->'finds' as finds, coalesce(data->>'style', '') as style, count(*)::int as count, count(distinct player)::int as players,
+        avg((data->>'soak')::float)::float as soak, avg((data->>'dps')::float)::float as dps
+      from r where by = 'robot' group by 1, 2, 3, 4, 5, 6, 7, data->'low' order by dps desc nulls last, count desc limit ${MOST}`,
+    hands: sql`
+      with r as (select *, split_part(what, '/', 1) as by, split_part(what, '/', 2) as dummy from arcade_events where kind = 'chamber' and data->>'rules' = ${String(CHAMBER)} and at >= ${since})
+      select data->>'gun' as gun, dummy, (count(*) filter (where by = 'hand'))::int as count, (count(distinct player) filter (where by = 'hand'))::int as players,
+        (avg((data->>'hit')::float) filter (where by = 'hand'))::float as hit, (avg((data->>'hit')::float) filter (where by = 'robot'))::float as robot,
+        (avg((data->>'dps')::float) filter (where by = 'hand'))::float as dps, (avg((data->>'dps')::float) filter (where by = 'robot'))::float as best
+      from r group by 1, 2 having count(*) filter (where by = 'hand') > 0 order by 3 desc limit ${MOST}`,
+    tested: sql`
+      with r as (select * from arcade_events where kind = 'chamber' and data->>'rules' = ${String(CHAMBER)} and at >= ${since}), used as (
+        select 'Weapon' as sort, data->>'gun' as name, player from r
+        union all select 'Upgrade', a, player from r, jsonb_array_elements_text(data->'ammo') a
+        union all select 'Trait', a, player from r, jsonb_array_elements_text(data->'traits') a
+        union all select 'Find', a, player from r, jsonb_object_keys(data->'finds') a)
+      select sort, name, count(*)::int as count, count(distinct player)::int as players from used group by 1, 2 order by 3 desc limit ${MOST}`,
     waits: sql`
       select what as name, count(*)::int as count, avg(${secs})::float as secs, avg((data->>'got')::boolean::int)::float as got from arcade_events where kind = 'wait' and at >= ${since} group by 1 order by 2 desc`,
     pages: sql`

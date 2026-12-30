@@ -17,7 +17,7 @@ const number = (low, high) => (v) => (Number.isFinite(v) ? Math.round(Math.min(h
 const secs = number(0, 86_400);
 const any = (v) => yes(v) ?? word(v) ?? number(-1e6, 1e6)(v);
 
-/** What the app may tell about itself. Nothing else gets in, so no name, address or message can end up here by mistake. The server adds `match`, `shop` and `wait` on its own. */
+/** What the app may tell about itself. Nothing else gets in, so no name, address or message can end up here by mistake. The server adds `match`, `shop` and `wait` on its own. `chamber` needs an agreement of its own, so it has its own door, see chamber.js. */
 export const FROM_APP = {
   agree: { terms: word }, // to the terms and the play data
   open: { version: word, os: word, phone: word, language: word, zone: word, wide: number(0, 10_000), tall: number(0, 10_000), dpr: number(0, 10), again: yes }, // the app, or back to it after a while
@@ -69,13 +69,13 @@ export class Stats {
     return good.length;
   }
 
-  /** Deletes everything about this player. */
-  async forget(player) {
-    const mine = (e) => e.player !== player;
+  /** Deletes everything about this player, or only one kind of it. */
+  async forget(player, only = '') {
+    const mine = (e) => e.player !== player || (!!only && e.kind !== only);
     this.waiting = this.waiting.filter(mine);
     await this.saving; // some may be on their way, and come back into the queue if that fails
     this.waiting = this.waiting.filter(mine);
-    await this.store.forget(player);
+    await this.store.forget(player, only);
   }
 
   /** A guest has signed in to a player they have already. */
@@ -124,7 +124,7 @@ class MemoryStats {
 
   async save(rows) { this.rows.push(...rows); if (this.rows.length > 20_000) this.rows.splice(0, 10_000); }
 
-  async forget(player) { this.rows = this.rows.filter((e) => e.player !== player); }
+  async forget(player, only) { this.rows = this.rows.filter((e) => e.player !== player || (!!only && e.kind !== only)); }
 
   async move(from, to) { for (const e of this.rows) if (e.player === from) e.player = to; }
 
@@ -179,9 +179,9 @@ class DatabaseStats {
     await this.sql`insert into arcade_events ${this.sql(rows.map((e) => ({ ...e, data: this.sql.json(e.data) })), 'at', 'player', 'kind', 'what', 'data')}`;
   }
 
-  async forget(player) {
+  async forget(player, only) {
     await this.ready();
-    await this.sql`delete from arcade_events where player = ${player}`;
+    await this.sql`delete from arcade_events where player = ${player} and (${only} = '' or kind = ${only})`;
   }
 
   async move(from, to) {
