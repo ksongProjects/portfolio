@@ -9,6 +9,7 @@ import { VARIANTS } from './rules/arcade-waves.js';
 import { createWaves, pickCard, recordOf, stepWaves, wavePay } from './rules/arcade-wave-run.js';
 import { createStage, numberOf, scoreOf, stagePay } from './rules/arcade-weekly-run.js';
 import { showProfile } from './arcade-profiles.js';
+import { createCounts, shortId } from './battles.js';
 import { createNotes } from './match-notes.js';
 
 const EMPTY_MS = 30_000; // how long a room waits for someone to come back
@@ -98,6 +99,11 @@ export class ArcadeRoom {
     Object.assign(s, { ws, joined: this.joins, name: cleanName(name) || `Player ${seat + 1}`, queue: [], ack: 0, silent: 0, duels: v >= 2, grand: v >= 3, share: share === true });
     if (!s.share) s.notes = null; // they have changed their mind
     s.notes?.back();
+    if (s.tally?.left) {
+      if (s.tally.entry) this.profiles.unremember(s.profile, s.tally.entry); // the match goes on
+      Object.assign(s.tally, { left: null, entry: null });
+    }
+    if (this.world?.players[seat]) this.cast[seat] = s;
     if (!back) s.cameAt = Date.now();
     if (!back) s.from = this.world ? Math.max(0, this.world.tick) : 0;
     if (!this.level && !this.wave && !this.stop) this.recognise(s, key);
@@ -125,6 +131,8 @@ export class ArcadeRoom {
     this.profiles?.get(key).then((profile) => {
       if (!profile || !this.seats.includes(s)) return;
       s.profile = profile;
+      const seat = this.seats.indexOf(s);
+      if (this.world?.players[seat]) s.tally ??= newTally(this.world, seat); // they came in the middle of a match
       if (this.phase === 'lobby') this.tellAll();
     }, (error) => console.error('Arcade players:', error.message));
   }
@@ -175,13 +183,17 @@ export class ArcadeRoom {
   leave(ws) {
     const s = this.seats[ws.seat];
     if (s.ws !== ws) return;
-    if (this.world) s.notes?.leave(this.world, this.standing(ws.seat));
-    else if (this.queue && !this.done) this.recordWait(s, false);
+    if (this.world) {
+      const result = this.standing(ws.seat);
+      s.notes?.leave(this.world, result);
+      if (s.tally) s.tally.left = this.matchOf(ws.seat, result);
+    } else if (this.queue && !this.done) this.recordWait(s, false);
     // Whoever is out may go on to another game and keeps what they have earned.
     if (this.stage) { if (this.world) this.endStage(); } // what they had counts
     else if (this.stop) { if (this.world?.wave.tale.won) this.endStop(); } // done is done, even without a reward
     else if (this.world?.players[ws.seat]?.alive === false && !comesBack(this.world.map)) this.pay(ws.seat, this.placeNow());
     if (this.wave && this.world?.over === null) this.saveRun(s)?.catch(() => {}); // they may not come back
+    if (s.tally?.left && this.world) s.tally.entry = this.remember(s, s.tally.left); // so they find it on their page at once
     s.ws = null;
     s.queue = [];
     this.pausedAt = null; // an empty room stands still anyway
@@ -208,6 +220,48 @@ export class ArcadeRoom {
     return stop ? `tale/${stop.id}` : level ? `story/${level.id}` : wave ? `waves/${wave}` : `${this.queue ? 'queue' : 'room'}/${this.mode}`;
   }
 
+  /** The match of the player in this seat, for the list on their page, see battles.js. Without an `end` they have left it. */
+  matchOf(seat, { end, wave, ...result }, final = false) {
+    const { world } = this;
+    const against = !this.stop && !this.wave && !this.level;
+    return {
+      what: this.title, map: world.map, secs: seconds(world) - this.seats[seat].tally.from, kos: world.wave?.kos ?? world.players[seat].kos, rounds: wave ?? world.wave?.cleared, quit: !end,
+      ...(world.cores && { cores: world.cores.map((c) => c.hearts) }), ...(against && { of: this.teams ? 2 : world.players.filter(Boolean).length }), ...result, who: this.whoNow(final),
+    };
+  }
+
+  /** Everybody in the match with what they have done. Only when it is over for all is it known which place each has. */
+  whoNow(final) {
+    const { world, counts, cast } = this;
+    const order = this.stop || this.wave ? [{ seat: 0 }] : ranking(world);
+    return order.filter(({ seat }) => counts.seats.includes(seat)).map(({ seat, place, points }) => {
+      const p = world.players[seat];
+      const s = cast[seat]; // the person who has played here last, also when a bot plays on for them
+      const { profile } = s ?? {};
+      return {
+        seat, name: s?.name ?? this.nameOf(seat), ...(final && { place }), points, kos: world.wave?.kos ?? p.kos, lost: p.lost, dealt: p.dealt, ...counts.of(seat),
+        ...(s ? { id: profile && shortId(profile.id), hat: profile?.hat, outfit: profile?.outfit, level: levelOf(profile?.xp ?? 0), quit: s.tally?.left?.quit } : { bot: true, hat: this.roles[seat]?.hat }),
+      };
+    });
+  }
+
+  /** Writes a match down for the player of this seat. */
+  remember({ profile, tally }, match, at = Date.now()) {
+    const { gold, xp, picks, seat } = tally;
+    return this.profiles.remember(profile, { ...match, gold, xp, picks, who: match.who.map((w) => ({ ...w, me: w.seat === seat })) }, at);
+  }
+
+  /** The match is over for the player in this seat: as it stood when they left, or else with this result. `who` is how it went for everybody. */
+  keep(seat, result, who = null, s = this.seats[seat]) {
+    const { tally } = s;
+    if (!tally) return;
+    const { entry, left } = tally;
+    const { stars, points, done, parts, why } = result;
+    const match = { ...left ?? this.matchOf(seat, { ...result, end: 'end' }, true), ...(who && { who }), ...Object.fromEntries(Object.entries({ stars, points, done, parts, why }).filter(([, v]) => v !== undefined)) };
+    if (!entry || this.profiles.unremember(s.profile, entry)) this.remember(s, match, entry?.at);
+    s.tally = null;
+  }
+
   /** What the play data should know about the match of the player in this seat. It can be asked for once. */
   sumUp(seat, result) {
     const { notes } = this.seats[seat];
@@ -216,7 +270,8 @@ export class ArcadeRoom {
     return notes.left ? { ...result, place: undefined, ...notes.left } : notes.sum(this.world, 'end', result);
   }
 
-  record(seat, result) {
+  record(seat, result, more = {}, who = null) {
+    this.keep(seat, { ...result, ...more }, who);
     const data = this.sumUp(seat, result);
     if (data) this.stats?.add(this.seats[seat].profile?.id, 'match', this.title, data);
   }
@@ -224,6 +279,7 @@ export class ArcadeRoom {
   /** Whoever left in the middle of a match and did not come back. */
   recordLeft(seat) {
     const s = this.seats[seat];
+    if (s.tally?.left) s.tally = null; // it is written down already
     if (!s.notes?.left) return;
     this.stats?.add(s.profile?.id, 'match', this.title, s.notes.left);
     s.notes = null;
@@ -237,7 +293,7 @@ export class ArcadeRoom {
     if (this.alone && msg.t !== 'act') {
       if ((this.wave || this.stop) && msg.t === 'pick' && this.world) {
         const card = this.world.wave.cards[msg.i];
-        if (pickCard(this.world, msg.i)) s.notes?.pick(card);
+        if (pickCard(this.world, msg.i)) { s.notes?.pick(card); s.tally?.picks.push(card); }
       }
       if (this.demo && msg.t === 'start' && this.phase === 'lobby') this.startDemo();
       if (msg.t === 'pause' && this.world && !this.demo) { this.pausedAt = msg.on === true ? Date.now() : null; s.queue = []; if (msg.on === true) s.notes?.count('pauses'); }
@@ -348,11 +404,13 @@ export class ArcadeRoom {
       map: this.map === 'random' ? maps[randomInt(maps.length)] : this.map,
       kits: this.entries().map((who, i) => who && (who === 'person' ? level?.lend ?? kitOf(this.seats[i].profile ?? newProfile(), !!level) : level ? { gun: STARTER, ammo: [], ...this.roles[i] } : botKit(this.seats[i].skill))),
     });
+    Object.assign(this, { counts: createCounts(this.world), cast: this.seats.map((s) => (s.ws ? s : null)) });
     Object.assign(this, { phase: 'play', lastMap: this.world.map, startsAt: null, result: null, version: 0, peopleOut: 0 });
     this.levels = this.bots.map((level, i) => (this.seats[i].ws ? 'person' : level)); // who began this game
     for (const s of this.seats) Object.assign(s, { bot: createArcadeBot(s.skill, Math.random, !this.demo), queue: [], silent: 0, ready: false, from: 0, paid: false });
     this.seats.forEach((s, i) => {
       if (s.ws && this.queue) this.recordWait(s, true);
+      s.tally = s.ws && s.profile && this.world.players[i] ? newTally(this.world, i) : null;
       s.notes = this.stats && s.ws && s.share && s.profile && this.world.players[i] ? createNotes(this.world, i, s.profile) : null;
     });
     this.tellAll();
@@ -377,6 +435,7 @@ export class ArcadeRoom {
     });
     for (const key of ['gold', 'xp']) reward[key] += extra[key];
     s.notes?.paid(reward.gold);
+    s.tally?.paid(reward);
     const before = levelOf(s.profile.xp);
     this.profiles.pay(s.profile, reward);
     if (s.ws) this.send(s.ws, { t: 'arcadePay', ...reward, level: levelOf(s.profile.xp), before, profile: showProfile(s.profile) });
@@ -389,7 +448,8 @@ export class ArcadeRoom {
     const score = scoreOf(world);
     const { profile, name } = s;
     const data = this.sumUp(0, { won: score.won, points: score.points, why: world.wave.tale.why });
-    const record = () => { if (data) this.stats?.add(profile?.id, 'match', this.title, data); };
+    if (s.tally) s.tally.left ??= this.matchOf(0, { won: score.won, end: 'end' });
+    const record = () => { this.keep(0, { ...score, why: this.result.why }, null, s); if (data) this.stats?.add(profile?.id, 'match', this.title, data); };
     this.result = { stage: stage.no, week: numberOf(stage.week), why: world.wave.tale.why, seconds: Math.round(world.wave.time * DT), lost: world.players[0].lost, ...score };
     Object.assign(this, { phase: 'lobby', world: null, done: true });
     this.tellAll();
@@ -400,6 +460,7 @@ export class ArcadeRoom {
       if (score.points > 0) await weekly.accounts.saveRun(profile.id, stage.week, stage.no, { name, ...score });
       const reward = stagePay(score, first);
       if (data) data.gold = reward.gold;
+      s.tally?.paid(reward);
       const before = levelOf(profile.xp);
       this.profiles.pay(profile, reward);
       if (s.ws) this.send(s.ws, { t: 'arcadePay', ...reward, level: levelOf(profile.xp), before, profile: showProfile(profile) });
@@ -420,7 +481,8 @@ export class ArcadeRoom {
     const draw = this.teams && order.every((o) => o.place === 1);
     for (const o of order) if (this.seats[o.seat].ws) this.pay(o.seat, o.place, draw);
     const [people, bots] = ['person', 'bot'].map((who) => this.entries().filter((e) => e === who).length);
-    for (const o of order) this.record(o.seat, { won: o.place === 1 && !draw, place: o.place, people, bots });
+    const who = this.whoNow(true);
+    for (const o of order) this.record(o.seat, { won: o.place === 1 && !draw, place: o.place, people, bots }, { draw }, who);
     const best = order.filter((o) => o.place === 1);
     const team = this.teams && best.length < order.length ? teamOf(best[0].seat) : -1;
     const winner = !this.teams && best.length === 1 ? best[0].seat : -1;
@@ -443,7 +505,7 @@ export class ArcadeRoom {
     const fresh = Math.max(0, stars - old);
     if (fresh && s.profile) s.profile.story[level.id] = stars;
     this.pay(0, order.find((o) => o.seat === 0).place, false, { gold: fresh * PER_STAR.gold, xp: fresh * PER_STAR.xp });
-    this.record(0, { won: done[0], stars });
+    this.record(0, { won: done[0], stars }, { done });
     this.result = { story: level.id, done, fresh };
     Object.assign(this, { phase: 'lobby', world: null, done: true });
     this.tellAll();
@@ -465,11 +527,12 @@ export class ArcadeRoom {
       const first = fresh > 0 && fresh === stars; // and the end of a chapter pays once more
       const reward = { gold: fresh * PER_STAR.gold + Math.min(20, kos) + (first && stop.last ? 200 : 0), xp: fresh * PER_STAR.xp + Math.min(30, kos) };
       s.notes?.paid(reward.gold);
+      s.tally?.paid(reward);
       const before = levelOf(profile.xp);
       this.profiles.pay(profile, reward);
       if (s.ws) this.send(s.ws, { t: 'arcadePay', ...reward, level: levelOf(profile.xp), before, profile: showProfile(profile) });
     }
-    this.record(0, { won: done[0], stars, why: tale.why });
+    this.record(0, { won: done[0], stars, why: tale.why }, { done });
     this.result = { tale: stop.id, done, fresh, found, why: tale.why };
     Object.assign(this, { phase: 'lobby', world: null, done: true });
     this.tellAll();
@@ -490,6 +553,7 @@ export class ArcadeRoom {
       const before = levelOf(s.profile.xp);
       const reward = wavePay(run);
       s.notes?.paid(reward.gold);
+      s.tally?.paid(reward);
       this.profiles.pay(s.profile, reward);
       if (s.ws) this.send(s.ws, { t: 'arcadePay', ...reward, level: levelOf(s.profile.xp), before, profile: showProfile(s.profile) });
     }
@@ -560,7 +624,10 @@ export class ArcadeRoom {
       this.pausedAt = null; // nobody holds a room for ever
     }
     const steps = this.peopleOut > HURRY_AFTER && world.over === null ? HURRY : 1;
-    for (let n = 0; n < steps; n += 1) if (this.stop) stepTale(world, this.inputOf(this.seats[0], 0)); else if (this.wave) stepWaves(world, this.inputOf(this.seats[0], 0)); else step(world, this.seats.map((s, i) => this.inputOf(s, i)));
+    for (let n = 0; n < steps; n += 1) {
+      if (this.stop) stepTale(world, this.inputOf(this.seats[0], 0)); else if (this.wave) stepWaves(world, this.inputOf(this.seats[0], 0)); else step(world, this.seats.map((s, i) => this.inputOf(s, i)));
+      this.counts.watch(world);
+    }
     for (const s of this.seats) if (s.ws) s.notes?.watch(world);
 
     // Grid changes always go out; the rest may be skipped, because newer news follows.
@@ -579,7 +646,9 @@ export class ArcadeRoom {
   }
 }
 
-const newSeat = () => ({ token: null, name: '', ws: null, joined: 0, profile: null, from: 0, paid: false, skill: 0, wins: 0, queue: [], credit: 0, ack: 0, silent: 0, bot: null, emoted: 0, ready: false, share: false, notes: null, cameAt: 0 });
+const newSeat = () => ({ token: null, name: '', ws: null, joined: 0, profile: null, from: 0, paid: false, skill: 0, wins: 0, queue: [], credit: 0, ack: 0, silent: 0, bot: null, emoted: 0, ready: false, share: false, notes: null, tally: null, cameAt: 0 });
+/** What is known of the match of one player until it is over: what it paid, the rewards they picked, how it stood when they left, and what was written down then. `from`: when it began for them. */
+const newTally = (world, seat) => ({ seat, gold: 0, xp: 0, picks: [], left: null, entry: null, from: Math.max(0, seconds(world)), paid({ gold, xp }) { this.gold += gold; this.xp += xp; } });
 /** A name for a bot in every seat, drawn by lot. */
 function newCrew() {
   const names = [...BOT_NAMES];
