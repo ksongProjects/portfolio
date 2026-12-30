@@ -72,7 +72,7 @@ test('stops open one after the other, and rewards last until the chapter ends', 
 });
 
 for (const chapter of TALE) {
-  test(`every stop of ${chapter.name} can be won`, () => {
+  test(`long: every stop of ${chapter.name} can be won`, () => {
     for (const { id, no } of STOPS.filter((s) => chapter.stops.some((c) => c.id === s.id))) {
       const found = ['twin', 'quick', 'life', 'long', 'boots', 'bounce', 'ice', 'twin', 'life'].slice(0, no - 1);
       let won = null;

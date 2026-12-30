@@ -41,7 +41,7 @@ function dryFrom(s, from, size, wet = 0, pace = 3) {
   return true;
 }
 
-test('there is always a way through every sweep, from everywhere, without a dash', () => {
+test('long: there is always a way through every sweep, from everywhere, without a dash', () => {
   const size = sizeOf('moon');
   const random = seeded(5);
   for (const k of Object.keys(MOVES)) for (const rage of [0, 0.5, 1]) for (const wet of [0, 2]) {
@@ -92,7 +92,7 @@ test('whoever stands still gets wet: every sweep goes over most of the place', (
   }
 });
 
-test('all giants of the story are huge, sweep, and get out of breath', () => {
+test('long: all giants of the story are huge, sweep, and get out of breath', () => {
   for (const [id, stop] of [['boss', 'a10'], ['mirage', 'b10'], ['king', 'c10'], ['thirst', 'd10'], ['marshal', 'a9'], ['undertow', 'b5'], ['maw', 'c2'], ['clockmaker'], ['leviathan']]) {
     const w = stop ? meet(stop) : face(id);
     const giant = giantOf(w);

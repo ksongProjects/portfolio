@@ -5,7 +5,7 @@ import { socialLinks } from '@/lib/portfolio-content'
 import styles from './legal-page.module.css'
 
 /** Change it with every change of these pages. */
-const CHANGED = '29 December 2026'
+const CHANGED = '30 December 2026'
 
 const PAGES = {
   terms: { title: 'Terms of use', href: '/puddle-kings/terms' },

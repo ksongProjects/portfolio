@@ -37,8 +37,8 @@ const foesNear = (w, seat, place, most, not = -1) => w.players
   .sort((a, b) => far(a, place) - far(b, place));
 
 /** Water that comes down from above, a moment from now. It does nothing to the hero. */
-function fall(w, p, x, y, { splash = 1, wait = ticks(0.35), cold = false, round = true } = {}) {
-  w.shots.push({ id: w.nextId, owner: p.seat, handless: true, rocket: false, roll: false, pierce: false, soft: 1, fx: x, fy: y, x, y, left: wait, time: wait, splash, round, damage: 1, cold, hops: 0, hop: false, spare: p.seat, extra: true });
+function fall(w, p, x, y, tag, { splash = 1, wait = ticks(0.35), cold = false, round = true } = {}) {
+  w.shots.push({ id: w.nextId, owner: p.seat, handless: true, rocket: false, roll: false, pierce: false, soft: 1, fx: x, fy: y, x, y, left: wait, time: wait, splash, round, damage: 1, cold, hops: 0, hop: false, spare: p.seat, extra: true, tag });
   w.nextId += 1;
 }
 function put(w, k, [x, y]) {
@@ -48,7 +48,7 @@ function put(w, k, [x, y]) {
 /** A Rain Dance: a drop on each of them. Is there anybody? */
 export function rainOn(w, p) {
   const list = foesNear(w, p.seat, p, Infinity);
-  for (const o of list) fall(w, p, ...cellOf(o), { wait: ticks(0.55), round: false });
+  for (const o of list) fall(w, p, ...cellOf(o), 'downpour', { wait: ticks(0.55), round: false });
   return !!list.length;
 }
 const spark = (w, k, a, b) => { (w.sparks ??= []).push({ k, x: a.x, y: a.y, tx: b.x, ty: b.y, left: ticks(0.25) }); };
@@ -106,12 +106,12 @@ export function followUp(w, by, p, hit) {
   const { seat } = by;
   if (!p.alive) {
     if (knows(by, 'draw') && by.alive) Object.assign(by, { rounds: statsOf(by).mag, fill: 0, load: 0 });
-    if (knows(by, 'hail') && !hit.extra && again(w, by, 'hail')) fall(w, by, ...cellOf(p));
+    if (knows(by, 'hail') && !hit.extra && again(w, by, 'hail')) fall(w, by, ...cellOf(p), 'hail');
   } else if (hit.cold && knows(by, 'zero') && !isGreat(p) && !(p.thaws > w.tick)) Object.assign(p, { frozen: FROZEN, thaws: w.tick + EVERY.zero });
   if (hit.extra) return;
-  const jump = (k, list) => { for (const o of list) { spark(w, k, p, o); hurt(w, o.seat, { owner: seat, damage: 1, cold: false, extra: true }); } };
-  if (knows(by, 'ricochet')) { const [o] = foesNear(w, seat, p, NEAR, p.seat); if (o && again(w, by, 'ricochet')) jump('drop', [o]); }
-  if (knows(by, 'chain')) { const list = foesNear(w, seat, p, 4, p.seat).slice(0, 2); if (list.length && again(w, by, 'chain')) jump('bolt', list); }
+  const jump = (k, tag, list) => { for (const o of list) { spark(w, k, p, o); hurt(w, o.seat, { owner: seat, damage: 1, cold: false, extra: true, tag }); } };
+  if (knows(by, 'ricochet')) { const [o] = foesNear(w, seat, p, NEAR, p.seat); if (o && again(w, by, 'ricochet')) jump('drop', 'ricochet', [o]); }
+  if (knows(by, 'chain')) { const list = foesNear(w, seat, p, 4, p.seat).slice(0, 2); if (list.length && again(w, by, 'chain')) jump('bolt', 'chain', list); }
 }
 
 // ---------- dashes, and every tick ----------
@@ -125,10 +125,10 @@ export function tick(w, p, rushed) {
   const { mind } = p;
   if (p.moving) { mind.walked += 1; mind.still = 0; } else mind.still += 1;
   mind.quiet += 1;
-  if (rushed && knows(p, 'belly')) fall(w, p, ...cellOf(p), { wait: ticks(0.05) });
+  if (rushed && knows(p, 'belly')) fall(w, p, ...cellOf(p), 'belly', { wait: ticks(0.05) });
   if (knows(p, 'second') && !p.bubble && mind.quiet >= QUIET) { p.bubble = 1; mind.quiet = 0; }
-  if (knows(p, 'fountain') && p.hearts === 1 && foesNear(w, p.seat, p, NEAR).length && again(w, p, 'fountain')) fall(w, p, ...cellOf(p), { splash: 3, wait: ticks(0.15) });
-  if (knows(p, 'cloud')) { const [o] = foesNear(w, p.seat, p, 5); if (o && again(w, p, 'cloud')) fall(w, p, ...cellOf(o), { splash: 1, cold: true, round: false }); }
+  if (knows(p, 'fountain') && p.hearts === 1 && foesNear(w, p.seat, p, NEAR).length && again(w, p, 'fountain')) fall(w, p, ...cellOf(p), 'fountain', { splash: 3, wait: ticks(0.15) });
+  if (knows(p, 'cloud')) { const [o] = foesNear(w, p.seat, p, 5); if (o && again(w, p, 'cloud')) fall(w, p, ...cellOf(o), 'cloud', { splash: 1, cold: true, round: false }); }
 }
 /** What lies on the floor, and who walks into it. */
 export function patches(w, p) {
@@ -145,7 +145,7 @@ export function patches(w, p) {
       if (o.k === 'ice') { f.cold = Math.max(f.cold, ticks(0.5)); continue; }
       if (f.safe || f.cover === 2) continue;
       if (!isGreat(f)) f.frozen = FROZEN;
-      hurt(w, f.seat, { owner: p.seat, damage: 1, cold: false, extra: true });
+      hurt(w, f.seat, { owner: p.seat, damage: 1, cold: false, extra: true, tag: 'trap' });
       return false;
     }
     return true;

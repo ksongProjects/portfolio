@@ -445,6 +445,18 @@ export const MAPS = {
       '....?.....',
     ],
   },
+  // For the Hydrochamber, see arcade-chamber.js. Nothing stands in it, so nothing gets between a weapon and its dummy.
+  silo: {
+    name: 'The Hydrochamber', about: 'An empty silo, only for testing', fill: 0, tale: true, look: 'station',
+    quarter: [
+      '...........',
+      '...........',
+      '...........',
+      '...........',
+      '...........',
+      '...........',
+    ],
+  },
 };
 /**
  * Long maps, only for the story: several screens from left to right, always eleven cells tall, and all of it written down.
@@ -1019,8 +1031,9 @@ function shoot(w, seat, to) {
   p.load = p.rounds > 0 ? ticks(gap) : p.fill;
   p.aim = angleTo(p, to);
   const target = homing ? targetOf(w, seat, to) : -1;
+  const pull = w.watch?.shot(seat); // only in the Hydrochamber somebody counts along
   for (const { x, y, time, wait } of landings(w, p, to)) {
-    w.shots.push({ id: w.nextId, owner: seat, rocket, roll, pierce, soft, fx: p.x, fy: p.y, x, y, left: time + wait, time, splash, round, damage, cold, hops, crush, hop: false, cluster, whirl, ...(fan && { fan, spare: seat }), ...(geyser && { geyser }), ...(target >= 0 && { target, gx: x, gy: y }) });
+    w.shots.push({ id: w.nextId, owner: seat, rocket, roll, pierce, soft, fx: p.x, fy: p.y, x, y, left: time + wait, time, splash, round, damage, cold, hops, crush, hop: false, cluster, whirl, ...(fan && { fan, spare: seat }), ...(geyser && { geyser }), ...(target >= 0 && { target, gx: x, gy: y }), ...(pull && { pull }) });
     w.nextId += 1;
   }
   p.charge = 0;
@@ -1045,18 +1058,18 @@ export function hopOf(w, { fx, fy, x, y, hops }) {
   return cx === x && cy === y ? null : { x: cx, y: cy, time: HOP.time };
 }
 
-/** The bombs that come out of one when it is down: it bounces on, and with a Splitter two small ones jump to its sides. */
+/** The bombs that come out of one when it is down: it bounces on, and with a Splitter two small ones jump to its sides. `tag` says where water comes from that is not the shot itself. */
 export function afterOf(w, shot) {
   const { x, y, fx, fy } = shot;
   const list = [];
   const jump = (to, more) => list.push({ ...shot, fx: x, fy: y, x: to.x, y: to.y, left: HOP.time, time: HOP.time, hop: true, roll: false, cluster: false, ...more });
   const on = hopOf(w, shot);
-  if (on) jump(on, { hops: shot.hops - 1, ...(shot.target >= 0 && { gx: on.x, gy: on.y }) });
+  if (on) jump(on, { tag: 'bounce', hops: shot.hops - 1, ...(shot.target >= 0 && { gx: on.x, gy: on.y }) });
   const far = Math.hypot(x - fx, y - fy);
   if (!shot.cluster || far < 0.5) return list;
   for (const side of [-1, 1]) {
     const [cx, cy] = landing(w, x, y, (-(y - fy) / far) * side, ((x - fx) / far) * side, Math.max(SMALL.least, shot.splash + 1));
-    if (cx !== x || cy !== y) jump({ x: cx, y: cy }, { left: SMALL.time, time: SMALL.time, hops: 0, splash: 0, round: false, damage: Math.max(1, shot.damage - 1), rocket: false, pierce: false, fan: false, geyser: false, target: -1, whirl: false });
+    if (cx !== x || cy !== y) jump({ x: cx, y: cy }, { tag: 'cluster', left: SMALL.time, time: SMALL.time, hops: 0, splash: 0, round: false, damage: Math.max(1, shot.damage - 1), rocket: false, pierce: false, fan: false, geyser: false, target: -1, whirl: false });
   }
   return list;
 }
@@ -1163,7 +1176,7 @@ export function burst(w, shot) {
   for (const { x, y, sides } of cells) {
     const i = y * w.wide + x;
     const old = w.blasts.get(i);
-    w.blasts.set(i, { left: BLAST, sides: old?.left === BLAST ? old.sides | sides : sides, wet: [{ owner, damage, cold, spare: shot.spare ?? -1, ...(shot.wild && { wild: true }), ...(shot.extra && { extra: true }) }, ...(old?.wet ?? [])] }); // newest first
+    w.blasts.set(i, { left: BLAST, sides: old?.left === BLAST ? old.sides | sides : sides, wet: [{ owner, damage, cold, spare: shot.spare ?? -1, ...(shot.wild && { wild: true }), ...(shot.extra && { extra: true }), ...(w.watch && { from: shot }) }, ...(old?.wet ?? [])] }); // newest first
     if (isBox(w.grid[i])) hitBox(w, i, shot);
     else if (w.grid[i] === 'T') hitChest(w, i, shot);
     const team = towerAt(w, x, y);
@@ -1232,7 +1245,7 @@ function startDash(w, p, from) {
   if (p.powers) dashed(w, p, from);
   if (!statsOf(p).wake || w.over !== null) return;
   const [x, y] = cellOf(from);
-  w.shots.push({ id: w.nextId, owner: p.seat, handless: true, rocket: false, roll: false, pierce: false, soft: 1, fx: x, fy: y, x, y, left: ticks(0.35), time: ticks(0.35), splash: 1, round: true, damage: statsOf(p).damage, cold: false, hops: 0, hop: false, spare: p.seat });
+  w.shots.push({ id: w.nextId, owner: p.seat, handless: true, rocket: false, roll: false, pierce: false, soft: 1, fx: x, fy: y, x, y, left: ticks(0.35), time: ticks(0.35), splash: 1, round: true, damage: statsOf(p).damage, cold: false, hops: 0, hop: false, spare: p.seat, tag: 'wake' });
   w.nextId += 1;
 }
 
@@ -1268,6 +1281,7 @@ function lose(w, p, hit) {
   const { seat } = p;
   const took = Math.min(p.hearts, hit.damage);
   p.lost += took;
+  w.watch?.hit(p, hit, took);
   if (hit.owner !== seat && w.players[hit.owner]) w.players[hit.owner].dealt += took;
   p.hearts -= hit.damage;
   p.safe = hit.safe ?? (p.big ? (w.wave?.sweep?.k === 'rest' ? WEARY : BIG_SAFE) : p.kind ? KIND_SAFE : safeFor(p));

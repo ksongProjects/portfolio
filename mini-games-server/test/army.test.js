@@ -70,7 +70,7 @@ test('every special does something in a fight, for both sides', () => {
   }
 });
 
-test('nobody gets lost: places, health and numbers stay in their bounds in whole jobs', () => {
+test('long: nobody gets lost: places, health and numbers stay in their bounds in whole jobs', () => {
   for (const [i, job] of JOBS.entries()) playJob(job.id, 40 + i, ALL, (w) => {
     if (w.tick % 7) return;
     for (const u of w.units) {
@@ -120,7 +120,7 @@ test('nobody can place too many, or stand where they may not', () => {
   for (const bad of [['buy', 'length'], ['buy', 9], ['take', 0], ['toString'], ['constructor'], ['move', off.id, 0.5, 1], ['buy', NaN], ['sell', '__proto__']]) assert.equal(act(run, ...bad), false, String(bad));
 });
 
-test('the server comes to the same end as the phone, for every job', () => {
+test('long: the server comes to the same end as the phone, for every job', () => {
   for (const [i, { id }] of JOBS.entries()) {
     const { run } = playJob(id, 100 + i, ALL);
     const again = played(replay({ job: id, seed: 100 + i, army: ALL, rules: RULES }, JSON.parse(JSON.stringify(run.log))));
@@ -152,7 +152,7 @@ test('a lost round costs a heart and comes again, and going home keeps what was 
   assert.deepEqual([run.phase, run.won, roundsWon(run), payFor(run, true).gold], ['over', false, 0, 0]);
 });
 
-test('jobs get harder: whoever has just begun wins the first one mostly and the last one hardly ever, and it gets better with a grown army', () => {
+test('long: jobs get harder: whoever has just begun wins the first one mostly and the last one hardly ever, and it gets better with a grown army', () => {
   const start = Object.fromEntries(FIRST.map((id) => [id, 1]));
   const grown = Object.fromEntries(Object.keys(UNITS).map((id) => [id, 5]));
   const wins = (job, army) => Array.from({ length: 16 }, (_, s) => playJob(job, (s + 1) * 7919, army).run.won).filter(Boolean).length;

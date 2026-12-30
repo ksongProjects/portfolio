@@ -95,7 +95,7 @@ test('a popper comes for you and bursts, knocked out in time it does not', () =>
   }
 });
 
-test('bots play every variant to its end, and nobody stands in a wall', () => {
+test('long: bots play every variant to its end, and nobody stands in a wall', () => {
   for (const variant of Object.keys(VARIANTS)) for (const seed of [1, 2]) {
     const random = seeded(seed);
     const w = createWaves(variant, random);
