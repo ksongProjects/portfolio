@@ -1,6 +1,7 @@
 // Rules of Puddle Kings. The server runs them; the browser uses `move` to show your own steps at once.
 // Places are measured in cells. A player is in the cell that holds the middle of their body.
 import { GUNS, AMMO, HEARTS, PERKS, TRAITS, statsOf } from './arcade-gear.js';
+import { packSweep } from './arcade-giants.js';
 
 export const DT = 1 / 60;
 export const SEATS = 6;
@@ -10,6 +11,7 @@ export const COUNTDOWN = ticks(3.5);
 export const SAFE = ticks(1.1); // after a hit nothing hurts for a moment
 const KIND_SAFE = ticks(0.5); // the ones that come in waves recover sooner, but the same water never hits twice
 const BIG_SAFE = ticks(0.75); // a boss in a duel
+const WEARY = ticks(0.35); // and while it is out of breath
 export const COLD = ticks(2.5);
 const HOP = { cells: 2, time: ticks(0.4) };
 const STAGGER = ticks(0.09); // between the bombs of one shot
@@ -1058,9 +1060,10 @@ function covers(w, p, { owner }) {
   return (by.x - p.x) * dx + (by.y - p.y) * dy > Math.hypot(by.x - p.x, by.y - p.y) * 0.25;
 }
 
-/** The cells where water reaches this player: their own, and for a boss as big as in a duel also those beside it. */
+/** The cells where water reaches this player: their own, and for a boss as big as in a duel also those beside it. A giant has all nine. */
 function under(w, p) {
   const [x, y] = cellOf(p);
+  if (p.huge) return [-1, 0, 1].flatMap((dy) => [-1, 0, 1].flatMap((dx) => (inside(w, x + dx, y + dy) ? [(y + dy) * w.wide + x + dx] : [])));
   return p.big ? DIRS.flatMap(([dx, dy]) => (inside(w, x + dx, y + dy) ? [(y + dy) * w.wide + x + dx] : [])) : [y * w.wide + x];
 }
 /** Somebody loses hearts: `hit` is { owner, damage, cold, safe }. */
@@ -1069,7 +1072,7 @@ export function hurt(w, seat, hit) {
   if (p.bubble) { Object.assign(p, { bubble: 0, safe: safeFor(p) }); return; }
   p.lost += Math.min(p.hearts, hit.damage);
   p.hearts -= hit.damage;
-  p.safe = hit.safe ?? (p.big ? BIG_SAFE : p.kind ? KIND_SAFE : safeFor(p));
+  p.safe = hit.safe ?? (p.big ? (w.wave?.sweep?.k === 'rest' ? WEARY : BIG_SAFE) : p.kind ? KIND_SAFE : safeFor(p));
   if (hit.cold) p.cold = coldFor(p);
   if (p.hearts > 0 || standsUp(p)) return;
   knockOut(w, p, hit.owner);
@@ -1301,7 +1304,7 @@ export function unpack(s) {
   };
 }
 /** Which wave it is, how many are still to come or standing, and the rewards to choose from. */
-const packWave = ({ wave: v, players }) => ({ variant: v.variant, n: v.n, phase: v.phase, left: v.list.length + players.filter((p, seat) => p?.alive && teamOf(seat) === 1).length, cards: v.cards, cleared: v.cleared, kos: v.kos, points: v.points, time: v.time, ...(v.gust && { gust: v.gust }), ...(v.tide && { tide: v.tide }), ...(v.tale && { tale: v.tale }), ...(v.duel && { duel: 1 }) });
+const packWave = ({ wave: v, players }) => ({ variant: v.variant, n: v.n, phase: v.phase, left: v.list.length + players.filter((p, seat) => p?.alive && teamOf(seat) === 1).length, cards: v.cards, cleared: v.cleared, kos: v.kos, points: v.points, time: v.time, ...(v.gust && { gust: v.gust }), ...(v.tide && { tide: v.tide }), ...(v.tale && { tale: v.tale }), ...(v.duel && { duel: v.grand ? 2 : 1 }), ...(v.sweep && { sweep: packSweep(v.sweep) }) });
 /** What only changes now and then: the grid. Older apps still expect lists of what players built, and a number of bricks for each player above. */
 export const packBoard = (w) => ({ map: w.map, wide: w.wide, tall: w.tall, left: w.left, grid: w.grid.join(''), walls: [], roofs: [] });
 export const unpackBoard = ({ map, wide, tall, left, grid }) => ({ map, wide, tall, left, grid });

@@ -58,6 +58,12 @@ export async function report(sql, { days, now, zone }) {
       from arcade_events where kind in ('shop', 'wish') and at >= ${since} group by 1 order by 2 desc, 3 desc limit 80`,
     waves: sql`
       select what as name, count(*)::int as runs, avg((data->>'wave')::float)::float as wave, max((data->>'wave')::float)::int as best, avg(quit::int)::float as quit from (${matches}) m where mode = 'waves' group by 1 order by 2 desc`,
+    jobs: sql`
+      select split_part(what, '/', 1) as name, count(*)::int as tries, count(distinct player)::int as players, avg((what like '%/won')::int)::float as won, avg((data->>'rounds')::float)::float as rounds, avg(${secs})::float as secs
+      from arcade_events where kind = 'army' and at >= ${since} group by 1 order by 2 desc`,
+    units: sql`
+      select unit as name, count(*)::int as tries, count(distinct player)::int as players, avg((what like '%/won')::int)::float as won
+      from arcade_events, unnest(string_to_array(data->>'team', ' ')) as unit where kind = 'army' and unit <> '' and at >= ${since} group by 1 order by 2 desc`,
     waits: sql`
       select what as name, count(*)::int as count, avg(${secs})::float as secs, avg((data->>'got')::boolean::int)::float as got from arcade_events where kind = 'wait' and at >= ${since} group by 1 order by 2 desc`,
     pages: sql`

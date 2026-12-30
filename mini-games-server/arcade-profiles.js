@@ -5,6 +5,7 @@ import { buyLook, buyWithGems, hasLook, isLook, levelUp, wear } from './rules/ar
 import { STORY } from './rules/arcade-story.js';
 import { STOPS } from './rules/arcade-tale.js';
 import { cardOf } from './rules/arcade-waves.js';
+import { joinArmies, readArmy } from './army.js';
 import { GIFTS } from './news.js';
 
 const KEEP_MS = 10 * 60_000; // how long a profile nobody uses stays in memory
@@ -51,8 +52,8 @@ export class Profiles {
   }
 
   save(profile) {
-    const { id, xp, gold, owned, gun, ammo, traits, story, found, loads, gifts, gems, looks, hat } = profile;
-    this.store.save({ id, xp, gold, owned: [...owned], gun, ammo: [...ammo], traits: [...traits], story: { ...story }, found: { ...found }, loads: { ...loads }, gifts: [...gifts], gems, looks: [...looks], hat });
+    const { id, xp, gold, owned, gun, ammo, traits, story, found, loads, gifts, gems, looks, hat, army } = profile;
+    this.store.save({ id, xp, gold, owned: [...owned], gun, ammo: [...ammo], traits: [...traits], story: { ...story }, found: { ...found }, loads: { ...loads }, gifts: [...gifts], gems, looks: [...looks], hat, army: structuredClone(army) });
   }
 
   /** Adds what one player has to another: the higher number of both, all of the crystals, because they may be paid for, and all of the gear. A gift both have had counts once. */
@@ -69,6 +70,7 @@ export class Profiles {
     owner.owned = [...new Set([...owner.owned, ...guest.owned])];
     for (const [id, stars] of Object.entries(guest.story)) owner.story[id] = Math.max(owner.story[id] ?? 0, stars);
     owner.found = { ...guest.found, ...owner.found };
+    joinArmies(owner.army, guest.army);
     if (!owner.traits.length) owner.traits = [...guest.traits]; // they can choose again for free
     this.save(owner);
     this.save(guest);
@@ -135,6 +137,7 @@ function clean(saved) {
   p.found = Object.fromEntries(STOPS.flatMap(({ id }) => (cardOf(p.found?.[id]) ? [[id, p.found[id]]] : [])));
   p.looks = [...new Set(p.looks)].filter(isLook);
   if (!hasLook(p, p.hat)) p.hat = '';
+  p.army = readArmy(p.army);
   return p;
 }
 
@@ -176,6 +179,7 @@ const TABLE = `
   alter table arcade_players add column if not exists gems integer not null default 0 check (gems >= 0); -- crystals
   alter table arcade_players add column if not exists looks text[] not null default '{}'; -- hats
   alter table arcade_players add column if not exists hat text not null default ''; -- the one they wear
+  alter table arcade_players add column if not exists army jsonb not null default '{}'; -- who has joined, jobs done, and the job that is going on
   alter table arcade_players enable row level security -- only this server reads it, never a website`;
 
 /** Makes its own table the first time it is used. */
@@ -198,7 +202,7 @@ class DatabaseStore {
   async load(id) {
     if (this.waiting.has(id)) return this.waiting.get(id);
     await this.ready();
-    const [row] = await this.sql`select xp, gold, owned, gun, ammo, traits, story, found, loads, gifts, gems, looks, hat from arcade_players where id = ${id}`;
+    const [row] = await this.sql`select xp, gold, owned, gun, ammo, traits, story, found, loads, gifts, gems, looks, hat, army from arcade_players where id = ${id}`;
     return row ? { ...row } : null;
   }
 
@@ -225,10 +229,10 @@ class DatabaseStore {
   async saveAll() {
     await this.ready();
     for (const row of this.waiting.values()) { // what is saved while it runs comes last, so it is seen too
-      const { id, xp, gold, owned, gun, ammo, traits, story, found, loads, gifts, gems, looks, hat } = row;
+      const { id, xp, gold, owned, gun, ammo, traits, story, found, loads, gifts, gems, looks, hat, army } = row;
       await this.sql`
-        insert into arcade_players (id, xp, gold, owned, gun, ammo, traits, story, found, loads, gifts, gems, looks, hat) values (${id}, ${xp}, ${gold}, ${owned}, ${gun}, ${ammo}, ${traits}, ${this.sql.json(story)}, ${this.sql.json(found)}, ${this.sql.json(loads)}, ${gifts}, ${gems}, ${looks}, ${hat})
-        on conflict (id) do update set xp = excluded.xp, gold = excluded.gold, owned = excluded.owned, gun = excluded.gun, ammo = excluded.ammo, traits = excluded.traits, story = excluded.story, found = excluded.found, loads = excluded.loads, gifts = excluded.gifts, gems = excluded.gems, looks = excluded.looks, hat = excluded.hat, updated_at = now()`;
+        insert into arcade_players (id, xp, gold, owned, gun, ammo, traits, story, found, loads, gifts, gems, looks, hat, army) values (${id}, ${xp}, ${gold}, ${owned}, ${gun}, ${ammo}, ${traits}, ${this.sql.json(story)}, ${this.sql.json(found)}, ${this.sql.json(loads)}, ${gifts}, ${gems}, ${looks}, ${hat}, ${this.sql.json(army)})
+        on conflict (id) do update set xp = excluded.xp, gold = excluded.gold, owned = excluded.owned, gun = excluded.gun, ammo = excluded.ammo, traits = excluded.traits, story = excluded.story, found = excluded.found, loads = excluded.loads, gifts = excluded.gifts, gems = excluded.gems, looks = excluded.looks, hat = excluded.hat, army = excluded.army, updated_at = now()`;
       if (this.waiting.get(id) === row) this.waiting.delete(id);
     }
   }

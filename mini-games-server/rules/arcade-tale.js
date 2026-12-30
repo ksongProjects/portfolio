@@ -9,6 +9,7 @@
  *   walk: bring `who` to `n` flags, one after the other | guard: clear, but `who` must stay dry | smash: `n` machines, `what` says which | hunt: catch `n` before `secs` are over
  * waves: who comes, one text for each wave: 'drip*3 popper boss^12' is three Drips, a Popper and a boss with 12 hearts.
  *   Where something else than soaking is the goal, they go on coming, and the last wave comes again and again.
+ *   The last wave of a few stops is one of the giants of arcade-giants.js, which older apps never meet.
  * crowd: how many of them are there at once. hard: what they add to their hearts and skill.
  * events: { kind, wave, after: seconds into that wave, lasts }, see EVENTS. A boss may have `stages`: { at: the part of its hearts, call: who comes, event }.
  * floor: 'cloud' for a floor that breaks where water hits it. lend: a weapon for this stop. pals: who fights beside you.
@@ -104,9 +105,9 @@ export const TALE = [
         after: ['pebble', 'On the barrels stood an address. “Nimbus, top floor.” Granny read it, and said nothing for a long time.'],
       }),
       stop('a9', 'The Castle Gate', 'gate', { kind: 'clear' }, {
-        waves: ['umbrella drip*3', 'captain drip*3 popper*2', 'tank umbrella mender drip*2 captain'], crowd: 5,
+        waves: ['umbrella drip*3', 'captain drip*3 popper*2', 'tank umbrella mender drip*2 captain', 'marshal^12'], crowd: 5,
         events: [{ kind: 'help', wave: 3, after: 2, who: ['pebble', 'granny'] }],
-        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 120 }],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 170 }],
         scene: [
           ['pebble', 'The Baron lived behind the biggest gate there is, and before it stood everybody he had.'],
           ['granny', 'A Captain makes them all faster. Soak the Captain, and they forget which way is forward.'],
@@ -116,7 +117,7 @@ export const TALE = [
       stop('a10', 'The Moon', 'moon', { kind: 'clear' }, {
         waves: ['boss^16'], crowd: 5,
         stages: [{ at: 0.75, call: 'drip*2' }, { at: 0.5, call: 'popper*2 drip' }, { at: 0.25, call: 'umbrella popper' }],
-        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 100 }],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 130 }],
         scene: [
           ['baron', 'No rain up here. No puddles. No drips. I had it perfect, and then YOU walked in with wet feet.'],
           ['pebble', 'Baron Parch! Where is the Everdrop?'],
@@ -170,9 +171,9 @@ export const TALE = [
         after: ['twig', 'You came back for me? With THEM? …Did you bring lemonade?'],
       }),
       stop('b5', 'The Thunder Post', 'storm', { kind: 'clear' }, {
-        waves: ['cloudling*2 drip*2', 'umbrella*2 cloudling*2', 'captain cloudling*2 lobber*2'], crowd: 4,
+        waves: ['cloudling*2 drip*2', 'umbrella*2 cloudling*2', 'captain cloudling*2 lobber*2', 'undertow^12'], crowd: 4,
         events: [{ kind: 'rain', wave: 1, after: 6, lasts: 9 }, { kind: 'rain', wave: 2, after: 5, lasts: 12 }, { kind: 'rain', wave: 3, after: 5, lasts: 14 }],
-        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 110 }],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 160 }],
         scene: [
           ['pebble', 'Where the thunder is made it falls on everybody. On you. On them.'],
           ['dot', 'So you let them stand in it!'],
@@ -253,8 +254,8 @@ export const TALE = [
         after: ['dot', 'I do not like this part.'],
       }),
       stop('c2', 'Puddleton, Grey', 'grey', { kind: 'clear' }, {
-        waves: ['husk*3', 'husk*2 popper*3', 'husk*4 mender'], crowd: 4,
-        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 110 }],
+        waves: ['husk*3', 'husk*2 popper*3', 'husk*4 mender', 'maw^12'], crowd: 4,
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 160 }],
         scene: [
           ['pebble', 'Main Street. You know it. But somebody had drunk the colors.'],
           ['granny', 'It is called the Thirst. It is what is left where water used to be. My grandmother only whispered it.'],

@@ -109,9 +109,14 @@ test('the news over http, in the language of the app', async () => {
 
 test('every news has a title and a text in every language', () => {
   const profile = { gifts: GIFTS.map((g) => g.id) };
-  const all = ['en', 'fr', 'es', 'zh', 'ko', 'ja'].map((language) => newsFor(profile, language, ALPHA.until));
+  const all = ['en', 'fr', 'es', 'zh', 'ko', 'ja'].map((language) => newsFor(profile, language, ALPHA.until, '1.5.0'));
   for (const list of all) for (const n of list) assert.ok(n.title && n.text && n.icon && n.go);
   assert.equal(new Set(all.map((list) => JSON.stringify(list))).size, all.length);
+});
+
+test('only an app that has something new hears about it', () => {
+  const ids = (version) => newsFor({ gifts: [] }, 'en', ALPHA.until, version).map((n) => n.id).filter((id) => !id.startsWith('week'));
+  assert.deepEqual([undefined, '', 'x', '1.3.0', '1.4.9', '1.5.0', '1.12.0', '2.0.0'].map((v) => ids(v).length), [0, 0, 0, 0, 0, 1, 1, 1]);
 });
 
 test('everyone in the room sees the hat', async () => {
