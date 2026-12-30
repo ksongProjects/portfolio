@@ -147,6 +147,17 @@ export const STORY = [
     ],
     after: ['twig', 'The whole store room is empty. I will tell the boss it evaporated.'],
   },
+  {
+    id: 'dry-metro', chapter: 'dry', name: 'Mind the gap', map: 'metro', goal: 'Get out at the other end', trip: 'dry-7', gang: true,
+    foes: { crumb: { level: 'easy', hearts: 2 }, baron: { level: 'normal', hearts: 3, name: 'Dusty', hat: '' }, twig: { level: 'normal', hearts: 3 } },
+    stars: [{ kind: 'fast', n: 110 }, { kind: 'safe', n: 3 }],
+    scene: [
+      ['pebble', 'Under the castle lies the old metro. Nobody has bought a ticket for years, but the trains still run. On time!'],
+      ['twig', 'We keep the water down here. The trains guard it better than we do.'],
+      ['pebble', 'When the rails blink, wait. Then cross. There are two valves, and after the second one you RUN.'],
+    ],
+    after: ['pebble', 'The metro is full of water now. The trains still run on time. They just swim.'],
+  },
 ];
 
 /** Who plays in which seat: { name, hat, level, gun … }. */

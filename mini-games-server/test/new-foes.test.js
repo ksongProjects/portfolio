@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { NEW_FOES, KINDS, kindOf } from '../rules/arcade-waves.js';
+import { NEW_GIANTS } from '../rules/arcade-giants.js';
 import { hurt, isFloor, at } from '../rules/arcade.js';
 import { bombAt } from '../rules/arcade-wave-run.js';
 import { createTale, stepTale } from '../rules/arcade-tale-run.js';
@@ -30,7 +31,7 @@ test('an app that does not know them meets others in their place', () => {
     until(w, () => gang(w).length > 0);
     assert.equal(kindOf(gang(w)[0]), old);
   }
-  assert.deepEqual(Object.keys(KINDS).slice(-6), Object.keys(NEW_FOES)); // at the end, because apps know them by number
+  assert.deepEqual(Object.keys(KINDS).slice(-8), [...Object.keys(NEW_FOES), ...NEW_GIANTS]); // at the end, because apps know them by number
 });
 
 test('the sponge soaks up the first hit and grows', () => {

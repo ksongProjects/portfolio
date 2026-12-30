@@ -451,6 +451,7 @@ export const MAPS = {
  * Besides the signs above:   S you   a b c where the gang waits (seats 3 to 5)   G gate   V valve   E the way out
  * `gates` tells what opens each of them, from left to right: the last of the gang in front of it, or the valve in front of it.
  * With the last gate the water comes, from the column `water` on, and follows you to the end.
+ * A `surprise` of the kind train has `columns` here: trains cross the way, down in even columns and up in the others.
  */
 export const TRIPS = {
   pipe: {
@@ -501,6 +502,23 @@ export const TRIPS = {
       '....?.?......?..?......#.?........?...?....?..###..?....?.....######?......####..?..#################',
     ],
   },
+  metro: {
+    name: 'The Flooded Metro', about: 'Trains cross your way', fill: 0.48, gates: ['foes', 'valve', 'valve'], water: 54,
+    surprise: { kind: 'train', first: 7, every: 5, lasts: 2, columns: [[9, 29, 36, 60, 76, 91], [16, 37, 53, 84]] },
+    rows: [
+      '....?.............?...#...?....?..........V....#..?............?.....#..##........#...........######',
+      '............##......?.#..........b......#......#........##........?..#..##.....x..#...........######',
+      '....##......##........#..##.......?.....#.?....#........##...........#..##........#....##.....######',
+      '....##......?......#..#........##.......#...#..#..#.....?......###...#.................##....x....##',
+      '.......?.....?.....#..G........##...........#..G..#......c?..........G........##..................EE',
+      'S...........?.a.......G..?.......?.....?.?..#..G........##......?.?..G........##.x......x.........EE',
+      '.......?.....?.....#..G........##...........#..G..#.......?..........G........##..................EE',
+      '....##......?......#..#........##.......#...#..#..#......?.....###...#.................##....x....##',
+      '....##......##........#..##.......?.....#.?....#........##...........#..##........#....##.....######',
+      '............##......?.#.................#......#........##...........#..##.....x..#...........######',
+      '....?.............?...#...?....?...............#..?..............V...#..##........#...........######',
+    ],
+  },
 };
 /** How long a trip may take and how long you turn a valve, how fast the water comes, and from how many cells ahead on it hurries, by how much for each.
  * Every gate gives you `rest` hearts back. */
@@ -538,12 +556,12 @@ export const partOf = (map, x) => gateColumns(map).filter((c) => c <= x).length;
  * `round` counts how often it has come, or the one that is next while it is not `on`. `next` is the seconds until that changes.
  */
 export function surpriseOf(map, t) {
-  const s = MAPS[map]?.surprise;
+  const s = mapOf(map)?.surprise;
   if (!s) return null;
   const since = t - s.first;
   const n = Math.max(-1, Math.floor(since / s.every));
   const into = since - n * s.every;
-  const last = comesBack(map) || s.kind === 'belts' || MAPS[map].tale ? Infinity : TIDE.start; // over before the tide comes in
+  const last = comesBack(map) || s.kind === 'belts' || isTrip(map) || MAPS[map].tale ? Infinity : TIDE.start; // over before the tide comes in
   const ends = (k) => s.first + k * s.every + s.lasts <= last;
   if (n >= 0 && into < s.lasts && ends(n)) return { kind: s.kind, round: n, on: true, next: s.lasts - into, warn: s.kind === 'belts' && s.lasts - into <= WARN };
   const next = s.every - into;
@@ -553,9 +571,13 @@ export const surpriseNow = (w) => surpriseOf(w.map, (w.tick ?? 0) * DT);
 const places = {};
 /** The cells of a surprise the so many-th time. */
 export function surpriseCells(map, n) {
-  const lists = MAPS[map]?.surprise?.cells;
-  if (!lists) return NOWHERE;
+  const { cells: lists, columns } = mapOf(map)?.surprise ?? {};
+  if (!lists && !columns) return NOWHERE;
   const { wide, tall } = sizeOf(map);
+  if (columns) { // a long map is not mirrored
+    places[map] ??= columns.map((list) => new Set(list.flatMap((x) => Array.from({ length: tall }, (_, y) => y * wide + x))));
+    return places[map][n % columns.length];
+  }
   places[map] ??= lists.map((list) => new Set(list.flatMap(([x, y]) => [y, tall - 1 - y].flatMap((cy) => [cy * wide + x, cy * wide + wide - 1 - x]))));
   return places[map][n % lists.length];
 }
@@ -569,20 +591,23 @@ export function isFlooded(w, i) {
 }
 
 export const TRAIN = 4; // cells, how long it is
-/** Where the front of the train is that runs through this row, and which way it goes, or null. */
-export function trainIn(w, y) {
+/** All trains that run now: through the row or, with `down`, the column `line`, where the front is, and which way they go. */
+export function trainsIn(w) {
   const s = surpriseNow(w);
-  if (s?.kind !== 'train' || !s.on || !surpriseCells(w.map, s.round).has(y * w.wide)) return null;
-  const way = y <= (w.tall - 1) / 2 ? 1 : -1;
-  const gone = (1 - s.next / MAPS[w.map].surprise.lasts) * (w.wide + TRAIN + 1) - 1;
-  return { way, front: way > 0 ? gone : w.wide - 1 - gone };
+  if (s?.kind !== 'train' || !s.on) return [];
+  const { lasts, columns } = mapOf(w.map).surprise;
+  const down = !!columns;
+  const long = down ? w.tall : w.wide;
+  const gone = (1 - s.next / lasts) * (long + TRAIN + 1) - 1;
+  const lines = down ? columns[s.round % columns.length] : [...surpriseCells(w.map, s.round)].filter((i) => i % w.wide === 0).map((i) => i / w.wide);
+  return lines.map((line) => { const way = (down ? line % 2 === 0 : line <= (w.tall - 1) / 2) ? 1 : -1; return { down, line, way, front: way > 0 ? gone : long - 1 - gone }; });
 }
+export const trainIn = (w, line) => trainsIn(w).find((o) => o.line === line) ?? null;
 /** Is somebody at x,y in front of its wheels? */
-function runsOver(w, { x, y }) {
-  const train = trainIn(w, Math.round(y));
-  const behind = train ? (train.front - x) * train.way : -1;
-  return behind > -0.6 && behind < TRAIN - 0.4;
-}
+const runsOver = (w, { x, y }) => trainsIn(w).some((o) => {
+  const behind = (o.front - (o.down ? y : x)) * o.way;
+  return Math.round(o.down ? x : y) === o.line && behind > -0.6 && behind < TRAIN - 0.4;
+});
 /** Where the wind blows, as in DIRS, or 0. */
 export function gustOf(w) {
   if (w.wave?.gust) return w.wave.gust;

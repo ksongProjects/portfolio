@@ -75,14 +75,14 @@ export const PATTERNS = {
   },
   /** Drops appear around the boss like the hours of a clock, one after the other, and at twelve all of them come. */
   dial(w, p, t, { me, rage }) {
-    const [hour, strike] = [0.13, 1.9];
-    const k = beat(t % ticks(3), hour, 12);
+    const [hour, strike] = [0.11, 1.65];
+    const k = beat(t % ticks(2.4), hour, 12);
     if (k >= 0) {
       const a = (k / 12) * TAU - Math.PI / 2;
       const at = { x: p.x + Math.cos(a) * 2.3, y: Math.max(0, Math.min(w.tall - 1, p.y + Math.sin(a) * 2.3)) };
       add(w, p, towards(at, me), 4 + rage * 0.7, { ...at, wait: strike - k * hour });
     }
-    return t >= ticks(6);
+    return t >= ticks(4.8);
   },
   /** Drops rise from the lower edge and fall from the upper one, in turns, with room between them. */
   swell(w, p, t, { rage }) {
