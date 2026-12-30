@@ -57,6 +57,11 @@ export const UNITS = {
   tinker: { name: 'Tinker', role: 'support', crew: 'workshop', cost: 3, hp: 660, hit: 34, every: 1, reach: 3.5, speed: 1.3, armor: 10, about: 'Builds rubber ducks that shoot, 3 at most', does: [{ do: 'summon', wait: 5, first: 1, kind: 'duck', n: 1, most: 3 }] },
   tub: { name: 'Tub Tank', role: 'tank', crew: 'workshop', cost: 2, hp: 930, hit: 46, every: 1.2, reach: 1.2, speed: 1.6, armor: 30, about: 'Rolls through the crowd and knocks everyone aside', does: [{ do: 'leap', wait: 7, first: 0.6, at: 'crowd', dmg: 110, wide: 1.1, push: 1.4, stun: 0.9 }] },
   bombardier: { name: 'Bombardier', role: 'damage', crew: 'workshop', cost: 1, hp: 380, hit: 36, every: 1.4, reach: 6, speed: 1.1, armor: 0, about: 'Drops one very big bomb where most of them stand', does: [{ do: 'bomb', wait: 7, first: 2.5, r: 1.8, dmg: 145, delay: 1 }] },
+  whip: { name: 'Whipcracker', since: 3, role: 'damage', crew: 'brigade', cost: 2, hp: 600, hit: 54, every: 0.9, reach: 1.6, speed: 1.8, armor: 12, about: 'Cracks the hose: it hits everyone in front and pulls them closer', does: [{ do: 'gust', wait: 6, first: 1.2, reach: 3, wide: 0.4, push: -1.4, dmg: 150, stun: 0.5, look: 'whip' }] },
+  gull: { name: 'Gull', since: 3, role: 'damage', crew: 'harbor', cost: 1, hp: 560, hit: 46, every: 0.9, reach: 4, speed: 2, armor: 0, fly: true, about: 'Dives at whoever has the least health left', does: [{ do: 'leap', wait: 5, first: 2.5, at: 'weak', dmg: 190, wide: 0.6 }] },
+  walrus: { name: 'Walrus', since: 3, role: 'tank', crew: 'frost', cost: 3, hp: 1170, hit: 54, every: 1.3, reach: 1.3, speed: 1.1, armor: 40, about: 'Bellows: everyone near is slow and cannot use a special for 3 seconds', does: [{ do: 'hush', wait: 7, first: 1.8, reach: 3, long: 3, dmg: 70, slow: 0.35 }] },
+  twister: { name: 'Twister', since: 3, role: 'tank', crew: 'storm', cost: 2, hp: 940, hit: 42, every: 1.2, reach: 1.2, speed: 1.3, armor: 28, about: 'Spins up a whirlwind that sweeps them together and ends with a bang', does: [{ do: 'hole', wait: 8, first: 2, r: 2.6, long: 2, dps: 26, dmg: 95 }] },
+  bees: { name: 'Beekeeper', since: 3, role: 'support', crew: 'garden', cost: 3, hp: 600, hit: 34, every: 1, reach: 3.5, speed: 1.3, armor: 10, about: 'Sends out bees that sting, 4 at most', does: [{ do: 'summon', wait: 6, first: 1, kind: 'bee', n: 2, most: 4 }] },
 };
 /** With whom everybody starts. */
 export const FIRST = ['hoser', 'hydrant', 'medic', 'snowman', 'gust', 'turtle', 'sprinkler', 'bombardier'];
@@ -67,6 +72,7 @@ export const LEAST = 8;
 export const HELPERS = {
   flower: { name: 'Flower', hp: 260, hit: 0, every: 1, reach: 0, speed: 0, armor: 0, still: true, does: [{ do: 'aura', wait: 1, first: 0.2, long: 1, reach: 2.2, heal: 34, look: 'petals' }] },
   duck: { name: 'Rubber duck', hp: 240, hit: 34, every: 0.8, reach: 4.5, speed: 0, armor: 0, still: true, does: [] },
+  bee: { name: 'Bee', hp: 150, hit: 24, every: 0.7, reach: 1.1, speed: 2.6, armor: 0, size: 0.6, fly: true, does: [] },
 };
 
 /** What came out of the void. `tier`: how early it comes. */
@@ -99,6 +105,8 @@ export const BOSSES = {
   weaver: { name: 'The Weaver', hp: 5400, hit: 52, every: 1, reach: 4.5, speed: 1, armor: 20, size: 2, about: 'Pulls you into its web, one after the other, and breeds', does: [{ do: 'sweep', wait: 13, first: 6, id: 'web' }, { do: 'pull', wait: 5, first: 2, far: 16, dmg: 80, stun: 1.6 }, { do: 'summon', wait: 7, first: 3, kind: 'mote', n: 2, most: 6 }] },
   eclipse: { name: 'The Eclipse', hp: 5400, hit: 54, every: 1.2, reach: 6, speed: 0.6, armor: 25, size: 2.1, fly: true, about: 'Burns whole rows with black light', does: [{ do: 'sweep', wait: 13, first: 6, id: 'black' }, { do: 'ray', wait: 5, first: 2, wide: 0.75, n: 2, dmg: 145, delay: 1.2 }, { do: 'hush', wait: 11, first: 5, reach: 16, long: 2, dmg: 0 }] },
   unmaker: { name: 'The Unmaker', hp: 6850, hit: 76, every: 1, reach: 5, speed: 0.9, armor: 30, size: 2.4, about: 'Everything the void can do, one after the other', does: [{ do: 'sweep', wait: 13, first: 5, id: 'end' }, { do: 'hole', wait: 13, first: 3, at: 'crowd', r: 4.5, long: 2.5, dps: 26, dmg: 120 }, { do: 'ray', wait: 7, first: 6, wide: 0.75, n: 3, dmg: 150, delay: 1.2 }, { do: 'devour', wait: 9, first: 8, reach: 5, below: 0.3, dmg: 110, heal: 0.05 }, { do: 'summon', wait: 9, first: 5, kind: 'shade', n: 1, most: 3 }] },
+  clockmaker: { name: 'The Clockmaker', hp: 5500, hit: 62, every: 1.2, reach: 1.9, speed: 0.9, armor: 35, size: 2.1, about: 'Stops time for whoever stands close, and lets its gears rain down', does: [{ do: 'sweep', wait: 13, first: 6, id: 'strike' }, { do: 'nova', wait: 8, first: 3, reach: 3.2, dmg: 80, stun: 1.3, look: 'hush' }, { do: 'barrage', wait: 7, first: 4.5, n: 6, r: 1, dmg: 80, delay: 0.9 }] },
+  leviathan: { name: 'The Leviathan', hp: 6900, hit: 74, every: 1.3, reach: 2.3, speed: 0.8, armor: 25, size: 2.3, about: 'Swallows whoever is closest, and spits them at the others', does: [{ do: 'sweep', wait: 13, first: 6, id: 'yawn' }, { do: 'swallow', wait: 8, first: 3, long: 2, reach: 3, dps: 60, dmg: 130, r: 1.8 }, { do: 'gust', wait: 9, first: 5.5, reach: 6, wide: 0.4, push: 3, dmg: 60, stun: 0.6 }] },
 };
 /**
  * What the big ones do to the whole field at once. You are warned for WARN seconds, and somewhere it is safe: there you send your units, see `order` in arcade-army-fight.js.
@@ -114,24 +122,28 @@ export const SWEEPS = {
   blizzard: { name: 'Whiteout', about: 'Stand by the fires!', safe: 'spots', r: 1.6, part: 0.85 },
   web: { name: 'The Big Web', about: 'Go to the free side!', safe: 'half', r: 1.7, part: 0.85 },
   black: { name: 'Black Noon', about: 'Stand in the free rows!', safe: 'rows', r: 0.75, part: 0.9 },
+  strike: { name: 'The Last Stroke', about: 'Go where the light is!', one: ['near', 'far', 'half'], r: { near: 3, far: 5.5, half: 1.7 }, part: 0.9 },
+  yawn: { name: 'The Big Yawn', about: 'Climb onto the sandbanks!', safe: 'spots', r: 1.6, part: 0.9 },
   end: { name: 'The End of Everything', about: 'Go where the light is!', one: ['lee', 'near', 'rows', 'spots'], r: { lee: 1.5, near: 3, rows: 0.75, spots: 1.6 }, part: 0.95 },
 };
 export const BEINGS = { ...UNITS, ...HELPERS, ...VOID, ...BOSSES };
 
 /**
  * The numbers were balanced once more. A phone and the server have to play a job with the same ones, so each job says which it began with:
- * 2 for those above, and none for the first ones, which older apps still have. Both can go when nobody plays version 1.5.1 any more.
+ * 3 with everything here, 2 (version 1.6 to 1.9) without what says `since: 3`, and none for the first ones, which older apps still have.
+ * Isles, bosses and weather need no such mark: an older app does not know the isles where they are.
  */
-export const RULES = 2;
+export const RULES = 3;
 const change = (kind, what, does) => ({ ...UNITS[kind], ...what, does: UNITS[kind].does.map((d) => ({ ...d, ...does })) });
 const FIRST_UNITS = {
   thunder: change('thunder', { hit: 62 }, { dmg: 210 }), harpoon: change('harpoon', { hit: 64 }, { dmg: 240 }), rainmaker: change('rainmaker', {}, { dmg: 80 }),
   tub: change('tub', { hp: 1020 }), crab: change('crab', { hp: 1250 }), sprinkler: change('sprinkler', { hp: 410, hit: 34 }, { dmg: 70 }), bosun: change('bosun', { hp: 520 }, { haste: 0.6 }),
   gardener: change('gardener', { hp: 500, hit: 24 }), tinker: change('tinker', { hp: 560 }, { wait: 6 }), skater: change('skater', { hp: 620 }, { dmg: 210 }),
 };
-export const beingOf = (kind, rules = RULES) => (rules < RULES && FIRST_UNITS[kind]) || BEINGS[kind];
+export const beingOf = (kind, rules = RULES) => (rules < 2 && FIRST_UNITS[kind]) || BEINGS[kind];
+const known = (all, rules) => Object.fromEntries(Object.entries(all).filter(([, { since = 1 }]) => since <= rules));
 /** What the boons do, by the numbers of a job. */
-export const boonsOf = (rules = RULES) => (rules < RULES ? { ...BOONS, hero: { mods: { hero: 0.6 } }, helmets: { mods: { tough: 0.5 } }, hoses: { mods: { reach: 1 } }, socks: { mods: { warm: 1 } } } : BOONS);
+export const boonsOf = (rules = RULES) => (rules < 2 ? { ...known(BOONS, rules), hero: { mods: { hero: 0.6 } }, helmets: { mods: { tough: 0.5 } }, hoses: { mods: { reach: 1 } }, socks: { mods: { warm: 1 } } } : known(BOONS, rules));
 export const isBoss = (kind) => Object.hasOwn(BOSSES, kind);
 
 /** What is special about a round, for both sides. The first round of a job is always calm. */
@@ -149,6 +161,9 @@ export const TWISTS = {
   hurry: { name: 'Double time', about: 'Everyone hits much faster', icon: '»' },
   eclipse: { name: 'Black sun', about: 'The first two of the void that fall stand up again', icon: '●' },
   geysers: { name: 'Geysers', about: 'Water shoots out of the ground, now here, now there', icon: '♨' },
+  ebb: { name: 'Low tide', about: 'The sea draws back, and pulls everyone towards the middle', icon: '≋' },
+  echo: { name: 'Echo', about: 'Every special comes twice', icon: '∞' },
+  tock: { name: 'Stopping clock', about: 'Every 5 seconds time stands still for a moment, first on the right side, then on the left', icon: '◷' },
 };
 
 /** What you can find after a round. One of three, and it stays until the job is over. */
@@ -173,6 +188,10 @@ export const BOONS = {
   heart: { name: 'Spare heart', about: 'One more try', gives: 'heart', most: 1 },
   bucketful: { name: 'Full truck', about: '6 buckets, right now', gives: 'buckets', most: 3 },
   recruit: { name: 'New friend', about: 'A unit worth 3 buckets joins you for free', gives: 'unit', most: 2 },
+  wrap: { name: 'Bubble wrap', since: 3, about: 'Your units start every fight with a shield worth 12% of their health', mods: { shield: 0.12 }, most: 2 },
+  suds: { name: 'Soap on the floor', since: 3, about: 'The void walks 40% slower, and your units deal 7% more damage', mods: { suds: 0.4, dmg: 0.07 }, most: 1 },
+  grit: { name: 'Now more than ever', since: 3, about: 'Your units hit 50% faster while they have less than half their health', mods: { grit: 0.5 }, most: 2 },
+  care: { name: 'Fluffy towels', since: 3, about: 'Everything that heals or shields your units is worth 35% more', mods: { care: 0.35 }, most: 2 },
   // Only a boss leaves these behind.
   deluge: { name: 'Deluge', about: 'Your units deal 30% more damage', mods: { dmg: 0.3 }, most: 1, grand: true },
   keel: { name: 'Iron keel', about: 'Your units have 35% more health', mods: { hp: 0.35 }, most: 1, grand: true },
@@ -180,6 +199,8 @@ export const BOONS = {
   slayer: { name: 'Giant killer', about: '45% more damage to bosses', mods: { slayer: 0.45 }, most: 1, grand: true },
   umbrella: { name: 'Big umbrella', about: 'What sweeps over the whole field hurts half as much', mods: { dome: 0.5 }, most: 1, grand: true },
   feet: { name: 'Quick feet', about: 'You can send your units off twice as often, and they run faster', mods: { feet: 1 }, most: 1, grand: true },
+  spring: { name: 'Clock spring', since: 3, about: 'The first special of each of your units comes twice', mods: { twice: 1 }, most: 1, grand: true },
+  scales: { name: 'Old scales', since: 3, about: 'Your units take 24% less damage', mods: { guard: 0.24 }, most: 1, grand: true },
 };
 
 /**
@@ -197,6 +218,8 @@ export const JOBS = [
   { id: 'canopy', name: 'Canopy Sound', rounds: 10, power: 1.02, look: 'forest', bosses: ['weaver', 'undertow'], after: 'kettle', about: 'The whole forest hums at night. It used to be the birds', foes: ['spitter', 'splitter', 'angler', 'leech', 'brood', 'howler', 'shade', 'echo', 'hulk'], twists: ['drizzle', 'fog', 'geysers', 'eclipse', 'dry', 'giants'], gift: 'crab', spots: [{ k: 'rock', x: 6, y: 2, r: 0.55 }, { k: 'rock', x: 9, y: 2, r: 0.55 }, { k: 'rock', x: 6, y: 4, r: 0.55 }, { k: 'rock', x: 9, y: 4, r: 0.55 }, { k: 'mud', x: 7.5, y: 3, r: 1.2 }] },
   { id: 'crown', name: 'The Sunken Crown', rounds: 15, power: 0.92, look: 'palace', bosses: ['maw', 'choir', 'marshal', 'winter', 'eclipse'], after: 'stormwell', about: 'Five of them sit around the table of a drowned king', foes: ['mote', 'gnawer', 'hulk', 'spitter', 'wisp', 'weeper', 'warden', 'howler', 'obelisk', 'shade', 'echo'], twists: ['tide', 'giants', 'charged', 'ice', 'thunder', 'hurry', 'eclipse'], gift: 'bubbler', spots: [{ k: 'rock', x: 7.5, y: 1, r: 0.6 }, { k: 'rock', x: 7.5, y: 5, r: 0.6 }, { k: 'current', x: 5.5, y: 3, r: 1.2, dx: 0, dy: 0.6 }, { k: 'current', x: 9.5, y: 3, r: 1.2, dx: 0, dy: -0.6 }] },
   { id: 'voidfall', name: 'Voidfall', rounds: 15, power: 0.96, look: 'hollow', bosses: ['weaver', 'undertow', 'eclipse', 'winter', 'unmaker'], after: 'crown', about: 'The isle that is not on any map. Here the void came through', foes: ['burster', 'splitter', 'leech', 'angler', 'shade', 'howler', 'obelisk', 'warden', 'brood', 'echo', 'wisp', 'hulk'], twists: ['eclipse', 'dry', 'gale', 'geysers', 'fog', 'thunder', 'giants', 'charged'], gift: 'tinker', spots: [{ k: 'rift', x: 7.5, y: 3, r: 1.5 }, { k: 'rock', x: 6, y: 0.5, r: 0.55 }, { k: 'rock', x: 9, y: 5.5, r: 0.55 }, { k: 'spring', x: 6, y: 5.5, r: 1 }, { k: 'spring', x: 9, y: 0.5, r: 1 }] },
+  { id: 'cog', name: 'Cogwheel Key', rounds: 5, power: 1.37, look: 'clockwork', after: 'kettle', about: 'The clock under the sea has stopped, and its gears washed ashore. Some of them still turn', foes: ['gnawer', 'splitter', 'warden', 'leech', 'echo', 'hulk', 'obelisk'], twists: ['tock', 'echo', 'hurry', 'charged', 'ebb'], gift: 'twister', spots: [{ k: 'rock', x: 7.5, y: 3, r: 0.6 }, { k: 'current', x: 7.5, y: 1, r: 1.2, dx: 0.7, dy: 0 }, { k: 'current', x: 7.5, y: 5, r: 1.2, dx: -0.7, dy: 0 }] },
+  { id: 'slumber', name: 'Slumber Reef', rounds: 10, power: 1.12, look: 'shore', bosses: ['clockmaker', 'leviathan'], after: 'cog', about: 'Something very large sleeps here, and somebody keeps winding up an alarm clock', foes: ['mote', 'spitter', 'angler', 'weeper', 'wisp', 'leech', 'howler', 'brood', 'hulk'], twists: ['ebb', 'fog', 'echo', 'tide', 'tock', 'drizzle'], gift: 'walrus', spots: [{ k: 'rock', x: 6.5, y: 0.5, r: 0.55 }, { k: 'rock', x: 8.5, y: 5.5, r: 0.55 }, { k: 'spring', x: 8.5, y: 1, r: 1 }, { k: 'spring', x: 6.5, y: 5, r: 1 }] },
 ];
 export const jobOf = (id) => JOBS.find((j) => j.id === id) ?? null;
 /** What a job is called for its length. */
@@ -226,8 +249,12 @@ export function whyNotGrow(army, gold, id) {
   if (level >= MOST_LEVEL) return 'top';
   return gold < (level ? growPrice(id, level) : joinPrice(id)) ? 'gold' : '';
 }
-/** Who comes along on a job, with their levels. */
-export const goesOut = (army) => Object.fromEntries(Object.keys(UNITS).flatMap((id) => (army.kinds[id] && !army.rests.includes(id) ? [[id, army.kinds[id]]] : [])));
+/** Who comes along on a job, with their levels. An older app, with fewer `rules`, does not know everybody. */
+export function goesOut(army, rules = RULES) {
+  const those = (rests) => Object.fromEntries(Object.keys(UNITS).filter((id) => army.kinds[id] && (UNITS[id].since ?? 1) <= rules && !rests.includes(id)).map((id) => [id, army.kinds[id]]));
+  const list = those(army.rests);
+  return Object.keys(list).length < LEAST ? those([]) : list;
+}
 /** Somebody stays at home from now on, or comes along again. Says if that is possible. */
 export function toggleRest(army, id) {
   if (!isUnit(id) || !army.kinds[id]) return false;

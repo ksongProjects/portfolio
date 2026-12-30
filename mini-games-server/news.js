@@ -84,6 +84,15 @@ const VERSIONS = [
     ko: ['5장: 태엽 바다', '바다가 멈췄어요. 핍, 마개 교수, 시계공, 리바이어던이 나오는 새로운 스테이지 여덟 개'],
     ja: ['第5章：ゼンマイの海', '海が止まってしまった。ピップ、プラグ教授、時計職人、リヴァイアサンが出てくる新しい8ステージ'],
   },
+  {
+    id: 'squad', since: [1, 10], icon: 'army', go: 'army',
+    en: ['More for Splash Squad', 'Five new units, two new isles, and The Clockmaker and The Leviathan are waiting there'],
+    fr: ['Du nouveau pour l’Escouade Plouf', 'Cinq nouvelles unités, deux nouvelles îles, et L’Horloger et Le Léviathan t’y attendent'],
+    es: ['Más para el Escuadrón Salpicón', 'Cinco unidades nuevas, dos islas nuevas, y allí esperan El Relojero y El Leviatán'],
+    zh: ['水花小队有新内容', '五个新单位，两座新岛，钟表匠和利维坦在那里等着你'],
+    ko: ['물벼락 특공대 새 소식', '새 유닛 다섯, 새 섬 둘. 시계공과 리바이어던이 거기서 기다려요'],
+    ja: ['水しぶき隊に新しい仲間', '新しいユニットが5体、新しい島が2つ。時計職人とリヴァイアサンが待っています'],
+  },
 ];
 const LANGUAGES = ['en', 'fr', 'es', 'zh', 'ko', 'ja'];
 

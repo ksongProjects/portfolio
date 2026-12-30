@@ -242,7 +242,7 @@ export function settle(run) {
 }
 /** Three things to choose from. */
 function look(run, grand) {
-  const free = Object.keys(BOONS).filter((id) => !!BOONS[id].grand === grand && run.boons.filter((b) => b === id).length < BOONS[id].most);
+  const free = Object.keys(boonsOf(run.rules)).filter((id) => !!BOONS[id].grand === grand && run.boons.filter((b) => b === id).length < BOONS[id].most);
   run.finds = [];
   while (run.finds.length < 3 && free.length) run.finds.push(...free.splice(Math.floor(dice(run.box) * free.length), 1));
 }

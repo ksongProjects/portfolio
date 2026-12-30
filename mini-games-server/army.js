@@ -47,7 +47,8 @@ export class Armies {
   /** A new job, with a seed that nobody can choose. The one before is over then, also when it never came to an end. `rules` are the newest numbers the app knows. */
   start(profile, job, rules) {
     if (!jobOf(job) || !isOpen(profile.army, job)) return null;
-    const run = { id: randomUUID(), job, seed: randomInt(2 ** 31), army: goesOut(profile.army), rules: Number.isInteger(rules) ? Math.max(1, Math.min(RULES, rules)) : 1 };
+    const numbers = Number.isInteger(rules) ? Math.max(1, Math.min(RULES, rules)) : 1;
+    const run = { id: randomUUID(), job, seed: randomInt(2 ** 31), army: goesOut(profile.army, numbers), rules: numbers };
     profile.army.run = run;
     this.profiles.save(profile);
     return run;
