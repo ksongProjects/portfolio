@@ -90,6 +90,7 @@ export class Armies {
       army.run = null;
       const xp = profile.xp;
       this.profiles.pay(profile, pay);
+      this.profiles.remember(profile, { what: `army/${job}`, won: run.won, rounds: result.rounds, points: run.points, secs: run.ticks / 20, gold: pay.gold, xp: pay.xp, finds: run.boons, units: run.units.filter((u) => u.x >= 0).map(({ kind, star }) => ({ kind, star, level: known.army[kind] })) });
       if (share) this.stats.add(profile.id, 'army', `${job}/${run.won ? 'won' : 'lost'}`, { rounds: result.rounds, points: run.points, secs: Math.round(run.ticks / 20), units: Object.keys(known.army).length, team: [...new Set(run.units.filter((u) => u.x >= 0).map((u) => u.kind))].sort().join(' '), finds: run.boons.join(' ') });
       return { ...result, pay, xp: [xp, profile.xp] };
     } finally { this.ending.delete(profile.id); }

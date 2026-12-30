@@ -10,6 +10,7 @@ import { ArcadeRoom, cleanName } from './arcade-room.js';
 import { createTowers, readRecord } from './towers.js';
 import { createWaveRecords } from './wave-records.js';
 import { createAccounts } from './accounts.js';
+import { battlesPage } from './battles.js';
 import { createBrowserSignIn, pageBack } from './browser-sign-in.js';
 import { dailyPage } from './daily.js';
 import { GIFTS, newsFor } from './news.js';
@@ -54,6 +55,7 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
     else if (req.url === '/arcade/me') answerPost(req, res, arcadeMe);
     else if (req.url === '/arcade/news') answerPost(req, res, news);
     else if (req.url === '/arcade/daily') answerPost(req, res, daily);
+    else if (req.url === '/arcade/battles') answerPost(req, res, battles);
     else if (req.url === '/arcade/waves') answerPost(req, res, waveRecords);
     else if (req.url === '/arcade/weekly') answerPost(req, res, challenge);
     else if (req.url === '/arcade/army') answerPost(req, res, army);
@@ -144,6 +146,12 @@ export function startServer({ port = 4600, host = '127.0.0.1', allowedOrigins = 
     const page = dailyPage(profile, now);
     if (got && share === true) stats.add(profile.id, 'daily', `day/${day}`, { round: page.round });
     return { ...page, no, ...(got && { got, me: showProfile(profile) }) };
+  }
+
+  /** What this player has done so far, see battles.js. POST { key }. */
+  async function battles({ key }) {
+    const profile = await profiles.get(key);
+    return profile && battlesPage(profile, Date.now());
   }
 
   /** The best runs of wave mode. POST { key, wave }. */

@@ -56,6 +56,9 @@ for (const [who, rules] of [['a new', RULES], ['an old', 0]]) test(`a job of ${w
   assert.deepEqual([result.won, result.points, result.ticks, result.rounds, result.first, result.gift, answer.run], [true, run.points, run.ticks, 5, true, 'cocoa', null]);
   assert.deepEqual([answer.gold, answer.army.kinds.cocoa, answer.army.won], [5000 + result.pay.gold, 1, { cay: 1 }]);
   assert.equal((await ask({ end: { id: begins.id, log: run.log } })).no, 'unknown', 'it does not count twice');
+  assert.equal(profile.battles.games.army[1], 1);
+  assert.deepEqual((({ what, won, rounds, points, gold }) => [what, won, rounds, points, gold])(profile.battles.last[0]), ['army/cay', true, 5, run.points, result.pay.gold]);
+  assert.ok(profile.battles.last[0].units.length > 0 && profile.battles.last[0].units.every((u) => UNITS[u.kind] && u.star && u.level));
   const lists = await ask({ lists: 'cay' });
   assert.deepEqual([lists.points.map((r) => [r.place, r.name, r.points, r.mine]), lists.time.map((r) => r.points), lists.best.points], [[[1, 'Mo', run.points, true]], [run.ticks], run.points]);
   assert.ok(!stats.waiting.length, 'nobody has agreed to play data');

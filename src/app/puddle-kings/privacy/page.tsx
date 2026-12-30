@@ -35,10 +35,12 @@ export default function PrivacyRoute() {
           <li>
             <strong>Game progress.</strong> Experience, gold, crystals, gear, hats, outfits, traits, stars, your units and the job they are on, gifts received, on how many days you
             took a daily reward and the date of the last one, and your results in the weekly challenge, the jobs
-            of the army and other modes, including dates.
+            of the army and other modes, including dates. We also store how many matches of each kind you have played and won, your knockouts, time played and gold earned, and your last 20 matches with their
+            date, length and result, and what each player in them used and did. You can see these in the app under My info.
           </li>
           <li>
-            <strong>Display name.</strong> The name you choose is visible to other players in rooms, in matches and on leaderboards. Please do not use your real name.
+            <strong>Display name.</strong> The name you choose is visible to other players in rooms, in matches and on leaderboards. Players who were in a match with you can also see your name, gear, look, level and
+            results of that match later, in their list of recent matches. Please do not use your real name.
           </li>
           <li>
             <strong>Sign-in (optional).</strong> If you sign in, Google or Apple provides an identifier for your account. We store a fingerprint of it and which of the two providers you used. We do not

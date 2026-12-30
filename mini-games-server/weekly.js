@@ -59,6 +59,7 @@ export class Weekly {
     if (owner === player) return '';
     if (!mine.length) {
       await profiles.merge(player, owner);
+      await profiles.relabel(player, owner);
       await accounts.moveRuns(player, owner);
       await this.stats?.move(player, owner).catch((error) => console.error('Play data:', error.message)); // signing in matters more
     }
@@ -71,6 +72,7 @@ export class Weekly {
   /** Deletes everything we have about this player, on every phone. */
   async remove(key) {
     const player = await this.accounts.playerOf(fingerprint(key));
+    await this.profiles.relabel(player); // first of all: if it fails they can try again
     await this.records.forget(player);
     await this.stats?.forget(player);
     await this.accounts.forget(player);

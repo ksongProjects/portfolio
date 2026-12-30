@@ -577,7 +577,7 @@ function shuffle(list, random) {
  * `rush` is the rest of a dash, `way` where it goes, and `wind` the time until the next one.
  */
 export const newPlayer = (kit, seat, x, y) => ({
-  seat, home: [x, y], alive: true, x, y, dir: 3, moving: false, gun: kit.gun, ammo: [...kit.ammo], traits: [...kit.traits ?? []], hearts: heartsOf(kit), most: heartsOf(kit), lost: 0, aim: null, wish: null,
+  seat, home: [x, y], alive: true, x, y, dir: 3, moving: false, gun: kit.gun, ammo: [...kit.ammo], traits: [...kit.traits ?? []], hearts: heartsOf(kit), most: heartsOf(kit), lost: 0, dealt: 0, aim: null, wish: null,
   load: 0, fill: 0, rounds: statsOf(kit).mag, rush: 0, way: 0, wind: 0, safe: 0, cold: 0, by: -1, kos: 0, outAt: null, back: 0,
   swift: 0, ...(hasPowers(kit.traits) && { powers: true, mind: newMind() }), // `swift` is how long they are faster
   lives: 0, bubble: kit.traits?.includes('pocket') ? 1 : 0, perk: null, // from boxes, see DROPS; `perk` is { id, left } while its ammo is loaded
@@ -1097,7 +1097,9 @@ export function hurt(w, seat, hit) {
 }
 function lose(w, p, hit) {
   const { seat } = p;
-  p.lost += Math.min(p.hearts, hit.damage);
+  const took = Math.min(p.hearts, hit.damage);
+  p.lost += took;
+  if (hit.owner !== seat && w.players[hit.owner]) w.players[hit.owner].dealt += took;
   p.hearts -= hit.damage;
   p.safe = hit.safe ?? (p.big ? (w.wave?.sweep?.k === 'rest' ? WEARY : BIG_SAFE) : p.kind ? KIND_SAFE : safeFor(p));
   if (hit.cold) p.cold = Math.round(coldFor(p) * 1.3 ** sumOf(w.players[hit.owner]?.traits).cold);
