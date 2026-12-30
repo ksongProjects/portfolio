@@ -22,7 +22,7 @@ export function dice(box) {
 /** Another seed that belongs to this one. */
 export const seedOf = (seed, ...parts) => parts.reduce((s, p) => { const x = Math.imul(s ^ (p + 0x9e3779b9), 0x85ebca6b); return (x ^ (x >>> 13)) | 0; }, seed | 0);
 
-const NONE = { dmg: 0, hp: 0, rate: 0, charge: 0, reach: 0, warm: 0, tough: 0, again: 0, splash: 0, ambush: 0, drums: 0, snack: 0, wall: 0, mix: 0, hero: 0, guard: 0, soak: 0, shield: 0, chill: 0, spark: 0, mend: 0, ready: 0, slayer: 0, dome: 0, feet: 0 };
+const NONE = { dmg: 0, hp: 0, rate: 0, charge: 0, reach: 0, warm: 0, tough: 0, again: 0, splash: 0, ambush: 0, drums: 0, snack: 0, wall: 0, mix: 0, hero: 0, guard: 0, soak: 0, shield: 0, chill: 0, spark: 0, mend: 0, ready: 0, slayer: 0, dome: 0, feet: 0, suds: 0, grit: 0, care: 0, twice: 0 };
 /** What the boons and the combos do for your side. */
 export function modsOf(kinds, boons, all) {
   const mods = { ...NONE };
@@ -61,7 +61,7 @@ function add(w, side, kind, x, y, { might = 1, star = 1, hero = false, maker = -
     id: w.count, side, kind, star, might, maker, hero, helper: !!HELPERS[kind] || maker >= 0, x, y, r: 0.36 * (k.size ?? 1), hp: most * part, most, armor: k.armor, fly: !!k.fly, still: !!k.still,
     face: side ? -1 : 1, up: 0, // where they look: to the right or the left, and down or up
     cool: ticks(0.3) + (w.count % 5), waits: k.does.map((d) => Math.round(ticks(d.first) * (1 - Math.min(0.95, mods.ready)))), cast: null, foe: -1, hurtAt: -99, hits: 0, walks: false,
-    stun: 0, slow: 0, slowBy: 0, haste: 0, hasteBy: 0, soak: 0, soakBy: 0, hush: 0, veil: ticks(k.veiled ?? 0), shield: 0, shielded: 0, plate: 0, plated: 0, safe: 0, back: 0, bait: -1, baited: 0, held: -1, gone: false, inside: false, fell: 0, born: w.tick, copied: false,
+    stun: 0, slow: 0, slowBy: 0, haste: 0, hasteBy: 0, soak: 0, soakBy: 0, hush: 0, veil: ticks(k.veiled ?? 0), shield: 0, shielded: 0, plate: 0, plated: 0, safe: 0, back: 0, bait: -1, baited: 0, held: -1, gone: false, inside: false, fell: 0, born: w.tick, copied: false, again: false, once: false,
   };
   w.count += 1;
   w.units.push(u);
@@ -102,7 +102,7 @@ function hurt(w, u, n, from, plain = false) {
 }
 function heal(w, u, n) {
   if (u.gone || u.hp >= u.most) return;
-  const more = Math.min(u.most - u.hp, n * (w.twist === 'dry' ? 0.5 : 1));
+  const more = Math.min(u.most - u.hp, n * (w.twist === 'dry' ? 0.5 : 1) * (1 + w.mods[u.side].care));
   u.hp += more;
   if (more >= 4) say(w, 'heal', { id: u.id, n: Math.round(more) });
 }
@@ -295,10 +295,10 @@ const VERBS = {
   },
   leap(w, u, d) {
     const list = foesOf(w, u);
-    const o = d.at === 'back' ? backOf(list, u.side) : thick(list, 1.8);
+    const o = d.at === 'back' ? backOf(list, u.side) : d.at === 'weak' ? pick(list, (e) => -e.hp / e.most) : thick(list, 1.8);
     if (!o) return false;
     const way = wayTo(u, o);
-    const long = Math.min(12, far(u, o) + (d.at === 'back' ? -0.6 : 1));
+    const long = Math.min(12, far(u, o) + (d.at === 'crowd' ? 1 : -0.6));
     const from = { x: u.x, y: u.y, r: u.r };
     for (const e of onLine(list, u, way, long + 0.4, d.wide)) {
       strike(w, u, e, d);
@@ -328,9 +328,9 @@ const VERBS = {
     const to = nearest(within(foesOf(w, u), u, d.reach), u);
     if (!to) return false;
     const way = wayTo(u, to);
-    for (const o of foesOf(w, u)) if (ahead(u, o, way, d.reach, d.wide)) { strike(w, u, o, d); shove(o, way.x * d.push, way.y * d.push); }
+    for (const o of foesOf(w, u)) if (ahead(u, o, way, d.reach, d.wide)) { strike(w, u, o, d); const by = d.push < 0 ? -Math.min(-d.push, Math.max(0, far(o, u) - 0.9)) : d.push; shove(o, way.x * by, way.y * by); }
     w.shots = w.shots.filter((s) => s.side === u.side || !ahead(u, { x: s.x, y: s.y, r: 0 }, way, d.reach, d.wide));
-    say(w, 'gust', { id: u.id, x: u.x, y: u.y, dx: way.x * d.reach, dy: way.y * d.reach });
+    say(w, 'gust', { id: u.id, x: u.x, y: u.y, dx: way.x * d.reach, dy: way.y * d.reach, look: d.look });
     return true;
   },
   barrage(w, u, d) {
@@ -367,7 +367,7 @@ const VERBS = {
   shield(w, u, d) {
     const list = matesOf(w, u).filter((o) => !HELPERS[o.kind]).sort((a, b) => a.hp / a.most - b.hp / b.most || a.id - b.id).slice(0, d.n);
     if (!foesOf(w, u).some((o) => far(o, u) < 7)) return false;
-    for (const o of list) Object.assign(o, { shield: o.shield + d.amount * u.might * (w.twist === 'dry' ? 0.5 : 1), shielded: ticks(d.long) });
+    for (const o of list) Object.assign(o, { shield: o.shield + d.amount * u.might * (w.twist === 'dry' ? 0.5 : 1) * (1 + w.mods[u.side].care), shielded: ticks(d.long) });
     say(w, 'nova', { id: u.id, x: u.x, y: u.y, r: 0.9, look: 'shield' });
     return true;
   },
@@ -394,7 +394,7 @@ const VERBS = {
   hush(w, u, d) {
     const near = within(foesOf(w, u), u, d.reach);
     if (!near.length) return false;
-    for (const o of near) { o.hush = Math.max(o.hush, ticks(d.long)); drop(w, o); if (d.dmg) hurt(w, o, d.dmg * strong(w, u), u); }
+    for (const o of near) { o.hush = Math.max(o.hush, ticks(d.long)); drop(w, o); if (d.slow) slow(w, o, d.slow, d.long); if (d.dmg) hurt(w, o, d.dmg * strong(w, u), u); }
     say(w, 'nova', { id: u.id, x: u.x, y: u.y, r: d.reach, look: 'hush' });
     return true;
   },
@@ -479,8 +479,8 @@ const STEPS = {
 
 // ---------- one step ----------
 
-const rateOf = (w, u) => (1 + (u.haste > 0 ? u.hasteBy : 0) + w.mods[u.side].rate + (w.mods[u.side].drums && w.tick < ticks(8) ? w.mods[u.side].drums : 0) + (w.twist === 'hurry' ? 0.45 : 0)) * (u.slow > 0 ? 1 - u.slowBy * 0.6 : 1);
-const paceOf = (w, u) => (u.slow > 0 ? 1 - u.slowBy : 1) * (w.twist === 'ice' ? 1.4 : 1) * (w.twist === 'tide' && !u.fly && (u.y < 1.5 || u.y > FIELD.tall - 2.5) ? 0.55 : 1) * (!u.fly && w.spots.some((s) => s.k === 'mud' && far(s, u) < s.r) ? 0.5 : 1);
+const rateOf = (w, u) => (1 + (u.haste > 0 ? u.hasteBy : 0) + w.mods[u.side].rate + (w.mods[u.side].drums && w.tick < ticks(8) ? w.mods[u.side].drums : 0) + (w.twist === 'hurry' ? 0.45 : 0) + (u.hp < u.most * 0.5 ? w.mods[u.side].grit : 0)) * (u.slow > 0 ? 1 - u.slowBy * 0.6 : 1);
+const paceOf = (w, u) => (u.slow > 0 ? 1 - u.slowBy : 1) * (w.twist === 'ice' ? 1.4 : 1) * (w.twist === 'tide' && !u.fly && (u.y < 1.5 || u.y > FIELD.tall - 2.5) ? 0.55 : 1) * (!u.fly && w.spots.some((s) => s.k === 'mud' && far(s, u) < s.r) ? 0.5 : 1) * (u.side ? 1 - w.mods[0].suds : 1);
 function reachOf(w, u) {
   const { reach } = beingOf(u.kind, w.rules);
   if (reach < 2) return reach + (isBoss(u.kind) ? 0.3 : 0);
@@ -546,7 +546,10 @@ function act(w, u, beat) {
     if (n >= 0) {
       const d = k.does[n];
       if (VERBS[d.do](w, u, d)) {
-        u.waits[n] = ticks(d.wait);
+        const twice = !HELPERS[u.kind] && d.do !== 'sweep' && !u.again && (w.twist === 'echo' || (w.mods[u.side].twice && !u.once));
+        u.waits[n] = ticks(twice ? 1 : d.wait);
+        if (twice) u.once = true;
+        u.again = twice;
         if (!HELPERS[u.kind]) say(w, 'special', { id: u.id, look: d.do });
         if (u.gone || (u.cast && !u.cast.moves)) return;
       } else u.waits[n] = 5; // looks again in a moment
@@ -617,6 +620,12 @@ function weather(w, beat) {
   }
   const alive = () => w.units.filter(here);
   if (w.twist === 'drizzle' && beat) for (const u of alive()) heal(w, u, u.most * (isBoss(u.kind) ? 0.001 : 0.004));
+  if (w.twist === 'ebb') for (const u of alive()) if (Math.abs(u.y - 3) > 0.7) shove(u, 0, (u.y > 3 ? -0.4 : 0.4) / TPS);
+  if (w.twist === 'tock' && w.tick % ticks(5) === 0) {
+    const right = (w.tick / ticks(5)) % 2 === 1;
+    say(w, 'tock', { x: right ? 11.5 : 3.5, y: 3, right });
+    for (const u of alive()) if (u.x >= 7.5 === right) stun(w, u, 1.2);
+  }
   if (w.twist === 'gale') for (const u of alive()) if (!u.still && u.walks) u.x -= 0.5 / TPS;
   if (w.twist === 'thunder' && w.tick % ticks(2) === 0) {
     const list = alive();
