@@ -115,6 +115,7 @@ test('the details have everybody: what they carried and what they did', async ()
   run(30);
   room.onMessage(ws, { t: 'act', n: 2, d: 0, b: 1, x: 3, y: 3 });
   run(700);
+  room.world.players[1].bubble = 0; // sometimes one is found on the way, and it would take the hit
   hurt(room.world, 1, { owner: 0, damage: 2 });
   out(room, 1, 0);
   run(200);
