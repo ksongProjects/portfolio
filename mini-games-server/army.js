@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { LAST_STOP, UNITS, cleanArmy, goesOut, growPrice, isOpen, isUnit, joinPrice, jobOf, toggleRest, whyNotGrow } from './rules/arcade-army.js';
+import { LAST_STOP, RULES, UNITS, cleanArmy, goesOut, growPrice, isOpen, isUnit, joinPrice, jobOf, toggleRest, whyNotGrow } from './rules/arcade-army.js';
 import { payFor, replay, roundsWon } from './rules/arcade-army-run.js';
 
 const later = () => new Promise((done) => { setImmediate(done); });
@@ -44,10 +44,10 @@ export class Armies {
     return '';
   }
 
-  /** A new job, with a seed that nobody can choose. The one before is over then, also when it never came to an end. */
-  start(profile, job) {
+  /** A new job, with a seed that nobody can choose. The one before is over then, also when it never came to an end. `rules` are the newest numbers the app knows. */
+  start(profile, job, rules) {
     if (!jobOf(job) || !isOpen(profile.army, job)) return null;
-    const run = { id: randomUUID(), job, seed: randomInt(2 ** 31), army: goesOut(profile.army) };
+    const run = { id: randomUUID(), job, seed: randomInt(2 ** 31), army: goesOut(profile.army), rules: Number.isInteger(rules) ? Math.max(1, Math.min(RULES, rules)) : 1 };
     profile.army.run = run;
     this.profiles.save(profile);
     return run;

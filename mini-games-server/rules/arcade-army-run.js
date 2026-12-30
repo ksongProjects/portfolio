@@ -1,6 +1,6 @@
 // A job of the army, from round to round: you get buckets, take on units, place them, watch the fight and find something. Whoever loses too often goes home.
 // Everything follows from the seed and from what the player did, which `log` keeps. So the server can play a whole job again, see `replay`.
-import { BENCH, BOONS, FIELD, LEAST, UNITS, VOID, bossIn, heartsFor, jobOf, placesIn } from './arcade-army.js';
+import { BENCH, BOONS, FIELD, LEAST, UNITS, VOID, boonsOf, bossIn, heartsFor, jobOf, placesIn } from './arcade-army.js';
 import { TPS, createFight, dice, order, modsOf, seedOf, standing, stepFight } from './arcade-army-fight.js';
 
 export const CARDS = 5; // units to choose from
@@ -23,8 +23,9 @@ export const sellPrice = (u) => UNITS[u.kind].cost * COPIES[u.star - 1];
 export const cardsPrice = (run) => (run.freed < (run.boons.includes('bargain') ? 1 : 0) ? 0 : NEW_CARDS);
 
 /** `army`: { kind: level } of everyone who comes along. */
-export function createRun({ job, seed, army }) {
-  const run = { job, seed: seed | 0, army, box: { s: seedOf(seed, 7) }, round: 1, tries: 0, hearts: heartsFor(jobOf(job)), buckets: START, freed: 0, units: [], count: 0, cards: [], boons: [], finds: null, picks: 0, phase: 'place', fight: null, points: 0, ticks: 0, won: false, last: null, log: [] };
+/** `rules` says which numbers count, see RULES. Without it the first ones do. */
+export function createRun({ job, seed, army, rules = 1 }) {
+  const run = { rules, job, seed: seed | 0, army, box: { s: seedOf(seed, 7) }, round: 1, tries: 0, hearts: heartsFor(jobOf(job)), buckets: START, freed: 0, units: [], count: 0, cards: [], boons: [], finds: null, picks: 0, phase: 'place', fight: null, points: 0, ticks: 0, won: false, last: null, log: [] };
   deal(run);
   return run;
 }
@@ -164,8 +165,8 @@ const MOVES = {
     if (run.phase !== 'place' || !mine.length) return false;
     run.phase = 'fight';
     run.fight = createFight({
-      mine: mine.map(({ kind, star, x, y }) => ({ kind, star, level: run.army[kind] ?? 1, x, y })), foes: foesIn(run), mods: modsOf(mine.map((u) => u.kind), run.boons, BOONS),
-      spots: jobOf(run.job).spots, twist: twistIn(run), seed: seedOf(run.seed, 17, run.round, run.tries),
+      mine: mine.map(({ kind, star, x, y }) => ({ kind, star, level: run.army[kind] ?? 1, x, y })), foes: foesIn(run), mods: modsOf(mine.map((u) => u.kind), run.boons, boonsOf(run.rules)),
+      spots: jobOf(run.job).spots, twist: twistIn(run), seed: seedOf(run.seed, 17, run.round, run.tries), rules: run.rules,
     });
     return true;
   },
@@ -256,9 +257,9 @@ export function payFor(run, first) {
 }
 
 /** Does everything in the log again, some steps at a time. A fight that was not over goes on to its end. Comes with the run, wherever it is then, or null if somebody made something up. */
-export function* again({ job, seed, army }, log) {
+export function* again({ job, seed, army, rules = 1 }, log) {
   if (!Array.isArray(log) || log.length > MOST_MOVES || !jobOf(job) || Object.keys(army).length < LEAST) return null;
-  const run = createRun({ job, seed, army });
+  const run = createRun({ job, seed, army, rules });
   for (let n = 0; n < log.length; n += 1) {
     const move = log[n];
     if (!Array.isArray(move) || move.length > 4 || move[0] === 'go' || !act(run, ...move)) return null; // orders come below, in the fight they belong to

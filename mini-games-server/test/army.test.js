@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { BEINGS, BENCH, BOONS, BOSSES, CREWS, FIELD, FIRST, HELPERS, JOBS, LEAST, ROLES, SWEEPS, TWISTS, UNITS, VOID, WARN, bossIn, cleanArmy, combosOf, goesOut, isOpen, newArmy, placesIn, toggleRest } from '../rules/arcade-army.js';
+import { BEINGS, BENCH, BOONS, BOSSES, CREWS, FIELD, FIRST, HELPERS, JOBS, LEAST, ROLES, RULES, SWEEPS, TWISTS, UNITS, VOID, WARN, bossIn, cleanArmy, combosOf, goesOut, isOpen, newArmy, placesIn, toggleRest } from '../rules/arcade-army.js';
 import { TPS, canOrder, createFight, dice, isSafe, modsOf, order, stepFight } from '../rules/arcade-army-fight.js';
 import { act, again, createRun, foesIn, payFor, replay, roundsWon, settle, twistIn } from '../rules/arcade-army-run.js';
 import { playJob } from './recruit.js';
@@ -34,7 +34,7 @@ test('bosses come in every fifth round of a raid and in every third of a siege',
 
 test('the void brings as many as you may place, and nobody stands on somebody else', () => {
   for (const job of JOBS) for (let seed = 1; seed < 8; seed += 1) {
-    const run = createRun({ job: job.id, seed, army: ALL });
+    const run = createRun({ job: job.id, seed, army: ALL, rules: RULES });
     for (let round = 1; round <= job.rounds; round += 1) {
       const foes = foesIn(run, round);
       if (!bossIn(job, round)) assert.equal(foes.length, placesIn(round));
@@ -96,7 +96,7 @@ test('each kind counts once for a combo, and the steps work', () => {
 });
 
 test('three of a kind become one with a star more, and two sold at the price of all', () => {
-  const run = createRun({ job: 'cay', seed: 1, army: ALL });
+  const run = createRun({ job: 'cay', seed: 1, army: ALL, rules: RULES });
   run.buckets = 50;
   for (let i = 0; i < 9; i += 1) { run.cards[0] = 'hoser'; assert.ok(act(run, 'buy', 0)); }
   assert.deepEqual(run.units.map(({ kind, star }) => [kind, star]), [['hoser', 3]]);
@@ -107,7 +107,7 @@ test('three of a kind become one with a star more, and two sold at the price of 
 });
 
 test('nobody can place too many, or stand where they may not', () => {
-  const run = createRun({ job: 'cay', seed: 1, army: ALL });
+  const run = createRun({ job: 'cay', seed: 1, army: ALL, rules: RULES });
   run.buckets = 50;
   for (const kind of ['hoser', 'medic', 'turtle']) { run.cards[0] = kind; act(run, 'buy', 0); }
   assert.equal(run.units.filter((u) => u.x >= 0).length, 1);
@@ -123,14 +123,14 @@ test('nobody can place too many, or stand where they may not', () => {
 test('the server comes to the same end as the phone, for every job', () => {
   for (const [i, { id }] of JOBS.entries()) {
     const { run } = playJob(id, 100 + i, ALL);
-    const again = played(replay({ job: id, seed: 100 + i, army: ALL }, JSON.parse(JSON.stringify(run.log))));
+    const again = played(replay({ job: id, seed: 100 + i, army: ALL, rules: RULES }, JSON.parse(JSON.stringify(run.log))));
     for (const key of ['points', 'ticks', 'won', 'round', 'hearts', 'buckets', 'boons']) assert.deepEqual(again[key], run[key], `${id} ${key}`);
   }
 });
 
 test('whoever makes something up gets nothing', () => {
   const { run } = playJob('cay', 5, ALL);
-  const how = { job: 'cay', seed: 5, army: ALL };
+  const how = { job: 'cay', seed: 5, army: ALL, rules: RULES };
   assert.ok(played(replay(how, run.log)));
   assert.equal(played(replay(how, run.log.slice(0, -3))), null, 'not over yet');
   assert.equal(played(replay(how, [['buy', 7], ...run.log])), null);
@@ -141,7 +141,7 @@ test('whoever makes something up gets nothing', () => {
 });
 
 test('a lost round costs a heart and comes again, and going home keeps what was won', () => {
-  const run = createRun({ job: 'cay', seed: 2, army: ALL });
+  const run = createRun({ job: 'cay', seed: 2, army: ALL, rules: RULES });
   run.cards[0] = 'medic'; act(run, 'buy', 0); act(run, 'fight');
   while (run.fight.over === null) { for (const u of run.fight.units) if (u.side === 0) u.hp = Math.min(u.hp, 1); stepFight(run.fight); }
   const foes = JSON.stringify(foesIn(run));
@@ -239,7 +239,7 @@ test('orders are only for bosses, need a rest, and are a part of what the server
   assert.ok(w.over !== null || order(w, 0, 4));
   const { run } = playJob('stormwell', 21, ALL);
   assert.ok(run.log.some(([what]) => what === 'go'));
-  const how = { job: 'stormwell', seed: 21, army: ALL };
+  const how = { job: 'stormwell', seed: 21, army: ALL, rules: RULES };
   assert.equal(played(replay(how, run.log)).points, run.points);
   const late = run.log.map((m) => (m[0] === 'go' ? ['go', 5000, m[2], m[3]] : m));
   assert.equal(played(replay(how, late)), null, 'an order when nobody fought');
@@ -254,7 +254,7 @@ test('a boss leaves two things behind, and one of them is grand', () => {
 });
 
 test('a job goes on where it was, also when the app was closed in the middle of a fight', () => {
-  const how = { job: 'stormwell', seed: 21, army: ALL };
+  const how = { job: 'stormwell', seed: 21, army: ALL, rules: RULES };
   const { run } = playJob(how.job, how.seed, how.army);
   for (const [i, [what]] of run.log.entries()) if (what === 'fight') {
     const part = played(again(how, run.log.slice(0, i + 1)));

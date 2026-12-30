@@ -1,6 +1,7 @@
 // Rules of Puddle Kings. The server runs them; the browser uses `move` to show your own steps at once.
 // Places are measured in cells. A player is in the cell that holds the middle of their body.
-import { GUNS, AMMO, HEARTS, PERKS, TRAITS, statsOf } from './arcade-gear.js';
+import { GUNS, AMMO, HEARTS, OPEN_TRAITS, PERKS, TRAITS, statsOf, sumOf } from './arcade-gear.js';
+import { SWIFT, dashed, followUp, fooled, harder, hasPowers, landed, loaded, newMind, packPowers, patches, shrugs, takeRules, tick as tickPowers, unpackPowers } from './arcade-powers.js';
 import { packSweep } from './arcade-giants.js';
 
 export const DT = 1 / 60;
@@ -12,7 +13,7 @@ export const SAFE = ticks(1.1); // after a hit nothing hurts for a moment
 const KIND_SAFE = ticks(0.5); // the ones that come in waves recover sooner, but the same water never hits twice
 const BIG_SAFE = ticks(0.75); // a boss in a duel
 const WEARY = ticks(0.35); // and while it is out of breath
-export const COLD = ticks(2.5);
+export const COLD = ticks(3);
 const HOP = { cells: 2, time: ticks(0.4) };
 const STAGGER = ticks(0.09); // between the bombs of one shot
 const EARLY = ticks(0.25); // a shot asked for this long before the weapon is ready still counts
@@ -21,7 +22,7 @@ const DUEL_PACE = 1.4; // and so many times faster against a boss, where the dro
 /** A dash: how long it takes, how fast it goes in cells a second, and how long until the next one. No water hurts you meanwhile. */
 export const DASH = { time: ticks(0.18), speed: 14, cool: ticks(3), safe: ticks(0.25) };
 /** A bomb with a sensor follows its target this fast, in cells a second for each size of splash, until just before it comes down. A dash shakes it off. */
-const HOMING = { speed: [3.6, 3, 1], lock: ticks(0.18), find: 3 };
+const HOMING = { speed: [2.3, 1.9, 0.7], lock: ticks(0.18), find: 3 };
 
 /** What may lie where a box broke, by its sign on the grid: how likely it is, and what it does. */
 export const DROPS = {
@@ -578,10 +579,11 @@ function shuffle(list, random) {
 export const newPlayer = (kit, seat, x, y) => ({
   seat, home: [x, y], alive: true, x, y, dir: 3, moving: false, gun: kit.gun, ammo: [...kit.ammo], traits: [...kit.traits ?? []], hearts: heartsOf(kit), most: heartsOf(kit), lost: 0, aim: null, wish: null,
   load: 0, fill: 0, rounds: statsOf(kit).mag, rush: 0, way: 0, wind: 0, safe: 0, cold: 0, by: -1, kos: 0, outAt: null, back: 0,
+  swift: 0, ...(hasPowers(kit.traits) && { powers: true, mind: newMind() }), // `swift` is how long they are faster
   lives: 0, bubble: kit.traits?.includes('pocket') ? 1 : 0, perk: null, // from boxes, see DROPS; `perk` is { id, left } while its ammo is loaded
 });
 
-const heartsOf = ({ hearts = HEARTS, traits }) => hearts + (traits?.includes('brave') ? 1 : 0);
+const heartsOf = ({ hearts = HEARTS, traits }) => hearts + (traits?.includes('brave') ? 1 : 0) + (traits?.includes('unmoved') ? 2 : 0) + sumOf(traits).heart;
 const knows = (p, id) => !!p.traits?.includes(id); // a trait, see TRAITS
 
 /** `kits` has one entry per seat: { gun, ammo }, and in the story also `traits`, or null for an empty seat. */
@@ -613,13 +615,13 @@ export function createWorld({ map, kits, teams = false, gang = false, until = 0,
   };
 }
 
-const safeFor = (p) => (knows(p, 'slip') ? Math.round(SAFE * 1.5) : SAFE);
-const coldFor = (p) => (knows(p, 'socks') ? Math.round(COLD / 2) : COLD);
+const safeFor = (p) => Math.round(SAFE * (knows(p, 'slip') ? 1.5 : 1) * 1.25 ** sumOf(p.traits).calm);
+const coldFor = (p) => (knows(p, 'unmoved') ? 0 : Math.round(COLD * (knows(p, 'socks') ? 0.5 : 1) * 0.67 ** sumOf(p.traits).dry));
 export const seconds = (w) => w.tick * DT;
 /** Against a boss everybody shoots further, see arcade-duel.js. */
 export const rangeOf = (w, p) => statsOf(p).range + (w.wave?.duel && !p.kind ? 5 : 0);
 /** In cells a second. Without the world it is the speed outside of a duel. */
-export const speedOf = (p, w) => WALK * (w?.wave?.duel && !p.kind ? DUEL_PACE : 1) * (p.pace ?? 1) * (knows(p, 'feet') ? 1.06 : 1) * (p.cold ? 0.55 : 1);
+export const speedOf = (p, w) => WALK * (w?.wave?.duel && !p.kind ? DUEL_PACE : 1) * (p.pace ?? 1) * (knows(p, 'feet') ? 1.08 : 1) * 1.08 ** sumOf(p.traits).pace * (p.swift ? SWIFT.pace : 1) * (p.cold ? 0.55 : 1);
 export const cellOf = (p) => [Math.round(p.x), Math.round(p.y)];
 const inside = (w, x, y) => x >= 0 && y >= 0 && x < w.wide && y < w.tall;
 export const at = (w, x, y) => (inside(w, x, y) ? w.grid[y * w.wide + x] : '#');
@@ -659,7 +661,7 @@ export function ringOf(x, y, { wide, tall }) {
  * Goes up to `dist` along one axis and returns how far it got. Only stepping into a closed
  * cell is refused, so nobody ever gets stuck in one.
  */
-function slide(w, p, axis, sign, dist) {
+export function slide(w, p, axis, sign, dist) {
   const across = axis === 'x' ? 'y' : 'x';
   const open = (a, c) => (axis === 'x' ? isFree(w, a, c, p) : isFree(w, c, a, p));
   const from = p[axis];
@@ -703,6 +705,10 @@ function roundCorner(w, p, axis, sign, dist) {
   if (gap) slide(w, p, across, Math.sign(gap), Math.min(dist, Math.abs(gap)));
 }
 
+/** How long a dash takes to come back, and whether there is one now. With two boots a second one is ready while the first comes back. */
+export const dashRest = (p) => Math.round(DASH.cool * statsOf(p).rest);
+export const canDash = (p) => (knows(p, 'boots') ? !p.rush && p.wind <= dashRest(p) : !p.wind);
+
 /**
  * Walk one tick. `also` is a second direction held at the same time, for walking diagonally.
  * Whoever walks is led to the middle of the row or column, or to the diagonal through the
@@ -710,7 +716,8 @@ function roundCorner(w, p, axis, sign, dist) {
  */
 export function move(w, p, dir, also = 0, dash = 0) {
   if (p.wind) p.wind -= 1;
-  if (dash && !p.wind) Object.assign(p, { rush: DASH.time, way: (dir || p.dir) * 5 + (dir ? also : 0), wind: Math.round(DASH.cool * statsOf(p).rest) });
+  if (p.swift) p.swift -= 1;
+  if (dash && canDash(p)) Object.assign(p, { rush: DASH.time, way: (dir || p.dir) * 5 + (dir ? also : 0), wind: p.wind + dashRest(p), ...(knows(p, 'stream') && { swift: DASH.time + SWIFT.time }) });
   const rushes = p.rush > 0;
   if (rushes) {
     p.rush -= 1;
@@ -721,7 +728,7 @@ export function move(w, p, dir, also = 0, dash = 0) {
   const belt = beltAt(w, ...cellOf(p));
   if (belt) slide(w, p, belt % 2 ? 'y' : 'x', DIRS[belt][0] + DIRS[belt][1], BELT_SPEED * DT);
   const gust = w.wave?.gust; // the wind of the story
-  if (gust && !rushes) slide(w, p, gust % 2 ? 'y' : 'x', DIRS[gust][0] + DIRS[gust][1], GUST * DT);
+  if (gust && !rushes && !knows(p, 'unmoved')) slide(w, p, gust % 2 ? 'y' : 'x', DIRS[gust][0] + DIRS[gust][1], GUST * DT);
   if (!dir) return;
   p.dir = dir;
   const dist = (rushes ? DASH.speed : speedOf(p, w)) * DT;
@@ -837,7 +844,7 @@ function rollEnd(w, p, ux, uy, far) {
 
 /** Where the bombs of a player come down when they point at `to`: { x, y, time, wait }, times in ticks. */
 export function landings(w, p, to) {
-  const { near = 0, drops, flight, roll } = statsOf(p);
+  const { near = 0, drops, flight, roll, pair } = statsOf(p);
   const range = rangeOf(w, p);
   const far = Math.hypot(to.x - p.x, to.y - p.y);
   const [ux, uy] = far > 0.05 ? [(to.x - p.x) / far, (to.y - p.y) / far] : DIRS[p.dir];
@@ -846,6 +853,9 @@ export function landings(w, p, to) {
     const [x, y] = roll ? rollEnd(w, p, ux, uy, range) : landing(w, p.x, p.y, ux, uy, Math.max(near, Math.min(far, range) - before));
     if (list.some((l) => l.x === x && l.y === y)) continue; // so close that they would fall on each other
     list.push({ x, y, time: ticks(flight[0] + flight[1] * Math.hypot(x - p.x, y - p.y)), wait: list.length * STAGGER });
+    if (!pair) continue;
+    const [bx, by] = [Math.round(x - uy * 1.2), Math.round(y + ux * 1.2)]; // the second barrel
+    if (at(w, bx, by) !== '#' && !list.some((l) => l.x === bx && l.y === by)) list.push({ ...list.at(-1), x: bx, y: by });
   }
   return list;
 }
@@ -861,7 +871,7 @@ function targetOf(w, seat, to) {
 
 function shoot(w, seat, to) {
   const p = w.players[seat];
-  const { rocket = false, roll = false, pierce = false, soft = 1, splash, round = false, damage, cold, hops, crush, reload, gap, homing } = statsOf(p);
+  const { rocket = false, roll = false, pierce = false, soft = 1, splash, round = false, damage, cold, hops, crush, reload, gap, homing } = p.powers ? loaded(p, statsOf(p), to.target) : statsOf(p);
   p.rounds -= 1;
   p.fill = ticks(reload);
   p.load = p.rounds > 0 ? ticks(gap) : p.fill;
@@ -899,12 +909,12 @@ export function change(w, i, c) {
 
 function hitBox(w, i, { damage, crush = 0 }) {
   const left = (Number(w.grid[i]) || 1) - damage - crush; // a plain box is an x
-  const drop = left > 0 ? '' : dropOf(w);
+  const drop = left > 0 ? '' : dropOf(w, crush);
   change(w, i, left > 0 ? String(left) : drop || '.');
   if (drop) w.lying.set(i, DROP_TIME);
 }
-function dropOf(w) {
-  let luck = w.random() / (w.players.some((p) => p && knows(p, 'eye')) ? 1.35 : 1);
+function dropOf(w, crush) {
+  let luck = w.random() / Math.max(...w.players.map((p) => (p ? (knows(p, 'eye') ? 1.35 : 1) * 1.2 ** sumOf(p.traits).luck : 1))) / (crush ? 2 : 1);
   for (const sign of w.drops) {
     if (sign === 'l' && comesBack(w.map)) continue; // everyone stands up again there anyway
     if ((luck -= DROPS[sign].chance) < 0) return sign;
@@ -914,15 +924,20 @@ function dropOf(w) {
 /** Whoever walks over something takes it, unless it is of no use to them. The gang of the story leaves it alone. */
 export const wantsDrop = (p, sign) => !p.kind && (sign === 'h' ? p.hearts < p.most : sign === 'o' ? !p.bubble : sign === 'l' ? !p.lives : sign === 'p' && !p.perk);
 function pickUp(w, p) {
-  const [x, y] = cellOf(p);
+  const [mx, my] = cellOf(p);
+  if (knows(p, 'sticky')) for (const dy of [-1, 0, 1]) for (const dx of [-1, 0, 1]) take(w, p, mx + dx, my + dy);
+  else take(w, p, mx, my);
+}
+function take(w, p, x, y) {
+  const twice = knows(p, 'jackpot') ? 2 : 1;
   const sign = at(w, x, y);
   if (!isDrop(sign) || !wantsDrop(p, sign)) return;
-  if (sign === 'h') p.hearts = Math.min(p.most, p.hearts + (knows(p, 'pockets') ? 2 : 1));
-  if (sign === 'o') p.bubble = 1;
-  if (sign === 'l') p.lives = 1;
+  if (sign === 'h') p.hearts = Math.min(p.most, p.hearts + (knows(p, 'pockets') ? 2 : 1) * twice);
+  if (sign === 'o') p.bubble = twice;
+  if (sign === 'l') p.lives = twice;
   if (sign === 'p') {
     const fresh = SURPRISES.filter((id) => !p.ammo.includes(id));
-    p.perk = { id: fresh[Math.floor(w.random() * fresh.length)] ?? 'power', left: PERK_TIME * (knows(p, 'stretch') ? 1.5 : 1) };
+    p.perk = { id: fresh[Math.floor(w.random() * fresh.length)] ?? 'power', left: Math.round(PERK_TIME * (knows(p, 'stretch') ? 1.5 : 1) * 1.25 ** sumOf(p.traits).last * twice) };
     p.ammo.push(p.perk.id);
   }
   change(w, y * w.wide + x, '.');
@@ -971,12 +986,13 @@ function placeChest(w) {
 export function burst(w, shot) {
   const { x: sx, y: sy, owner, damage, soft = 1, cold } = shot;
   const cells = splashOf(w, shot);
+  if (w.players[owner]?.powers) landed(w, w.players[owner], shot);
   const on = hopOf(w, shot);
   const towers = new Set();
   for (const { x, y, sides } of cells) {
     const i = y * w.wide + x;
     const old = w.blasts.get(i);
-    w.blasts.set(i, { left: BLAST, sides: old?.left === BLAST ? old.sides | sides : sides, wet: [{ owner, damage, cold, spare: shot.spare ?? -1, ...(shot.wild && { wild: true }) }, ...(old?.wet ?? [])] }); // newest first
+    w.blasts.set(i, { left: BLAST, sides: old?.left === BLAST ? old.sides | sides : sides, wet: [{ owner, damage, cold, spare: shot.spare ?? -1, ...(shot.wild && { wild: true }), ...(shot.extra && { extra: true }) }, ...(old?.wet ?? [])] }); // newest first
     if (isBox(w.grid[i])) hitBox(w, i, shot);
     else if (w.grid[i] === 'T') hitChest(w, i, shot);
     const team = towerAt(w, x, y);
@@ -999,7 +1015,7 @@ function growBox(w) {
 /** Whoever has an extra life gets up with half of their hearts. */
 function standsUp(p) {
   if (!p.lives) return false;
-  Object.assign(p, { lives: 0, hearts: Math.ceil(p.most / 2), safe: BACK_SAFE });
+  Object.assign(p, { lives: p.lives - 1, hearts: Math.ceil(p.most / 2), safe: BACK_SAFE });
   return true;
 }
 function knockOut(w, p, by) {
@@ -1044,6 +1060,7 @@ export const pointsOf = (w, seat) => Math.floor(w.crown.points[seat] * DT + 1e-6
 /** Nothing hurts during a dash, and some boots leave a bomb behind. */
 function startDash(w, p, from) {
   p.safe = Math.max(p.safe, DASH.safe);
+  if (p.powers) dashed(w, p, from);
   if (!statsOf(p).wake || w.over !== null) return;
   const [x, y] = cellOf(from);
   w.shots.push({ id: w.nextId, owner: p.seat, handless: true, rocket: false, roll: false, pierce: false, soft: 1, fx: x, fy: y, x, y, left: ticks(0.35), time: ticks(0.35), splash: 1, round: true, damage: statsOf(p).damage, cold: false, hops: 0, hop: false, spare: p.seat });
@@ -1071,11 +1088,19 @@ function under(w, p) {
 /** Somebody loses hearts: `hit` is { owner, damage, cold, safe }. */
 export function hurt(w, seat, hit) {
   const p = w.players[seat];
-  if (p.bubble) { Object.assign(p, { bubble: 0, safe: safeFor(p) }); return; }
+  const hero = hit.owner !== seat && w.players[hit.owner]?.powers ? w.players[hit.owner] : null;
+  if (hero) hit = harder(w, hero, p, hit);
+  if (p.powers && shrugs(p)) { p.safe = safeFor(p); return; }
+  if (p.bubble) { Object.assign(p, { bubble: p.bubble - 1, safe: safeFor(p) }); return; }
+  lose(w, p, hit);
+  if (hero) followUp(w, hero, p, hit);
+}
+function lose(w, p, hit) {
+  const { seat } = p;
   p.lost += Math.min(p.hearts, hit.damage);
   p.hearts -= hit.damage;
   p.safe = hit.safe ?? (p.big ? (w.wave?.sweep?.k === 'rest' ? WEARY : BIG_SAFE) : p.kind ? KIND_SAFE : safeFor(p));
-  if (hit.cold) p.cold = coldFor(p);
+  if (hit.cold) p.cold = Math.round(coldFor(p) * 1.3 ** sumOf(w.players[hit.owner]?.traits).cold);
   if (p.hearts > 0 || standsUp(p)) return;
   knockOut(w, p, hit.owner);
   if (hit.owner === seat || hit.owner < 0) return;
@@ -1084,6 +1109,7 @@ export function hurt(w, seat, hit) {
   by.kos += 1;
   if (by.alive && by.hearts > 0 && statsOf(by).heals) by.hearts = Math.min(by.most, by.hearts + 1);
 }
+takeRules({ at, cellOf, friends, hurt, slide, splashOf });
 /** Puts something to find on the floor. */
 export function lay(w, i, sign) { change(w, i, sign); w.lying.set(i, DROP_TIME); }
 
@@ -1105,6 +1131,8 @@ export function step(w, inputs) {
     if (!p?.alive) return;
     for (const key of ['safe', 'cold', 'load']) p[key] = Math.max(0, p[key] - 1);
     if (p.fill > 0 && (p.fill -= 1) === 0) p.rounds = statsOf(p).mag;
+    if (p.frozen) { p.frozen -= 1; p.moving = false; p.wish = null; return; }
+    const rushes = p.rush > 0;
     for (const { dir, also, dash = 0, aim, target = -1, fire } of [inputs[seat] ?? []].flat()) {
       const from = { x: p.x, y: p.y, wind: p.wind };
       move(w, p, dir, also, dash);
@@ -1112,10 +1140,11 @@ export function step(w, inputs) {
       p.aim = aim ? angleTo(p, aim) : null;
       if (aim && fire) p.wish = { x: aim.x, y: aim.y, target, left: EARLY };
     }
+    if (p.powers && w.over === null) tickPowers(w, p, rushes && !p.rush);
     pickUp(w, p);
     if (p.perk && (p.perk.left -= 1) <= 0) endPerk(p);
     if (!p.wish || w.over !== null) return;
-    if (!p.load) { shoot(w, seat, p.wish); p.wish = null; } else if ((p.wish.left -= 1) <= 0) p.wish = null;
+    if (!p.load) { shoot(w, seat, p.kind && w.patches ? fooled(w, p, p.wish) : p.wish); p.wish = null; } else if ((p.wish.left -= 1) <= 0) p.wish = null;
   });
 
   for (const core of w.cores ?? []) core.safe = Math.max(0, core.safe - 1);
@@ -1128,6 +1157,8 @@ export function step(w, inputs) {
   }
 
   if (w.over === null) {
+    const hero = w.players.find((p) => p?.powers);
+    if (hero) patches(w, hero);
     // Look at everyone before anyone is out, so two players can go in the same moment.
     const hits = w.players.map((p, seat) => {
       if (!p?.alive || p.safe) return null;
@@ -1135,7 +1166,7 @@ export function step(w, inputs) {
       if (wet.length) return wet.reduce((a, b) => (b.damage > a.damage ? b : a));
       return isFlooded(w, Math.round(p.y) * w.wide + Math.round(p.x)) ? { owner: -1, damage: 1, safe: SOAK } : null;
     });
-    hits.forEach((hit, seat) => { if (hit) hurt(w, seat, hit); });
+    hits.forEach((hit, seat) => { if (hit && w.players[seat].alive) hurt(w, seat, hit); }); // one hit may jump on to somebody else
     flood(w);
     changeMap(w);
     growBox(w);
@@ -1260,13 +1291,13 @@ const GUN_IDS = Object.keys(GUNS);
 const AMMO_IDS = [...Object.keys(AMMO), ...Object.keys(PERKS)].toSpliced(2, 0, 'lucky'); // an ammo that is gone: older apps still count it
 const KINDS = ['rocket', 'roll', 'pierce']; // or none of them
 const TRAIT_IDS = Object.keys(TRAITS);
-/** One bit for each trait. */
-const packTraits = (p) => (p.traits ?? []).reduce((sum, id) => sum + 2 ** TRAIT_IDS.indexOf(id), 0);
+/** One bit for each of the open traits. Those of a class are a list of their own, because older apps do not know them. */
+const packTraits = (p) => (p.traits ?? []).reduce((sum, id) => sum + (OPEN_TRAITS.includes(id) ? 2 ** TRAIT_IDS.indexOf(id) : 0), 0);
 /** What few players have, at the end of their list. */
 function packExtras(p) {
   const traits = packTraits(p);
-  const found = p.lives || p.bubble || p.perk || traits;
-  return [...(p.kind || found ? [p.kind ?? 0, p.fuse ?? 0, p.cover ?? 0] : []), ...(found ? [p.lives, p.bubble, p.perk?.left ?? 0] : []), ...(traits ? [traits] : [])];
+  const found = p.lives || p.bubble || p.perk || traits || p.powers;
+  return [...(p.kind || found ? [p.kind ?? 0, p.fuse ?? 0, p.cover ?? 0] : []), ...(found ? [p.lives, p.bubble, p.perk?.left ?? 0] : []), ...(traits || p.powers ? [traits] : []), ...(p.powers ? [p.traits.flatMap((id) => (OPEN_TRAITS.includes(id) ? [] : [TRAIT_IDS.indexOf(id)])), p.swift] : [])];
 }
 export function pack(w) {
   return {
@@ -1282,6 +1313,7 @@ export function pack(w) {
     chests: w.chests,
     shots: w.shots.map((s) => [s.id, s.owner, KINDS.findIndex((kind) => s[kind]), round(s.fx), round(s.fy), s.x, s.y, s.left, s.time, s.splash, s.round ? 1 : 0, s.cold ? 1 : 0, s.hop ? 1 : 0, s.handless ? 1 : 0, ...(s.target >= 0 ? [round(s.gx), round(s.gy), s.target] : [])]),
     wave: w.wave ? packWave(w) : null,
+    ...packPowers(w),
     ...(w.wave?.bullets?.length && { bullets: w.wave.bullets.map((b) => [Math.round(b.x * 100), Math.round(b.y * 100), Math.round(b.vx * 100), Math.round(b.vy * 100), b.wait]) }),
     blasts: [...w.blasts].map(([i, b]) => [i, b.sides, b.left, b.wet[0].cold ? 1 : 0]),
   };
@@ -1290,9 +1322,10 @@ export function unpack(s) {
   return {
     tick: s.tick,
     over: s.over,
+    ...unpackPowers(s),
     players: s.players.map((p, seat) => p && {
       seat,
-      alive: !!p[0], x: p[1], y: p[2], dir: p[3], moving: !!p[4], gun: GUN_IDS[p[5]], ammo: p[6].map((a) => AMMO_IDS[a]), hearts: p[7], aim: p[8], load: p[9], safe: p[10], cold: p[11], by: p[12], kos: p[13], back: p[15], most: p[16] ?? HEARTS, rounds: p[17] ?? 1, fill: p[18] ?? 0, wind: p[19] ?? 0, rush: p[20] ?? 0, way: p[21] ?? 0, kind: p[22], fuse: p[23] ?? 0, cover: p[24] ?? 0, lives: p[25] ?? 0, bubble: p[26] ?? 0, perk: p[27] ?? 0, traits: p[28] ? TRAIT_IDS.filter((_, i) => p[28] & (1 << i)) : [],
+      alive: !!p[0], x: p[1], y: p[2], dir: p[3], moving: !!p[4], gun: GUN_IDS[p[5]], ammo: p[6].map((a) => AMMO_IDS[a]), hearts: p[7], aim: p[8], load: p[9], safe: p[10], cold: p[11], by: p[12], kos: p[13], back: p[15], most: p[16] ?? HEARTS, rounds: p[17] ?? 1, fill: p[18] ?? 0, wind: p[19] ?? 0, rush: p[20] ?? 0, way: p[21] ?? 0, kind: p[22], fuse: p[23] ?? 0, cover: p[24] ?? 0, lives: p[25] ?? 0, bubble: p[26] ?? 0, perk: p[27] ?? 0, traits: [...(p[28] ? OPEN_TRAITS.filter((_, i) => p[28] & (1 << i)) : []), ...(p[29] ?? []).map((i) => TRAIT_IDS[i])], swift: p[30] ?? 0,
     }),
     cores: s.cores?.map((hearts) => ({ hearts })) ?? null,
     crown: s.crown && { king: s.crown[0], points: s.crown.slice(1) },

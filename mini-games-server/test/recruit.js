@@ -1,5 +1,5 @@
 // Somebody who plays a job of the army like a sensible person: collects three of a kind, likes combos, and puts the strong ones on the field.
-import { UNITS, combosOf, placesIn } from '../rules/arcade-army.js';
+import { RULES, UNITS, combosOf, placesIn } from '../rules/arcade-army.js';
 import { stepFight } from '../rules/arcade-army-fight.js';
 import { act, cardsPrice, createRun, settle } from '../rules/arcade-army-run.js';
 
@@ -40,8 +40,8 @@ function dodge(run, w) {
 }
 
 /** `dodges`: does it send its units away when a boss sweeps over the field? */
-export function playJob(job, seed, army, each, dodges = true) {
-  const run = createRun({ job, seed, army });
+export function playJob(job, seed, army, each, dodges = true, rules = RULES) {
+  const run = createRun({ job, seed, army, rules });
   const fights = [];
   while (run.phase !== 'over') {
     if (run.phase === 'find') { const n = run.finds.map((id) => (LIKES.indexOf(id) + 99) % 99).reduce((b, v, i, l) => (v < l[b] ? i : b), 0); act(run, 'take', n); continue; }
