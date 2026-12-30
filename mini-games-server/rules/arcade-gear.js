@@ -13,7 +13,7 @@ export const TIERS = {
 };
 
 /**
- * range: cells, mag: shots before it reloads all of them at once, gap: seconds between two of those, reload: seconds from the last shot, flight: seconds in the air [at least, more per cell], splash: how far the water goes,
+ * range: cells, mag: shots before it reloads all of them at once, gap: seconds between two of those (a weapon with one shot needs it for Extra Round. Where one hit takes two hearts it is a little longer than nothing hurts after a hit, or the second would be wasted), reload: seconds from the last shot, flight: seconds in the air [at least, more per cell], splash: how far the water goes,
  * round: it fills the corners too, damage: hearts, drops: where its bombs come down, in cells short of the place you point at,
  * near: it cannot shoot closer than this, soft: the part of its damage that towers take,
  * roll: along the ground until it meets something, pierce: only looks different,
@@ -23,11 +23,11 @@ export const TIERS = {
 export const GUNS = {
   pistol: { tier: 'common', name: 'Splash Pistol', about: 'Two water bombs, one right after the other', level: 1, price: 0, range: 6, mag: 2, gap: 0.3, reload: 1.5, flight: [0.24, 0.04], splash: 1, damage: 1, drops: [0] },
   blaster: { tier: 'uncommon', name: 'Triple Blaster', about: 'Lobs three water bombs in a row', level: 3, price: 300, range: 7, mag: 1, gap: 0.4, reload: 1, flight: [0.22, 0.035], splash: 1, damage: 1, drops: [1.7, 0, -1.7] },
-  bazooka: { tier: 'uncommon', name: 'Water Bazooka', about: 'Fires a rocket high up. A big splash that takes two hearts', level: 5, price: 900, range: 9, mag: 1, gap: 0.5, reload: 2.8, flight: [0.65, 0.0725], splash: 2, round: true, damage: 2, rocket: true, drops: [0] },
+  bazooka: { tier: 'uncommon', name: 'Water Bazooka', about: 'Fires a rocket high up. A big splash that takes two hearts', level: 5, price: 900, range: 9, mag: 1, gap: 1.2, reload: 2.8, flight: [0.65, 0.0725], splash: 2, round: true, damage: 2, rocket: true, drops: [0] },
   rapid: { tier: 'rare', name: 'Rapid Squirter', about: 'Six quick squirts, but each wets one block only. Weak against towers', level: 6, price: 1300, range: 6, mag: 6, gap: 0.15, reload: 1.35, flight: [0.14, 0.028], splash: 0, damage: 1, soft: 0.5, drops: [0] },
-  bowler: { tier: 'rare', name: 'Bomb Bowler', about: 'Rolls a heavy bomb through boxes until it meets someone', level: 7, price: 1700, range: 11, mag: 1, gap: 0.5, reload: 0.6, flight: [0, 0.036], splash: 1, damage: 2, roll: true, drops: [0] },
+  bowler: { tier: 'rare', name: 'Bomb Bowler', about: 'Rolls a heavy bomb through boxes until it meets someone', level: 7, price: 1700, range: 11, mag: 1, gap: 1.2, reload: 1.8, flight: [0, 0.036], splash: 1, damage: 2, roll: true, drops: [0] },
   whip: { tier: 'rare', name: 'Hose Whip', about: 'One lash wets everyone in front of you, but you have to be close', level: 9, price: 2000, range: 3, mag: 1, gap: 0.4, reload: 1.3, flight: [0.2, 0], splash: 0, damage: 2, fan: true, drops: [0] },
-  mortar: { tier: 'legendary', name: 'Sky Mortar', about: 'Reaches very far, but cannot shoot closer than 3 blocks', level: 8, price: 2200, range: 13, near: 3, mag: 1, gap: 0.6, reload: 2.3, flight: [0.77, 0.067], splash: 2, round: true, damage: 2, pierce: true, drops: [0] },
+  mortar: { tier: 'legendary', name: 'Sky Mortar', about: 'Reaches very far, but cannot shoot closer than 3 blocks', level: 8, price: 2200, range: 13, near: 3, mag: 1, gap: 1.2, reload: 2.3, flight: [0.77, 0.067], splash: 2, round: true, damage: 2, pierce: true, drops: [0] },
   faithful: { tier: 'legendary', name: 'Old Faithful', about: 'A geyser shoots up right under them. The longer you let it fill, the bigger it gets', level: 12, price: 5000, range: 9, mag: 1, gap: 0.5, reload: 1.6, flight: [0.8, 0], splash: 2, round: true, damage: 3, geyser: true, charge: 2.2, weak: [{ splash: 1, round: false, damage: 1 }, { splash: 1, round: true, damage: 2 }], drops: [0] },
 };
 

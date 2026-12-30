@@ -46,7 +46,7 @@ test('dummies have the hearts of the real ones, and come back when all of them a
   for (let n = 0; n < 600; n += 1) { stepChamber(w, shot(w)); if (!w.players[3].alive) out += 1; }
   assert.ok(out > 60);
   const { soak, soaks } = readMeter(w);
-  assert.ok(soaks >= 2 && soak > 1 && soak < 1.5);
+  assert.ok(soaks >= 2 && soak > GUNS.bowler.reload - 0.1 && soak < GUNS.bowler.reload + 0.4); // two hits
   assert.equal(w.over, null); // it never ends by itself
 });
 
@@ -114,6 +114,13 @@ test('what a build is good at shows in the result', () => {
   const tide = Object.keys(TRAITS).filter((id) => TRAITS[id].cls === 'tide');
   assert.ok(get({ traits: tide }).from.belly > 0);
   assert.ok(!get({ traits: tide }).from.fountain && get({ traits: tide, low: true }).from.fountain > 0); // only with one heart left
+});
+
+test('Extra Round never makes a heavy weapon weaker, and the bowler is not far ahead of the others', () => {
+  const dps = (gun, ...ammo) => measure({ build: build({ gun, ammo }), dummy: 'still', distance: 'middle', quick: true }).dps;
+  const plain = Object.fromEntries(['bazooka', 'mortar', 'bowler'].map((gun) => [gun, dps(gun)]));
+  for (const gun of Object.keys(plain)) assert.ok(dps(gun, 'twin') > plain[gun] * 1.1, gun); // the second bomb comes down when they can get wet again
+  assert.ok(plain.bowler < plain.mortar * 1.4, `${plain.bowler} and ${plain.mortar}`);
 });
 
 test('long: every weapon can be measured on every dummy', () => {
