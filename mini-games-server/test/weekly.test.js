@@ -52,7 +52,7 @@ test('everything in the stages exists', () => {
   }));
 });
 
-test('every stage can be won, and is worth between 500 and 1000 points then', () => {
+test('long: every stage can be won, and is worth between 500 and 1000 points then', () => {
   ROWS.forEach((row, i) => row.forEach((t) => {
     let won = false;
     for (let seed = 0; seed < 14 && !won; seed += 1) {
@@ -307,7 +307,7 @@ test('without a key a stage can be played, but nothing is kept', async () => {
   assert.deepEqual([last('arcadePay'), last('arcadeWeekly').page.total, last('arcadeWeekly').page.boards.ever], [undefined, 0, []]);
 });
 
-test('the app can ask for the challenge and sign in, a website cannot', async (t) => {
+test('long: the app can ask for the challenge and sign in, a website cannot', async (t) => {
   const accounts = createAccounts();
   const server = await startServer({ port: 0, allowedOrigins: ['https://site.test'], accounts, profiles: createProfiles(undefined, accounts), signIn: signInHere() });
   t.after(() => server.close());

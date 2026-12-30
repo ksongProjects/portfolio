@@ -269,7 +269,7 @@ test('the phone knows the class too, and takes the same steps', () => {
   assert.ok(OPEN_TRAITS.length === 12 && row[28] === 1);
 });
 
-test('whole classes play the story to its end', () => {
+test('long: whole classes play the story to its end', () => {
   for (const cls of Object.keys(CLASSES)) for (const mastery of [12, 13]) for (const id of ['a3', 'b5', 'c5']) {
     const own = placesOf(cls).filter((_, n) => n < 12 || n === mastery);
     const { w } = playStop(id, 5 + mastery, { kit: { duels: true, grand: true, traits: own } });

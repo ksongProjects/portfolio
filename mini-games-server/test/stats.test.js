@@ -159,7 +159,7 @@ test('deleting the account deletes the play data, and another player keeps their
   } finally { await server.close(); }
 });
 
-test('the stats page needs the password, and does not let anyone guess', async () => {
+test('long: the stats page needs the password, and does not let anyone guess', async () => {
   const { server, page } = await serve();
   try {
     const first = await page();

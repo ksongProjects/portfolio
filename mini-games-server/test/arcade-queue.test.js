@@ -63,7 +63,7 @@ test('the game ends with the last team, and a team shares its place', () => {
 });
 
 for (const map of mapsFor('teams')) {
-  test(`two teams of bots play to the end on ${map}`, () => {
+  test(`long: two teams of bots play to the end on ${map}`, () => {
     const random = seeded(11);
     const w = createWorld({ map, teams: true, kits: Array.from({ length: SEATS }, () => botKit(0.8, random)), random });
     const bots = w.players.map(() => createArcadeBot(0.8, random));

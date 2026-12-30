@@ -34,7 +34,7 @@ async function win(ask, key, rules = RULES) {
   }
 }
 
-test('the army opens after the story, and grows with gold', async (t) => {
+test('long: the army opens after the story, and grows with gold', async (t) => {
   const { ask, hero } = await open(t);
   assert.deepEqual([(await ask({})).open, (await ask({ start: 'cay' })).no, (await ask({ grow: 'crab' })).no], [false, 'story', 'story']);
   await hero(KEY, joinPrice('crab') + growPrice('hoser', 1));
@@ -66,7 +66,7 @@ for (const [who, rules] of [['a new', RULES], ['an old', 0]]) test(`a job of ${w
   assert.equal(profile.army.run.job, 'mango');
 });
 
-test('what somebody made up counts for nothing', async (t) => {
+test('long: what somebody made up counts for nothing', async (t) => {
   const { ask, hero } = await open(t);
   await hero();
   const { begins } = await ask({ start: 'cay' });
