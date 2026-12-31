@@ -31,7 +31,7 @@ test('every level can be played: its map, people, weapons and words exist', () =
     assert.equal(l.stars.length, 2);
     for (const star of l.stars) assert.match(goalText(star), /\w/);
     assert.ok(l.scene.length);
-    for (const [who, line] of [...l.scene, l.after]) assert.ok(CAST[who] && line.length < 130, `${l.id}: ${line}`);
+    for (const [who, line] of [...l.scene, ...l.after]) assert.ok(CAST[who] && line.length < 130, `${l.id}: ${line}`);
     for (const who of Object.keys(l.foes)) assert.ok(CAST[who].seat >= SEATS / 2, 'the gang sits on its own side');
     for (const who of Object.keys(l.friends ?? {})) assert.ok(isSiege(l.map) && CAST[who].seat < SEATS / 2);
     for (const kit of [l.lend, ...Object.values({ ...l.foes, ...l.friends })]) {

@@ -19,14 +19,15 @@ export const CAST = {
   plug: { name: 'Professor Plug', seat: 3, kind: 'plug' },
 };
 
-export const CHAPTERS = [{ id: 'dry', name: 'The Big Dry', about: 'Every puddle in town is gone, and somebody took them' }];
+export const CHAPTERS = [{ id: 'dry', name: 'The Gang’s Version', about: 'The same days, told by the two who carried the buckets' }];
 
 /**
  * map: where, which also decides the rules; foes and friends: who plays, how good they are ('easy', 'normal', 'hard'), what they carry
  * and how many hearts they have; gang: the foes do not hurt each other; until: seconds you must stay in;
  * lend: a weapon for this level instead of your own; stars: two more things to do besides winning;
  * trip: a long level beside the others, open once the level it names is won;
- * scene: what is said before, and after: once you have won.
+ * scene: what is said before, and after: once you have won, a list of lines as well.
+ * Twig and Crumb tell all of this, so it may differ from what Pebble says in arcade-tale.js.
  */
 export const STORY = [
   {
@@ -34,64 +35,85 @@ export const STORY = [
     foes: { twig: { level: 'easy', hearts: 2 } },
     stars: [{ kind: 'fast', n: 60 }, { kind: 'safe', n: 1 }],
     scene: [
-      ['pebble', 'Come quick! The big puddle on Main Street is gone. So is the small one. So is my bath!'],
-      ['twig', 'Nothing to see here. Just a perfectly normal dry town. Move along!'],
-      ['pebble', 'That is one of the Dust Gang, and that bucket is full of OUR puddle. Get it back!'],
+      ['crumb', 'Pebble is getting a blanket. Quick, sit down!'],
+      ['twig', 'Now WE tell it. The way it really was.'],
+      ['dot', 'But you were the THIEVES!'],
+      ['twig', 'I was at the back, with the bucket. And then YOU came.'],
     ],
-    after: ['twig', 'All right, all right! Take your puddle. The others will not be this easy.'],
+    after: [
+      ['twig', 'I was not knocked out. I lay down.'],
+      ['crumb', 'And your bucket had a hole. It dripped all the way down the street.'],
+    ],
   },
   {
     id: 'dry-2', chapter: 'dry', name: 'Sticky fingers', map: 'candy', goal: 'Knock out Twig and Crumb',
     foes: { twig: { level: 'easy' }, crumb: { level: 'easy' } },
     stars: [{ kind: 'fast', n: 75 }, { kind: 'safe', n: 2 }],
     scene: [
-      ['crumb', 'No water, no lemonade. No lemonade, no fun. That is the plan, right?'],
-      ['twig', 'I thought the plan was free candy?'],
-      ['pebble', 'They argue about everything. Let them splash each other, and mind your own hearts.'],
+      ['crumb', 'So I walked behind him with a mop.'],
+      ['twig', 'But you followed us anyway. Into the candy shop.'],
+      ['crumb', 'We both threw at you. I mostly hit Twig.'],
     ],
-    after: ['granny', 'Not bad, little drop. I was a Puddle King once. Come and see me at the corn field.'],
+    after: [
+      ['crumb', 'The boss had seen the drips, too. He asked who it was.'],
+      ['twig', 'Everybody looked at Dusty. Dusty was not even there that day.'],
+    ],
   },
   {
     id: 'dry-3', chapter: 'dry', name: 'Hide and squeak', map: 'corn', goal: 'Stay in for 45 seconds', until: 45, gang: true,
     foes: { twig: { level: 'easy', hearts: 2 }, crumb: { level: 'easy', hearts: 2 }, baron: { level: 'easy', name: 'Dusty', hat: '', hearts: 2 } },
     stars: [{ kind: 'safe', n: 2 }, { kind: 'kos', n: 1 }],
     scene: [
-      ['granny', 'A Puddle King knows when to splash, and when to be very, very quiet.'],
-      ['granny', 'Three of them are looking for you. Nobody sees you in tall corn. Stay in until they give up.'],
+      ['crumb', 'So he sent all three of us into the corn, to catch you.'],
+      ['twig', 'In tall corn nobody sees anybody. And we give up quickly.'],
     ],
-    after: ['granny', 'I almost lost you myself. Here, my old Triple Blaster. Bring it back dry. I mean wet.'],
+    after: [
+      ['twig', 'I saw your boots. I did not say anything.'],
+      ['crumb', 'You SAW them?'],
+      ['twig', 'They looked friendly.'],
+    ],
   },
   {
     id: 'dry-4', chapter: 'dry', name: 'Thin ice', map: 'ice', goal: 'Knock out Twig and Crumb', lend: { gun: 'blaster', ammo: [] },
     foes: { twig: { level: 'easy', ammo: ['ice'] }, crumb: { level: 'normal', ammo: ['ice'] } },
     stars: [{ kind: 'fast', n: 75 }, { kind: 'safe', n: 2 }],
     scene: [
-      ['pebble', 'The lake is frozen solid, so nobody can carry it away. They are trying to melt it!'],
-      ['crumb', 'Stay back! We have ice water, and it makes you slow. Ask me how I know.'],
-      ['granny', 'Three bombs in a row, little drop. Aim between them and let the splash do the work.'],
+      ['crumb', 'But you got away. So we had to guard the lake, with ice water.'],
+      ['crumb', 'It makes you slow. I tested it. By accident.'],
+      ['twig', 'And you had Granny’s old Triple Blaster. That was not fair.'],
     ],
-    after: ['crumb', 'My socks are wet. The boss will hear about this! He is at the beach, trying on crowns.'],
+    after: [
+      ['crumb', 'I came home with wet socks. The boss HATES wet socks.'],
+      ['twig', 'So he sent us to the beach, until we were dry.'],
+    ],
   },
   {
     id: 'dry-5', chapter: 'dry', name: 'The stolen crown', map: 'beach', goal: 'Hold the crown for 30 seconds',
     foes: { twig: { level: 'easy' }, crumb: { level: 'easy' } },
     stars: [{ kind: 'fast', n: 75 }, { kind: 'safe', n: 4 }],
     scene: [
-      ['granny', 'My crown! Whoever wears it for half a minute rules the water. Those are the rules, I wrote them.'],
-      ['twig', 'It is a bit big for me, but I look great.'],
-      ['pebble', 'Get to the red carpet in the middle and stay there. If they get you, come right back.'],
+      ['twig', 'And on the beach I found a crown. It suited me.'],
+      ['granny', 'That is MINE! Whoever wears it for half a minute rules the water.'],
+      ['crumb', 'So everybody wanted it. Even I wanted it.'],
     ],
-    after: ['granny', 'It suits you. Keep it for now. The pipes from the beach all lead to that factory.'],
+    after: [
+      ['twig', 'I was a king, for a moment. Then it slid over my eyes.'],
+      ['twig', 'But a king would not have to carry buckets for anybody.'],
+    ],
   },
   {
     id: 'dry-6', chapter: 'dry', name: 'Pump it down', map: 'factory', goal: 'Knock out the whole shift', lend: { gun: 'rapid', ammo: [] },
     foes: { twig: { level: 'easy' }, crumb: { level: 'easy' }, baron: { level: 'easy', name: 'Dusty', hat: '' } },
     stars: [{ kind: 'fast', n: 90 }, { kind: 'safe', n: 2 }],
     scene: [
-      ['pebble', 'So this is where it goes! They pump our puddles into barrels and send them away.'],
-      ['pebble', 'I found this in the store room. It never stops squirting, but it only wets one block. Mind the belts!'],
+      ['crumb', 'But we did have to. Back to the factory, to the belts.'],
+      ['twig', 'There went all the puddles of our town. I knew some of them.'],
+      ['crumb', 'And you had found the thing that never stops squirting.'],
     ],
-    after: ['twig', 'Honestly? I miss puddles too. The barrels go to the castle. You did not hear that from me.'],
+    after: [
+      ['crumb', 'The boss counted his barrels. One was always empty.'],
+      ['twig', 'And Dusty got no lemonade for a week. I could not drink mine, either.'],
+    ],
   },
   {
     id: 'dry-7', chapter: 'dry', name: 'Knock on the gate', map: 'castle', goal: 'Destroy their water tower',
@@ -99,66 +121,90 @@ export const STORY = [
     foes: { crumb: { level: 'normal', gun: 'blaster' }, twig: { level: 'easy' }, baron: { level: 'easy', name: 'Dusty', hat: '' } },
     stars: [{ kind: 'fast', n: 150 }, { kind: 'safe', n: 6 }],
     scene: [
-      ['baron', 'Water is messy. Water is loud. In my kingdom everything will be neat, dry and beige.'],
-      ['granny', 'Beige! Pebble, my bazooka. Today we all go together.'],
-      ['pebble', 'Their tower holds every barrel. Break it, and look after ours!'],
+      ['crumb', 'Then all of you stood at our gate. With a BAZOOKA.'],
+      ['baron', 'In my tower is every last drop. Nobody touches it!'],
+      ['twig', 'I guarded it. A little.'],
     ],
-    after: ['pebble', 'It is raining puddles! But the Baron got away in a rocket, with the very last drop.'],
+    after: [
+      ['twig', 'And it rained puddles. On the castle, on the boss, on us.'],
+      ['crumb', 'You laughed. I had not heard that for a long time.'],
+      ['crumb', 'But then he pulled us both into his rocket.'],
+    ],
   },
   {
     id: 'dry-8', chapter: 'dry', name: 'The last drop', map: 'moon', goal: 'Knock out Baron Parch', boss: 'baron',
     foes: { baron: { level: 'easy', hearts: 8, gun: 'bazooka' } },
     stars: [{ kind: 'fast', n: 90 }, { kind: 'safe', n: 2 }],
     scene: [
-      ['baron', 'The Moon! Not one puddle in four billion years. Perfection.'],
-      ['baron', 'And you walked in with wet boots. WET. BOOTS.'],
-      ['pebble', 'He has eight hearts and a bazooka, but he reloads slowly. Dodge first, then splash!'],
+      ['baron', 'Somebody left a trail. From Main Street to my castle. WHO?'],
+      ['twig', 'Me.'],
+      ['crumb', 'No. ME.'],
+      ['baron', 'Then you BOTH carry the crystal from now on. And who let the wet boots in?'],
     ],
-    after: ['baron', 'Fine! Take the drop. But who do you think was buying all that water? Look up, little king.'],
+    after: [
+      ['twig', 'I made that hole myself. I wanted somebody to come.'],
+      ['crumb', 'I know. I had the mop. I left every second drop.'],
+      ['dot', 'And Dusty?'],
+      ['twig', 'Dusty gets my lemonade. Every evening.'],
+      ['pebble', 'Here is the blanket. Did I miss anything?'],
+    ],
   },
   {
     id: 'dry-pipe', chapter: 'dry', name: 'Down the drain', map: 'pipe', goal: 'Get out at the other end', trip: 'dry-1', gang: true,
     foes: { crumb: { level: 'easy', hearts: 2 }, baron: { level: 'easy', hearts: 2, name: 'Dusty', hat: '' }, twig: { level: 'easy', hearts: 3 } },
     stars: [{ kind: 'fast', n: 90 }, { kind: 'safe', n: 3 }],
     scene: [
-      ['pebble', 'They sneak our water out through the old pipe under the town. It is a long way, so follow me with your eyes!'],
-      ['twig', 'Shut the gates! Nobody gets past us. Well, not past all of us.'],
-      ['pebble', 'Behind the second gate there is a big valve. Turn it, and then run. There is a LOT of water behind it.'],
+      ['crumb', 'The buckets left town through the old pipe. We shut the gates behind us.'],
+      ['twig', 'Nobody got past us. Well. Not past ALL of us.'],
+      ['crumb', 'And I told you not to touch the valve. So you did.'],
     ],
-    after: ['pebble', 'You outran a whole river! Now the pipe is full again, and the fountain works.'],
+    after: [
+      ['twig', 'The water ran past me, and it hummed a little.'],
+      ['twig', 'I had missed that. I did not tell anybody.'],
+    ],
   },
   {
     id: 'dry-field', chapter: 'dry', name: 'Through the corn', map: 'field', goal: 'Get out at the other end', trip: 'dry-3', gang: true,
     foes: { crumb: { level: 'easy', hearts: 2 }, baron: { level: 'normal', hearts: 3, name: 'Dusty', hat: '' }, twig: { level: 'normal', hearts: 3 } },
     stars: [{ kind: 'fast', n: 90 }, { kind: 'safe', n: 3 }],
     scene: [
-      ['granny', 'My old water tank stands in the middle of this field. It was empty for years, and now it is full. Guess with whose water!'],
-      ['crumb', 'You will never find us in this corn. Twig, stop rustling!'],
-      ['granny', 'Behind the gate, fight them or sneak past them, as you like. Then turn the tap and run. That tank is older than me.'],
+      ['twig', 'We hid the water in an old tank, in the middle of the corn.'],
+      ['crumb', 'It was GRANNY’S tank. She knew where the tap was.'],
+      ['twig', 'You turned it. Then everybody ran. We did, too.'],
     ],
-    after: ['granny', 'The whole field watered in one go! There will be popcorn for everybody.'],
+    after: [
+      ['crumb', 'The whole field went pop. And you gave us some of it.'],
+      ['twig', 'Nobody had ever given us some of it.'],
+    ],
   },
   {
     id: 'dry-night', chapter: 'dry', name: 'Night shift', map: 'night', goal: 'Get out at the other end', trip: 'dry-6', gang: true,
     foes: { crumb: { level: 'easy', hearts: 2 }, baron: { level: 'normal', hearts: 3, name: 'Dusty', hat: '' }, twig: { level: 'hard', hearts: 3, gun: 'blaster' } },
     stars: [{ kind: 'fast', n: 90 }, { kind: 'safe', n: 3 }],
     scene: [
-      ['pebble', 'The lights are out, but the belts still run. They fill barrels at night, when nobody looks!'],
-      ['crumb', 'I hate the night shift. The belts always carry me away from my sandwich.'],
-      ['pebble', 'There are two valves, one behind the other. The first opens the way. The second lets ALL the water out, so run!'],
+      ['crumb', 'Because of the empty barrel we worked at night, too.'],
+      ['crumb', 'And the belt always took my sandwich away.'],
+      ['twig', 'Two valves, and the second lets ALL the water out. I said that very loudly.'],
     ],
-    after: ['twig', 'The whole store room is empty. I will tell the boss it evaporated.'],
+    after: [
+      ['twig', 'I told the boss that it had evaporated.'],
+      ['crumb', 'All of it? In one night?'],
+      ['twig', 'He does not know much about water.'],
+    ],
   },
   {
     id: 'dry-metro', chapter: 'dry', name: 'Mind the gap', map: 'metro', goal: 'Get out at the other end', trip: 'dry-7', gang: true,
     foes: { crumb: { level: 'easy', hearts: 2 }, baron: { level: 'normal', hearts: 3, name: 'Dusty', hat: '' }, twig: { level: 'normal', hearts: 3 } },
     stars: [{ kind: 'fast', n: 110 }, { kind: 'safe', n: 3 }],
     scene: [
-      ['pebble', 'Under the castle lies the old metro. Nobody has bought a ticket for years, but the trains still run. On time!'],
-      ['twig', 'We keep the water down here. The trains guard it better than we do.'],
-      ['pebble', 'When the rails blink, wait. Then cross. There are two valves, and after the second one you RUN.'],
+      ['crumb', 'Before the rocket left, we hid the rest in the old metro.'],
+      ['twig', 'When the rails blink, stand still. The trains are ALWAYS on time.'],
+      ['crumb', 'And again there were valves. The boss never learns.'],
     ],
-    after: ['pebble', 'The metro is full of water now. The trains still run on time. They just swim.'],
+    after: [
+      ['crumb', 'Then there was nothing left to guard.'],
+      ['twig', 'So we sat down and watched the trains swim. That was our best evening.'],
+    ],
   },
 ];
 
