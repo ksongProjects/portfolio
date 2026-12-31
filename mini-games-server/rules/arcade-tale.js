@@ -10,7 +10,7 @@
  * waves: who comes, one text for each wave: 'drip*3 popper boss^12' is three Drips, a Popper and a boss with 12 hearts.
  *   Where something else than soaking is the goal, they go on coming, and the last wave comes again and again.
  *   The last wave of a few stops is one of the giants of arcade-giants.js, which older apps never meet.
- * crowd: how many of them are there at once. hard: what they add to their hearts and skill.
+ * crowd: how many of them are there at once; the easiest way to make a stop harder or easier. hard: what they add to their hearts and skill.
  * events: { kind, wave, after: seconds into that wave, lasts }, see EVENTS. A boss may have `stages`: { at: the part of its hearts, call: who comes, event }.
  * floor: 'cloud' for a floor that breaks where water hits it. lend: a weapon for this stop. pals: who fights beside you.
  * says: what somebody says when a part of the goal is done. stars: two more things to do, as in arcade-story.js.
@@ -21,7 +21,7 @@ export const TALE = [
   {
     id: 'a', name: 'The Big Dry', about: 'One evening the fountain stops, and everybody’s bombs with it', stops: [
       stop('a1', 'Main Street', 'town', { kind: 'clear' }, {
-        waves: ['drip*3', 'drip*5', 'snatcher drip*2 snatcher drip*2 snatcher'],
+        waves: ['drip*2', 'drip*4', 'snatcher drip*2 snatcher'], crowd: 2,
         events: [{ kind: 'dry', wave: 2, after: 5, lasts: 12 }],
         scene: [
           ['dot', 'Pebble! Tell it again! The one with the crystal!'],
@@ -31,7 +31,7 @@ export const TALE = [
         after: ['pebble', 'The fountain was silent. Everybody’s bombs went pfft. Only ONE of us could still throw. And nobody knew why.'],
       }),
       stop('a2', 'The Candy Shop', 'candy', { kind: 'fetch', n: 4, thing: 'bucket' }, {
-        waves: ['drip*2 snatcher', 'drip popper snatcher', 'popper drip*2 snatcher'],
+        waves: ['drip*2 snatcher', 'drip popper snatcher', 'popper drip*2 snatcher'], crowd: 2,
         events: [{ kind: 'quarrel', wave: 2, after: 3, lasts: 10 }],
         stars: [{ kind: 'safe', n: 2 }, { kind: 'fast', n: 110 }],
         scene: [
@@ -42,7 +42,7 @@ export const TALE = [
         after: ['pebble', 'Whoever carries a bucket cannot shoot. And whoever quarrels does not look where the water goes.'],
       }),
       stop('a3', 'The Old Harbor', 'harbor', { kind: 'valves', n: 4, secs: 4 }, {
-        waves: ['drip*2 popper', 'drip*2 popper*2', 'drip*2 popper*2 frosty'],
+        waves: ['drip*2 popper', 'drip*2 popper*2', 'drip*2 popper*2 frosty'], crowd: 2,
         stars: [{ kind: 'safe', n: 2 }, { kind: 'fast', n: 80 }],
         scene: [
           ['pebble', 'The gang had put a pump into the harbor. Ships lay on the sand like fish that forgot something.'],
@@ -52,10 +52,10 @@ export const TALE = [
         ],
         after: ['granny', 'Good hands. I had a student with hands like that, once.'],
       }),
-      stop('a4', 'The Corn Field', 'corn', { kind: 'stay', secs: 60 }, {
-        waves: ['sneak*2 drip', 'sneak*2 drip popper', 'sneak*3 popper'],
+      stop('a4', 'The Corn Field', 'corn', { kind: 'stay', secs: 45 }, {
+        waves: ['sneak drip', 'sneak drip popper', 'sneak*2 popper'], crowd: 2,
         events: [{ kind: 'flood', wave: 2, after: 4 }],
-        stars: [{ kind: 'safe', n: 2 }, { kind: 'kos', n: 6 }],
+        stars: [{ kind: 'safe', n: 2 }, { kind: 'kos', n: 5 }],
         scene: [
           ['pebble', 'In the corn you saw nobody. You saw the corn move. That was worse.'],
           ['granny', 'Those are Sneaks. You only see them when they throw, or when they are wet. So get them wet.'],
@@ -63,8 +63,8 @@ export const TALE = [
         ],
         after: ['granny', 'I have been meaning to mend that tank.'],
       }),
-      stop('a5', 'The Frozen Lake', 'ice', { kind: 'walk', who: 'pebble', n: 4 }, {
-        waves: ['popper drip', 'frosty popper', 'frosty*2 popper'],
+      stop('a5', 'The Frozen Lake', 'ice', { kind: 'walk', who: 'pebble', n: 4, hearts: 9 }, {
+        waves: ['popper drip', 'frosty popper', 'frosty popper drip'], crowd: 2,
         stars: [{ kind: 'safe', n: 2 }, { kind: 'fast', n: 60 }],
         scene: [
           ['pebble', 'Now comes the part with ME in it.'],
@@ -74,7 +74,7 @@ export const TALE = [
         after: ['pebble', 'I walked over the whole lake. On my own feet. Write that down.'],
       }),
       stop('a6', 'The Lemonade War', 'forest', { kind: 'clear' }, {
-        waves: ['drip*2 snatcher*2', 'twig^5 crumb^6'], crowd: 4,
+        waves: ['drip*2 snatcher*2', 'twig^2 crumb^3'], crowd: 3,
         stars: [{ kind: 'safe', n: 2 }, { kind: 'fast', n: 90 }],
         scene: [
           ['crumb', 'Stop! Lemonade! One bucket a glass!'],
@@ -83,8 +83,8 @@ export const TALE = [
         ],
         after: ['crumb', 'We sold no lemonade at all. This is the worst crime we ever did.'],
       }),
-      stop('a7', 'The Beach', 'shore', { kind: 'hold', secs: 35 }, {
-        waves: ['drip*2 umbrella', 'umbrella drip popper', 'umbrella*2 drip popper'],
+      stop('a7', 'The Beach', 'shore', { kind: 'hold', secs: 30 }, {
+        waves: ['drip*2 umbrella', 'umbrella popper', 'umbrella drip popper'], crowd: 2,
         stars: [{ kind: 'safe', n: 2 }, { kind: 'fast', n: 70 }],
         scene: [
           ['pebble', 'The tide was gone too. It lay behind the horizon, waiting to be called.'],
@@ -95,7 +95,7 @@ export const TALE = [
         after: ['granny', 'It hummed back. Forty years I have not heard it do that.'],
       }),
       stop('a8', 'The Pump Works', 'works', { kind: 'smash', n: 5, what: 'pump' }, {
-        waves: ['drip*2 mender', 'lobber drip mender', 'lobber drip*2 mender'],
+        waves: ['drip*2 mender', 'lobber drip mender', 'lobber drip*2 mender'], crowd: 2,
         events: [{ kind: 'dark', wave: 1, after: 14, lasts: 16 }],
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 110 }],
         scene: [
@@ -105,7 +105,7 @@ export const TALE = [
         after: ['pebble', 'On the barrels stood an address. “Nimbus, top floor.” Granny read it, and said nothing for a long time.'],
       }),
       stop('a9', 'The Castle Gate', 'gate', { kind: 'clear' }, {
-        waves: ['umbrella drip*3', 'captain drip*3 popper*2', 'tank umbrella mender drip*2 captain', 'marshal^12'], crowd: 5,
+        waves: ['umbrella drip*2', 'captain drip popper*2', 'tank mender drip captain', 'marshal^12'], crowd: 3,
         events: [{ kind: 'help', wave: 3, after: 2, who: ['pebble', 'granny'] }],
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 170 }],
         scene: [
@@ -115,7 +115,7 @@ export const TALE = [
         after: ['granny', 'Out of my way, dears. I built this gate.'],
       }),
       stop('a10', 'The Moon', 'moon', { kind: 'clear' }, {
-        waves: ['boss^16'], crowd: 5,
+        waves: ['boss^14'], crowd: 5,
         stages: [{ at: 0.75, call: 'drip*2' }, { at: 0.5, call: 'popper*2 drip' }, { at: 0.25, call: 'umbrella popper' }],
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 130 }],
         scene: [
@@ -129,8 +129,8 @@ export const TALE = [
   },
   {
     id: 'b', name: 'Look Up', about: 'You follow the water into the sky', stops: [
-      stop('b1', 'Up the Spout', 'shore', { kind: 'hold', secs: 30, moves: 9 }, {
-        waves: ['drip*2 cloudling', 'cloudling*2 popper', 'cloudling*2 umbrella'],
+      stop('b1', 'Up the Spout', 'shore', { kind: 'hold', secs: 20, moves: 12 }, {
+        waves: ['drip cloudling', 'cloudling popper', 'cloudling drip umbrella'], crowd: 2,
         events: [{ kind: 'wind', wave: 2, after: 3, lasts: 12 }],
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 80 }],
         scene: [
@@ -141,7 +141,7 @@ export const TALE = [
         after: ['pebble', 'And then our feet were not on the ground any more. I did not scream. That was the wind.'],
       }),
       stop('b2', 'Cloud Nine', 'cloud', { kind: 'clear' }, {
-        waves: ['cloudling*3', 'cloudling*2 drip*2', 'captain cloudling*2 frosty'], crowd: 4, floor: 'cloud',
+        waves: ['cloudling*3', 'cloudling*2 drip*2', 'captain cloudling frosty'], crowd: 3, floor: 'cloud',
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 100 }],
         scene: [
           ['pebble', 'The floor was cloud. Throw water on it and there is a hole. After a while it grows shut again.'],
@@ -151,7 +151,7 @@ export const TALE = [
         after: ['pebble', 'And there it was, over the edge of the cloud: a city. White, and high, and very, very dusty.'],
       }),
       stop('b3', 'The Wind Market', 'market', { kind: 'fetch', n: 5, thing: 'bottle' }, {
-        waves: ['cloudling drip snatcher', 'cloudling*2 snatcher', 'cloudling*2 umbrella snatcher'],
+        waves: ['cloudling drip snatcher', 'cloudling popper snatcher', 'umbrella drip snatcher'], crowd: 2,
         events: [{ kind: 'wind', wave: 1, after: 6, lasts: 9 }, { kind: 'wind', wave: 2, after: 2, lasts: 10, way: 4 }, { kind: 'wind', wave: 3, after: 2, lasts: 12, way: 3 }],
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 110 }],
         scene: [
@@ -171,7 +171,7 @@ export const TALE = [
         after: ['twig', 'You came back for me? With THEM? …Did you bring lemonade?'],
       }),
       stop('b5', 'The Thunder Post', 'storm', { kind: 'clear' }, {
-        waves: ['cloudling*2 drip*2', 'umbrella*2 cloudling*2', 'captain cloudling*2 lobber*2', 'undertow^12'], crowd: 4,
+        waves: ['cloudling drip*2', 'umbrella cloudling*2', 'captain cloudling lobber', 'undertow^9'], crowd: 3,
         events: [{ kind: 'rain', wave: 1, after: 6, lasts: 9 }, { kind: 'rain', wave: 2, after: 5, lasts: 12 }, { kind: 'rain', wave: 3, after: 5, lasts: 14 }],
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 160 }],
         scene: [
@@ -182,7 +182,7 @@ export const TALE = [
         after: ['pebble', 'The sergeant of the thunder saluted. Then he saw it was the wrong side, and saluted the other way.'],
       }),
       stop('b6', 'The Bottling Hall', 'works', { kind: 'valves', n: 5, secs: 4 }, {
-        waves: ['sneak*2 cloudling', 'sneak*2 mender umbrella', 'sneak*2 lobber mender'],
+        waves: ['sneak*2 cloudling', 'sneak*2 mender umbrella', 'sneak*2 lobber mender'], crowd: 2,
         events: [{ kind: 'dark', wave: 1, after: 15, lasts: 18 }],
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 100 }],
         scene: [
@@ -208,7 +208,7 @@ export const TALE = [
         after: ['granny', 'Yes. I said no. I was the Puddle King, I was young, and I was wrong. Now you know it too.'],
       }),
       stop('b8', 'The Palace Stairs', 'hall', { kind: 'clear' }, {
-        waves: ['umbrella*2 cloudling*2', 'captain umbrella*2 mender', 'tank*2 mender cloudling*2', 'captain tank umbrella*2 mender'], crowd: 5,
+        waves: ['umbrella cloudling*2', 'captain umbrella mender', 'tank mender cloudling', 'captain tank umbrella'], crowd: 3,
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 140 }],
         scene: [
           ['pebble', 'We only wanted to talk. But try to say that to forty guards with umbrellas.'],
@@ -228,8 +228,8 @@ export const TALE = [
         after: ['pebble', 'It was in the last coat. It is always in the last coat.'],
       }),
       stop('b10', 'Mirage', 'hall', { kind: 'clear' }, {
-        waves: ['mirage^16'], crowd: 6,
-        stages: [{ at: 0.75, call: 'cloudling*2' }, { at: 0.5, call: 'frosty*2', event: { kind: 'wind', lasts: 10 } }, { at: 0.25, call: 'cloudling*3' }],
+        waves: ['mirage^8'], crowd: 6,
+        stages: [{ at: 0.75, call: 'cloudling*2' }, { at: 0.5, call: 'frosty', event: { kind: 'wind', lasts: 10 } }, { at: 0.25, call: 'cloudling*2' }],
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 110 }],
         scene: [
           ['mirage', 'My people are thirsty. Yours have puddles to play in. Tell me again who the thief is.'],
@@ -242,10 +242,10 @@ export const TALE = [
   },
   {
     id: 'c', name: 'The Hollow', about: 'Something drinks the world from below', stops: [
-      stop('c1', 'Falling', 'cloud', { kind: 'stay', secs: 50 }, {
-        waves: ['husk*2', 'husk*2 cloudling', 'husk*3 cloudling'], floor: 'cloud',
+      stop('c1', 'Falling', 'cloud', { kind: 'stay', secs: 40 }, {
+        waves: ['husk*2', 'husk cloudling', 'husk*2 cloudling'], crowd: 2, floor: 'cloud',
         events: [{ kind: 'drink', wave: 1, after: 10, rings: 4 }],
-        stars: [{ kind: 'safe', n: 3 }, { kind: 'kos', n: 6 }],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'kos', n: 3 }],
         scene: [
           ['pebble', 'The hum stopped. Hers, ours, everybody’s. Then something breathed in.'],
           ['pebble', 'The cloud broke at the edges, and we fell with it, slowly, like a very bad elevator.'],
@@ -254,7 +254,7 @@ export const TALE = [
         after: ['dot', 'I do not like this part.'],
       }),
       stop('c2', 'Puddleton, Grey', 'grey', { kind: 'clear' }, {
-        waves: ['husk*3', 'husk*2 popper*3', 'husk*4 mender', 'maw^12'], crowd: 4,
+        waves: ['husk popper*2', 'husk popper*3', 'husk*2 mender', 'maw^9'], crowd: 2,
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 160 }],
         scene: [
           ['pebble', 'Main Street. You know it. But somebody had drunk the colors.'],
@@ -263,8 +263,8 @@ export const TALE = [
         ],
         after: ['pebble', 'We splashed one red door red again. Just one. It helped more than you would think.'],
       }),
-      stop('c3', 'Whispers', 'hollow', { kind: 'valves', n: 5, secs: 4, thing: 'lamp' }, {
-        waves: ['sneak husk', 'sneak*2 husk', 'sneak*2 husk*2'],
+      stop('c3', 'Whispers', 'hollow', { kind: 'valves', n: 5, secs: 3, thing: 'lamp' }, {
+        waves: ['sneak husk', 'sneak husk', 'sneak*2 husk'], crowd: 2,
         events: [{ kind: 'dark', wave: 1, after: 1, lasts: 600 }],
         says: [['pebble', 'One lamp. I can see my feet!'], ['pebble', 'Two. I can see YOUR feet!'], ['pebble', 'Three! …I liked it better when I could not see that.'], ['pebble', 'Four. It has stopped whispering.'], ['pebble', 'Five! Ha! Look at it! It is just a room!']],
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 100 }],
@@ -275,7 +275,7 @@ export const TALE = [
         after: ['pebble', 'So I drank my whole bottle, and said out loud: “No. But thank you.”'],
       }),
       stop('c4', 'The Baron’s Bathtub', 'cellar', { kind: 'guard', who: 'tub', hearts: 10 }, {
-        waves: ['twins*2 drip', 'twins*2 popper*2', 'husk*2 twins*2 popper'], crowd: 4, pals: ['baron'],
+        waves: ['twins*2 drip', 'twins*2 popper*2', 'husk*2 twins*2 popper'], crowd: 3, pals: ['baron'],
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 100 }],
         scene: [
           ['baron', 'If you tell anyone about this I will deny it.'],
@@ -295,7 +295,7 @@ export const TALE = [
         after: ['granny', 'I won. I have won that day every night for forty years. That is what it is like, to win the wrong thing.'],
       }),
       stop('c6', 'The Dry River', 'gate', { kind: 'fetch', n: 5, thing: 'drop' }, {
-        waves: ['husk*2 snatcher', 'husk popper snatcher', 'husk*2 snatcher'],
+        waves: ['husk popper', 'husk popper snatcher', 'husk*2 snatcher'], crowd: 2,
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 120 }],
         scene: [
           ['pebble', 'The river was a road now. And on it lay five drops, all by themselves. Real ones. With faces.'],
@@ -305,7 +305,7 @@ export const TALE = [
         after: ['dot', 'I was VERY brave.'],
       }),
       stop('c7', 'The Nests', 'hollow', { kind: 'smash', n: 6, what: 'nest' }, {
-        waves: ['popper*2 husk', 'husk*2 lobber', 'husk*2 mender popper'],
+        waves: ['popper*2 husk', 'husk*2 lobber', 'husk*2 mender popper'], crowd: 2,
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 130 }],
         scene: [
           ['pebble', 'It builds nests out of dust and missing things. My left glove was in one.'],
@@ -313,8 +313,8 @@ export const TALE = [
         ],
         after: ['pebble', 'I left the glove. It did not feel like mine any more.'],
       }),
-      stop('c8', 'Under the Castle', 'cellar', { kind: 'walk', who: 'twig', n: 4 }, {
-        waves: ['husk popper', 'husk*2 popper', 'sponge popper'],
+      stop('c8', 'Under the Castle', 'cellar', { kind: 'walk', who: 'twig', n: 4, hearts: 9 }, {
+        waves: ['husk popper', 'husk*2 popper', 'sponge popper'], crowd: 2,
         events: [{ kind: 'dark', wave: 1, after: 8, lasts: 20 }],
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 60 }],
         scene: [
@@ -325,7 +325,7 @@ export const TALE = [
         after: ['crumb', 'Told you. Standing. It is an art.'],
       }),
       stop('c9', 'Granny Stays', 'gate', { kind: 'hold', secs: 32 }, {
-        waves: ['husk*2 sponge', 'sponge*2 captain popper*2', 'husk*2 sponge tank popper'], crowd: 5, pals: ['granny'],
+        waves: ['husk*2 sponge', 'sponge captain popper*2', 'husk*2 sponge popper'], crowd: 2, pals: ['granny'],
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 80 }],
         scene: [
           ['granny', 'Somebody has to hold this gate until the town is out. I built it. It listens to me.'],
@@ -358,10 +358,10 @@ export const TALE = [
         ],
         after: ['dot', 'I hummed too! From inside the bucket!'],
       }),
-      stop('d2', 'The Dust Storm', 'corn', { kind: 'stay', secs: 70 }, {
-        waves: ['sneak*2 mole', 'mole*2 popper*2', 'sneak*2 mole husk'], crowd: 4,
+      stop('d2', 'The Dust Storm', 'corn', { kind: 'stay', secs: 55 }, {
+        waves: ['sneak*2 mole', 'mole popper*2', 'sneak*2 mole husk'], crowd: 3,
         events: [{ kind: 'wind', wave: 1, after: 8, lasts: 14 }, { kind: 'rain', wave: 2, after: 6, lasts: 14 }, { kind: 'wind', wave: 3, after: 8, lasts: 16, way: 4 }],
-        stars: [{ kind: 'safe', n: 3 }, { kind: 'kos', n: 9 }],
+        stars: [{ kind: 'safe', n: 3 }, { kind: 'kos', n: 6 }],
         scene: [
           ['pebble', 'It blew. Not air. It blew NOTHING, and the nothing carried us sideways.'],
           ['granny', 'Do not stand against the wind, child. Lean on it.'],
@@ -371,7 +371,7 @@ export const TALE = [
         after: ['pebble', 'When it was over, the corn stood up again. Every stalk. So we did too.'],
       }),
       stop('d3', 'The Baron Walks on Water', 'ice', { kind: 'walk', who: 'baron', n: 4 }, {
-        waves: ['popper drip', 'husk popper', 'frosty husk popper'],
+        waves: ['popper drip', 'husk popper', 'frosty husk popper'], crowd: 2,
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 60 }],
         scene: [
           ['baron', 'That is a lake. That is a lake with a LID. I do not walk on lids.'],
@@ -381,7 +381,7 @@ export const TALE = [
         after: ['baron', 'Something dripped. I have decided that I will live.'],
       }),
       stop('d4', 'A Gift for Nimbus', 'cloud', { kind: 'fetch', n: 5, thing: 'bucket' }, {
-        waves: ['kite*2 husk', 'husk*2 snatcher', 'kite*2 snatcher popper', 'husk*2 kite snatcher'], floor: 'cloud', pals: ['crumb'], crowd: 4,
+        waves: ['kite*2 husk', 'husk*2 snatcher', 'kite*2 snatcher popper', 'husk*2 kite snatcher'], floor: 'cloud', pals: ['crumb'], crowd: 2,
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 140 }],
         scene: [
           ['pebble', 'The Baron’s bathtub makes five buckets. We could have kept them.'],
@@ -476,7 +476,7 @@ export const TALE = [
         after: ['pip', 'No waves. Nine nights, and not one wave. I thought I had only stopped hearing them.'],
       }),
       stop('e2', 'The Toy Attic', 'attic', { kind: 'fetch', n: 4, thing: 'gear' }, {
-        waves: ['twins*2 snatcher', 'drip*2 snatcher', 'sponge drip snatcher'],
+        waves: ['twins*2', 'drip snatcher', 'sponge snatcher'], crowd: 2,
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 130 }],
         scene: [
           ['plug', 'Do not touch anything! Professor Plug, inventor. That train is late, and it has never been late.'],
@@ -486,7 +486,7 @@ export const TALE = [
         after: ['plug', 'I built a clock. A very large one. I only wanted the rain to come on time.'],
       }),
       stop('e3', 'Through the Marsh', 'marsh', { kind: 'walk', who: 'plug', n: 4 }, {
-        waves: ['drip kite', 'mole drip', 'mole kite'],
+        waves: ['drip kite', 'mole drip', 'mole kite'], crowd: 2,
         stars: [{ kind: 'safe', n: 3 }, { kind: 'fast', n: 65 }],
         scene: [
           ['plug', 'The clock stands behind the marsh. The leaves will carry us. Briefly. I have calculated how briefly.'],

@@ -23,7 +23,7 @@ export const fingerprint = (text) => createHash('sha256').update(text).digest('h
  * `accounts` knows the keys of phones that have signed in and belong to a player from another phone, see accounts.js.
  */
 export class Profiles {
-  constructor(store, accounts = null) { Object.assign(this, { store, accounts, kept: new Map(), owners: new Map() }); }
+  constructor(store, accounts = null) { Object.assign(this, { store, accounts, kept: new Map(), owners: new Map(), losses: new Map() }); }
 
   /** The profile of this key, or null if the key is no key. Fails while the database does not answer. */
   async get(key) {
@@ -36,6 +36,18 @@ export class Profiles {
       return this.load(owner);
     }
     return this.load(this.owners.get(own) ?? own);
+  }
+
+  /** How often in a row this player has lost this stop of the tale. It is never saved: after a restart of the server it begins anew. */
+  lossesAt(id, stop) { const last = this.losses.get(id); return last?.stop === stop ? last.n : 0; }
+
+  /** A stop is over. A win somewhere else does not change anything. */
+  countLoss(id, stop, won) {
+    const n = won ? 0 : this.lossesAt(id, stop) + 1;
+    if (won && !this.lossesAt(id, stop)) return;
+    this.losses.delete(id); // so the one who lost last is the newest
+    if (n) this.losses.set(id, { stop, n });
+    if (this.losses.size > MAX_KEPT) this.losses.delete(this.losses.keys().next().value);
   }
 
   /** A key belongs to another player now, or many do. */
