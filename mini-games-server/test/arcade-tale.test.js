@@ -4,7 +4,7 @@ import WebSocket from 'ws';
 import { DIRS, DT, MAPS, at, canSee, cellOf, isFloor, isFree, move, pack, unpack } from '../rules/arcade.js';
 import { HEARTS, statsOf } from '../rules/arcade-gear.js';
 import { CAST, STORY, goalText } from '../rules/arcade-story.js';
-import { EVENTS, HOW, STOPS, TALE, foundBefore, goalOf, nextStop, starsOfTale, stopOf, stopOpen } from '../rules/arcade-tale.js';
+import { EVENTS, HOW, STOPS, TALE, afterOf, foundBefore, goalOf, nextStop, starsOfTale, stopOf, stopOpen } from '../rules/arcade-tale.js';
 import { createTale, readWave, starsOfRun, stepTale } from '../rules/arcade-tale-run.js';
 import { KINDS, cardOf, kindOf } from '../rules/arcade-waves.js';
 import { enter, pickCard } from '../rules/arcade-wave-run.js';
@@ -48,7 +48,7 @@ test('the tale is long, and everybody and everything in it exists', () => {
   const people = (lines) => { for (const [who, text] of lines) { assert.ok(CAST[who], who); assert.ok(text.length > 3 && text.length < 420, text); } };
   for (const s of STOPS) {
     assert.ok(MAPS[s.map], s.map);
-    people([...s.scene, s.after, ...s.says]);
+    people([...s.scene, ...afterOf(s), ...s.says]);
     for (const e of [...s.events, ...(s.stages ?? []).flatMap((x) => x.event ?? [])]) { assert.ok(EVENTS[e.kind], e.kind); for (const id of e.who ?? []) assert.ok(KINDS[id], id); }
     for (const e of s.events) assert.ok(e.wave <= s.waves.length, s.id);
     for (const text of [...s.waves, ...(s.stages ?? []).map((x) => x.call)]) for (const { id } of readWave(text)) assert.ok(KINDS[id], `${s.id} ${id}`);
