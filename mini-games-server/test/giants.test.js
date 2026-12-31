@@ -97,7 +97,8 @@ test('long: all giants of the story are huge, sweep, and get out of breath', () 
     const w = stop ? meet(stop) : face(id);
     const giant = giantOf(w);
     assert.equal(kindOf(giant), id);
-    assert.ok(giant.hearts >= KINDS[id].hearts * 2, id);
+    const given = Number(w.wave.stop.waves.join(' ').match(new RegExp(`${id}\\^(\\d+)`))?.[1] ?? KINDS[id].hearts); // what the stop says, before it grows
+    assert.ok(giant.hearts >= given * 2, id);
     const seen = new Set();
     w.players[1] = w.players[2] = null; // friends would beat it too soon
     for (let i = 0; i < 70 / DT && w.over === null; i += 1) {
