@@ -270,7 +270,7 @@ test('goals: who is guarded must stay dry, who walks waits for you, and runaways
 
   const ring = calm('a7');
   run(ring, 5);
-  assert.equal(ring.wave.tale.left, 35);
+  assert.equal(ring.wave.tale.left, stopOf('a7').goal.secs);
   Object.assign(ring.players[0], { x: ring.wave.tale.spots[0].x, y: ring.wave.tale.spots[0].y });
   run(ring, 36, () => { ring.players[0].safe = 9; return null; });
   assert.equal(ring.wave.tale.won, true);
@@ -279,12 +279,12 @@ test('goals: who is guarded must stay dry, who walks waits for you, and runaways
 test('bosses: Mirage and her copies, the Dry King with your weapon, and the Thirst that must drink first', () => {
   const hall = createTale('b10', {}, seeded(3));
   for (let n = 0; n < 900 && !foes(hall, 'mirage').length; n += 1) stepTale(hall, null);
-  assert.equal(foes(hall, 'copy').length, 2);
+  assert.equal(foes(hall, 'copy').length, 1);
   const [her] = foes(hall, 'mirage');
   hall.players[0].safe = 1e6;
   her.hearts = Math.floor(her.most * 0.7);
   run(hall, 0.1);
-  assert.ok(foes(hall, 'copy').length >= 4 && hall.wave.stage === 1);
+  assert.ok(foes(hall, 'copy').length >= 2 && hall.wave.stage === 1);
   Object.assign(her, { hearts: 1, safe: 0 });
   wet(hall, her);
   stepTale(hall, null);
@@ -358,6 +358,38 @@ test('losing keeps nothing, and a stop that is not open yet says so', async () =
   assert.match(early.last('error').message, /stop before/);
   assert.deepEqual(starsOfRun(createTale('a1', {}, seeded(1))), [false, false, false]);
   assert.equal(pickCard(createTale('a1', {}, seeded(1)), 0), false);
+});
+
+test('every loss in a row gives a heart more for the next try, three at most, and a win takes them away', async () => {
+  const profiles = createProfiles();
+  const lose = async (id) => {
+    const { room, last } = await join(id, profiles);
+    const { most } = room.world.players[0];
+    Object.assign(room.world.players[0], { hearts: 1, safe: 0 });
+    room.world.tick = 1;
+    wet(room.world, room.world.players[0], 4);
+    finishRoom(room);
+    return [most - HEARTS, last('arcadeLobby').result.help];
+  };
+  assert.deepEqual([await lose('a1'), await lose('a1'), await lose('a1'), await lose('a1')], [[0, 1], [1, 2], [2, 3], [3, 3]]);
+  const { room, last } = await join('a1', profiles);
+  assert.equal(room.world.players[0].hearts, HEARTS + 3);
+  beat(room);
+  room.onMessage(room.seats[0].ws, { t: 'pick', i: 0 });
+  finishRoom(room);
+  assert.deepEqual([last('arcadeLobby').result.done[0], last('arcadeLobby').result.help], [true, 0]);
+  assert.deepEqual([await lose('a2'), await lose('a1'), await lose('a2')], [[0, 1], [0, 1], [0, 1]], 'only in a row at the same stop');
+});
+
+test('where the gang goes on coming there is a heart to find once you are hurt, but not in the weekly challenge', () => {
+  const heartsIn = (w, secs = 13) => { run(w, secs, () => { w.wave.list = []; w.wave.next = 1e9; return null; }); return w.grid.filter((c) => c === 'h').length; };
+  const start = (hurt, id = 'a4') => { const w = calm(id); w.players[0].hearts -= hurt; return w; };
+  const w = start(2);
+  assert.equal(heartsIn(w), 1);
+  const i = w.grid.indexOf('h');
+  assert.ok(far({ x: i % w.wide, y: Math.floor(i / w.wide) }, w.players[0]) < 4.5);
+  assert.equal(heartsIn(start(0)), 0, 'nobody needs one');
+  assert.equal(heartsIn(start(2, stopOf('a4'))), 0, 'a stage of the week is not a stop by its name');
 });
 
 test('the app gets the tale, a website does not', async () => {

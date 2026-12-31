@@ -4,7 +4,7 @@ import { DT, EMOTES, LEVELS, MODES, SEATS, TEAMS, comesBack, createWorld, mapsFo
 import { STARTER, WORTH, kitOf, levelOf, newProfile, rewardOf } from './rules/arcade-gear.js';
 import { PER_STAR, STORY, isOpen, rolesOf, starsOf } from './rules/arcade-story.js';
 import { foundBefore, stopOf, stopOpen } from './rules/arcade-tale.js';
-import { createTale, starsOfRun, stepTale } from './rules/arcade-tale-run.js';
+import { createTale, helpAfter, starsOfRun, stepTale } from './rules/arcade-tale-run.js';
 import { VARIANTS } from './rules/arcade-waves.js';
 import { createWaves, pickCard, recordOf, stepWaves, wavePay } from './rules/arcade-wave-run.js';
 import { createStage, numberOf, scoreOf, stagePay } from './rules/arcade-weekly-run.js';
@@ -399,7 +399,7 @@ export class ArcadeRoom {
     const { profile: own, duels, grand, foes } = this.seats[0];
     const late = this.seats.every((s) => !s.ws || s.late); // is there an app here that does not know the newest things?
     const known = (s, kit) => (s.late ?? late ? kit : forOld(kit));
-    this.world = this.stage ? createStage(this.stage, Math.random, duels) : this.stop ? createTale(this.stop.id, known(this.seats[0], { ...kitOf(own ?? newProfile(), true), found: foundBefore(own?.found ?? {}, this.stop.id), duels, grand, late, foes })) : this.wave ? createWaves(this.wave, Math.random, late) : createWorld({
+    this.world = this.stage ? createStage(this.stage, Math.random, duels) : this.stop ? createTale(this.stop.id, known(this.seats[0], { ...kitOf(own ?? newProfile(), true), found: foundBefore(own?.found ?? {}, this.stop.id), duels, grand, late, foes, help: this.helpNow() })) : this.wave ? createWaves(this.wave, Math.random, late) : createWorld({
       teams: this.teams,
       gang: level?.gang,
       until: level?.until,
@@ -515,6 +515,9 @@ export class ArcadeRoom {
     this.tellAll();
   }
 
+  /** Hearts more for the next try at this stop, because the last ones were lost. */
+  helpNow() { const { profile } = this.seats[0]; return profile ? helpAfter(this.profiles.lossesAt(profile.id, this.stop.id)) : 0; }
+
   /** Stars and what was found are kept, and the stars that are new pay. */
   endStop() {
     const { stop, world } = this;
@@ -536,8 +539,9 @@ export class ArcadeRoom {
       this.profiles.pay(profile, reward);
       if (s.ws) this.send(s.ws, { t: 'arcadePay', ...reward, level: levelOf(profile.xp), before, profile: showProfile(profile) });
     }
+    if (profile) this.profiles.countLoss(profile.id, stop.id, done[0]);
     this.record(0, { won: done[0], stars, why: tale.why }, { done });
-    this.result = { tale: stop.id, done, fresh, found, why: tale.why };
+    this.result = { tale: stop.id, done, fresh, found, why: tale.why, help: this.helpNow() };
     Object.assign(this, { phase: 'lobby', world: null, done: true });
     this.tellAll();
   }
