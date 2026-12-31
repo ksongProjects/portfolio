@@ -1,6 +1,6 @@
 // How a stop of Pebble's tale goes, see arcade-tale.js for all of them. It runs in the same world as wave mode,
 // with a goal besides the waves, things that happen in the middle, and friends in the two seats beside you.
-import { BLAST, DIRS, DT, TIDE, at, cellOf, change, createWorld, fallIn, isBox, isFloor, isFree, newPlayer, seatsOf, slide, step } from './arcade.js';
+import { BLAST, DIRS, DT, TIDE, at, cellOf, change, createWorld, fallIn, isBox, isFloor, isFree, lay, newPlayer, seatsOf, slide, step } from './arcade.js';
 import { STARTER, statsOf } from './arcade-gear.js';
 import { KINDS, NEW_FOES, kindOf } from './arcade-waves.js';
 import { FIRST_FOE, PICK, READY, bombAt, dealCards, enter, pickCard, popper, rain, ticks, wayTo } from './arcade-wave-run.js';
@@ -15,6 +15,7 @@ const AGAIN = ticks(2.5); // where the gang goes on coming, this long between tw
 const NEAR = 0.75; // cells; close enough to take something
 const TALK = ticks(2.5); // who has lost their captain stands around this long
 const AWAY = ticks(9); // a friend who got soaked is back after this
+const HEART = ticks(12); // where the gang goes on coming nothing else dries you, so this long after a hit there is a heart to find
 const HOLE = ticks(4.5); // a hole in the cloud
 const HOLES = 26; // at most, in cells
 const PULL = 1.2; // cells a second, towards a siren that sings
@@ -69,7 +70,9 @@ function places(w, n, from, { room = 5, middle = false } = {}) {
 
 // ---------- the start ----------
 
-/** `kit` is { gun, ammo, traits, found, duels, grand }: your own gear and traits, what you found on the way here, whether your app can show a duel with a boss, and whether it can show the giants and their sweeps (`grand`). `id` may also be a stop of its own, as in the weekly challenge. */
+/** Hearts more for somebody who has lost a stop so often in a row. */
+export const helpAfter = (losses) => Math.min(3, losses);
+/** `kit` is { gun, ammo, traits, found, duels, grand, help }: your own gear and traits, what you found on the way here, whether your app can show a duel with a boss, and whether it can show the giants and their sweeps (`grand`), and hearts more for this try (`help`). `id` may also be a stop of its own, as in the weekly challenge. */
 export function createTale(id, kit = {}, random = Math.random) {
   let stop = typeof id === 'string' ? stopOf(id) : id;
   if (!kit.grand) stop = { ...stop, waves: stop.waves.filter((text) => !VOID_GIANTS.some((giant) => text.startsWith(giant))) };
@@ -82,12 +85,13 @@ export function createTale(id, kit = {}, random = Math.random) {
   for (const f of kit.found ?? []) {
     if (f === 'life') { me.most += 1; me.hearts += 1; } else if (KINDS[f] || f === 'bath') continue; else if (f in GUN_IDS) { if (!stop.lend) me.gun = f; } else me.ammo.push(f);
   }
-  me.rounds = statsOf(me).mag;
+  const spare = kit.help ?? 0;
+  Object.assign(me, { most: me.most + spare, hearts: me.hearts + spare, rounds: statsOf(me).mag });
   const tale = { stop: stop.id, done: 0, need: 1, left: 0, spots: [], event: null, won: false, why: '' };
   w.wave = {
     variant: 'tale', tale, stop, hard: hardOf(stop), n: 1, phase: 'ready', left: READY, list: [], next: 0, cards: [], picks: 0, cleared: 0, kos: 0, points: 0, time: 0, minds: [],
     duels: !!kit.duels, grand: !!kit.duels && !!kit.grand, duel: false, bullets: [], sweep: null,
-    found: '', since: 0, fired: new Set(), stage: 0, holes: new Map(), wait: 0, gust: 0, tide: 0, carries: -1, back: [], fed: 0, naps: [],
+    found: '', since: 0, fired: new Set(), stage: 0, holes: new Map(), wait: 0, gust: 0, tide: 0, carries: -1, back: [], fed: 0, naps: [], heart: HEART, gentle: typeof id === 'string', // the weekly challenge stays as it is, for the lists
   };
   const start = { x: me.x, y: me.y };
   if (goal.kind === 'fetch') {
@@ -105,7 +109,7 @@ export function createTale(id, kit = {}, random = Math.random) {
     tale.need = goal.n;
     const [p] = places(w, 1, [start], { room: 4 });
     tale.spots = [{ k: 'flag', ...p }];
-    friend(w, 1, goal.who, { x: start.x + 1, y: start.y });
+    friend(w, 1, goal.who, { x: start.x + 1, y: start.y }, goal.hearts);
   } else if (goal.kind === 'guard') {
     const [p] = places(w, 1, [start], { room: 7, middle: true });
     clearRound(w, p);
@@ -479,7 +483,7 @@ function runStages(w) {
   wave.list.push(...list(s.call));
   wave.next = ticks(0.6);
   if (s.event) begin(w, s.event);
-  if (kindOf(w.players[seat]) === 'mirage') split(w, seat, 2 + wave.stage);
+  if (kindOf(w.players[seat]) === 'mirage') split(w, seat, (wave.gentle ? 1 : 2) + wave.stage);
 }
 
 /** The cloud breaks where water comes down, but never right beside anybody. */
@@ -516,6 +520,19 @@ function count(w, say = true) {
   const { wave } = w;
   wave.tale.done += 1;
   if (say) wave.tale.said = wave.tale.done;
+}
+/** A heart to find, near enough to see it and too far to just stand there. */
+function findHeart(w) {
+  const { wave } = w;
+  const me = w.players[0];
+  if (!wave.gentle || !goesOn(wave.stop) || me.hearts >= me.most) { wave.heart = Math.max(wave.heart, HEART / 2); return; }
+  wave.heart -= 1;
+  if (wave.heart > 0 || w.grid.includes('h')) return;
+  const cells = w.grid.flatMap((c, i) => (c === '.' && !wave.tale.spots.some((s) => far(s, spotAt(w, i)) < 1) ? [i] : []));
+  const good = cells.filter((i) => { const d = far(spotAt(w, i), me); return d > 1.5 && d < 4.5; });
+  if (!good.length) return;
+  lay(w, good[Math.floor(w.random() * good.length)], 'h');
+  wave.heart = HEART;
 }
 const RUN = {
   fetch(w) {
@@ -661,7 +678,7 @@ function drinkUp(w, falling, hearts) {
         wave.fed += 1;
         Object.assign(wave.tale, { fed: wave.fed, feed: wave.stop.feed });
         if (wave.fed >= wave.stop.feed) { Object.assign(p, { cover: 0, pace: 0.32 }); wave.minds[i].asleep = ticks(3); Object.assign(wave.tale, { fed: 0, feed: 0 }); }
-      } else if (id === 'husk' && !hit && far(p, s) < 2.2 && p.hearts < 3) { p.hearts += 1; p.most = Math.max(p.most, p.hearts); return; }
+      } else if (id === 'husk' && !hit && far(p, s) < 2.2 && p.hearts < (wave.gentle ? 2 : 3)) { p.hearts += 1; p.most = Math.max(p.most, p.hearts); return; }
     }
   }
 }
@@ -675,7 +692,7 @@ function came(w, seat, id) {
   if (id === 'mole') Object.assign(p, { cover: 2, flies: true });
   if (id === 'king') Object.assign(p, { gun: me.gun, ammo: me.ammo.filter((a) => !['homing', 'power', 'quick', 'twin', 'downpour'].includes(a)) }); // your own weapon
   if (id === 'thirst') Object.assign(p, { cover: 2 });
-  if (id === 'mirage') split(w, seat, 2);
+  if (id === 'mirage') split(w, seat, wave.gentle ? 1 : 2);
   if (wave.duels && BOSSES.has(id)) openDuel(w, seat, id);
 }
 
@@ -743,6 +760,7 @@ export function stepTale(w, input) {
     return;
   }
   wave.since += 1;
+  findHeart(w);
   runStages(w);
   const there = w.players.filter((p, i) => i >= FIRST_FOE && p?.alive && !GOALS.has(kindOf(p)) && kindOf(p) !== 'copy').length;
   wave.next -= 1;

@@ -38,7 +38,7 @@ export function createHero(skill, random) {
     const to = placeOf(w);
     const calm = (a) => (carries >= 0 && a ? { ...a, fire: 0 } : a); // the button would put it down
     if (!to || !act || act.dash) return calm(act);
-    const danger = new Set([...w.blasts.keys(), ...w.shots.filter((s) => s.owner >= 3 || s.wild).flatMap((s) => splashOf(w, s).map((c) => c.y * w.wide + c.x))]);
+    const danger = new Set([...w.blasts.keys(), ...w.shots.flatMap((s) => splashOf(w, s).map((c) => c.y * w.wide + c.x))]);
     const [x, y] = cellOf(p);
     if (danger.has(y * w.wide + x)) return calm(act);
     if (kind === 'hold' && far(to, p) < 1.2) return act;
