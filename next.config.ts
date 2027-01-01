@@ -22,6 +22,8 @@ const nextConfig: NextConfig = {
   redirects: async () => [
     { source: '/mini-games', destination: `${PUDDLE_KINGS}/`, permanent: false },
     { source: '/games/arcade.html', destination: `${PUDDLE_KINGS}/`, permanent: false },
+    { source: '/play/:code', destination: `${PUDDLE_KINGS}/play/:code`, permanent: false },
+    { source: '/puddle-kings/:path*', destination: `${PUDDLE_KINGS}/puddle-kings/:path*`, permanent: false },
   ],
 }
 
