@@ -57,7 +57,7 @@ export const releasedProjects: ReleasedProject[] = [
     isComingSoon: true,
     links: [
       {
-        label: "Play the demo",
+        label: "Play",
         href: "https://puddlekings.com",
       },
     ],
