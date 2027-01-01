@@ -1,6 +1,6 @@
-import { ANDROID_FINGERPRINTS, APP_ID } from '../../../../public/games/app-links.js'
+import { ANDROID_FINGERPRINTS, APP_ID } from '@/lib/puddle-kings-app'
 
-/** Lets Android open invitations in the app at once, see app-links.js. */
+/** Lets Android open invitations in the app at once, see puddle-kings-app.ts. */
 export function GET() {
   if (!ANDROID_FINGERPRINTS.length) return new Response(null, { status: 404 })
 
