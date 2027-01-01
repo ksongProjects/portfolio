@@ -1,7 +1,7 @@
 import type { NextConfig } from 'next'
 
 // Puddle Kings has a website of its own now. Old links and installed versions of the phone app still come here.
-const PUDDLE_KINGS = 'https://puddlekings.ksongprojects.com'
+const PUDDLE_KINGS = 'https://puddlekings.com'
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
