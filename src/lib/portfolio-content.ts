@@ -58,7 +58,7 @@ export const releasedProjects: ReleasedProject[] = [
     links: [
       {
         label: "Play the demo",
-        href: "https://puddlekings.ksongprojects.com",
+        href: "https://puddlekings.com",
       },
     ],
     repos: ["puddle-kings-mobile", "puddlekings-web"],
