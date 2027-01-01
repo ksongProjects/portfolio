@@ -55,7 +55,7 @@ Open [http://localhost:3000](http://localhost:3000).
 
 The game has a website of its own, [puddlekings.ksongprojects.com](https://puddlekings.ksongprojects.com), in the repo [puddlekings-web](https://github.com/ksongProjects/puddlekings-web). Its game server is in the private repo `puddlekings-server`. Both run on Railway, not here. Installed versions of the phone app still ask this site, so some things stay:
 
-- Old addresses lead to the new site, see `next.config.ts`: `/mini-games`, `/games/arcade.html`, `/play/CODE` and everything below `/puddle-kings`. The redirects are temporary ones, because browsers remember permanent ones for good.
+- Old addresses lead to the new site, see `next.config.ts`: `/mini-games`, `/play/CODE` and everything below `/games` and `/puddle-kings`. The redirects are temporary ones, because browsers remember permanent ones for good.
 - `/api/mini-games` tells the app where the game server is. `MINI_GAMES_SERVICE_URL` is only for another server.
 - `/.well-known/assetlinks.json` and `/.well-known/apple-app-site-association` let phones open invitations in the app at once. Phones do not follow redirects there, so this site has to answer itself. The values are in `src/lib/puddle-kings-app.ts`, and the same ones are in `puddlekings-web`: change both together.
 
