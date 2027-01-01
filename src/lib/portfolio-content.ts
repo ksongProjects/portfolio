@@ -55,7 +55,12 @@ export const releasedProjects: ReleasedProject[] = [
     title: "Puddle Kings",
     strapline: "Water fight for the App Store and Google Play",
     isComingSoon: true,
-    links: [{ label: "Play the demo", href: "/mini-games" }],
-    repos: ["puddle-kings-mobile"],
+    links: [
+      {
+        label: "Play the demo",
+        href: "https://puddlekings.com",
+      },
+    ],
+    repos: ["puddle-kings-mobile", "puddlekings-web"],
   },
 ];
